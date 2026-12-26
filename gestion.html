@@ -222,6 +222,15 @@ const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catc
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 
 window.LIMPIA=true;
+/* gestion arranca sin montos ni datos de ejemplo */
+window.enCero=S=>{['comps','cajas','movs','otros','inscs','altas','pedidos','hist','champs','staff','videos','libres','imped','plReq','news'].forEach(k=>S[k]=[]);S.garantias={};S.votos={};S.amar={};S.avisos={};return S};
+if(!localStorage.getItem('ceroV1')){
+  ['gente','cajas','movs','otros','garantias','cfg','dels','staff','altas','inscs','comps'].forEach(k=>localStorage.removeItem('st_'+k));
+  /* limpia lo que la app publica haya dejado en este mismo equipo */
+  const T=lee('torneos',null);if(T)pon('torneos',T.filter(t=>!String(t.id).startsWith('cl26')&&t.id!=='clreal'));
+  const E=lee('equipos',null),N=["Cacahuates de Nebrasca", "De Turno", "Pico y Pala", "Mecha TS", "Los Halcones", "La Bilbao FC", "El Pasaje", "Trinche", "Barón A", "Parque Avellaneda", "La Bidoneta", "Camet Norte", "Arponeros", "Carreta", "Fulbo Club Los Pibes", "La Mafilia", "Johnnie Walker", "Sartenazo", "Chocolateros", "Serrone", "Club El Palacio", "Los Crotos", "El Rejunte F.C."];if(E){N.forEach(n=>{const e=E[n];if(e&&!(e.roster||[]).length&&!Object.keys(e.pl||{}).length)delete E[n]});pon('equipos',E)}
+  localStorage.setItem('ceroV1','1');
+}
 const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL','']};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
@@ -2480,13 +2489,13 @@ function cargos(){
   const M=S.movs.filter(m=>!m.cx);
   /* inscripción entera, apenas el equipo queda anotado. Las que entraron por la app ya tienen su cargo */
   let HC=[];try{HC=JSON.parse(localStorage.getItem('histComp'))||[]}catch(e){}
-  TORNEOS.concat(NUEVOS).forEach(to=>{const v=+to.insc||0;if(!v||to.de||/Ejemplo/.test(to.nombre))return;
+  NUEVOS.forEach(to=>{const v=+to.insc||0;if(!v||to.de||/Ejemplo/.test(to.nombre))return;
     to.equipos.forEach((n,i)=>{const t=tid(to,i),demo=to.id==='f8s'&&i===0;if(!TEAMS[t]||(!demo&&!NUEVOS.includes(to)&&i<(ORIG[to.id]??0)))return;
       if(HC.some(h=>h.ins&&h.t===to.id&&h.nombre===n))return;
       const a=(to.alta||{})[n],m={team:t,fecha:fshort(a?new Date(a+'T12:00:00'):addD(today,demo?-30:0)),concepto:`Inscripción ${to.nombre}`,monto:-v,cx:`i-${to.id}-${i}`};
       demo?M.unshift(m):M.push(m)})});
   /* garantía: al quedar anotado en un torneo. Las copas que salen de una liga no la cobran otra vez */
-  TORNEOS.concat(NUEVOS).forEach(to=>{const g=+to.garantia||0;if(!g||to.de||/Ejemplo/.test(to.nombre))return;
+  NUEVOS.forEach(to=>{const g=+to.garantia||0;if(!g||to.de||/Ejemplo/.test(to.nombre))return;
     to.equipos.forEach((n,i)=>{const t=tid(to,i);if(!TEAMS[t]||(!NUEVOS.includes(to)&&i<(ORIG[to.id]??0)))return;
       const a=(to.alta||{})[n];M.push({team:t,fecha:fshort(a?new Date(a+'T12:00:00'):today),concepto:`Garantía · ${to.nombre}`,monto:-g,cx:`g-${to.id}-${i}`})})});
   ((X&&X.c)||[]).forEach(c=>{const f=X.f.find(f=>f.id===c.f),to=torneo(c.t);if(!f||!to||(/Ejemplo/.test(to.nombre)&&/^demo/.test(c.id)))return;
@@ -2993,7 +3002,7 @@ function devolverEnvios(){const L=leerEnv();let cambio=false;L.forEach(e=>{const
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="cdel"],[data-a="ntdel"],[data-a="nborrar"],[data-a="ee"][data-v="del"]');if(!b||b.dataset.seguro)return;
   e.preventDefault();e.stopImmediatePropagation();const antes=b.textContent;b.dataset.seguro='1';b.textContent='¿Seguro? Tocá otra vez';b.style.color='#ff6b6b';
   setTimeout(()=>{delete b.dataset.seguro;b.textContent=antes;b.style.color=''},4000)},true);
-const start=d=>{try{aplicarAj()}catch(e){}const b=seed();S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=JSON.parse(localStorage.getItem('fixture'));if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}render()};
+const start=d=>{try{aplicarAj()}catch(e){}const b=enCero(seed());S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=JSON.parse(localStorage.getItem('fixture'));if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
 </script>
