@@ -233,6 +233,10 @@ if(!localStorage.getItem('ceroV1')){
 }
 const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL','']};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
+/* Caja: va a una tabla privada que solo leen los administradores */
+const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes'};
+Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
+const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
 const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
@@ -246,31 +250,48 @@ async function token(){
   if(!r.ok)throw 0;guardarSes(await r.json());return ses.access_token;
 }
 function guardarSes(j){ses={access_token:j.access_token,refresh_token:j.refresh_token,vence:Date.now()+(j.expires_in||3600)*1000};pon('sesionNube',ses)}
-function salir(){ses=null;localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt')}
+function salir(){ses=null;localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
 const api=async(ruta,op={})=>{const r=await fetch(URL_BASE+'/rest/v1/'+ruta,{...op,headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json',...op.headers}});if(!r.ok)throw 0;return r};
 function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
-let listo=false,ocupado=false;
+let listo=false,ocupado=false,choque=false;
+function aplicar(c,datos){
+  let v=datos;
+  if(c==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
+  if(!pon(KEYS[c][0],v))throw 0;
+}
+const leerNube=async()=>(await Promise.all(['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()))).flat();
+function hayChoque(){
+  choque=true;cartel('⚠️ Estos datos se cambiaron desde otro equipo. Tocá acá para traer lo último y volvé a cargar tu último cambio.');
+  const d=document.getElementById('nube');d.style.cursor='pointer';d.onclick=()=>{localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');location.reload()};
+}
 async function sincronizar(){
-  if(!ses||ocupado)return;ocupado=true;
+  if(!ses||ocupado||choque)return;ocupado=true;
   try{
-    const ult=lee('nubeUlt',{});
+    const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
     if(!listo){
-      const R=await(await api('publico?select=clave,datos')).json();let cambio=false;
-      R.forEach(({clave,datos})=>{if(!KEYS[clave])return;const r=canon(datos),l=canon(local(clave));
-        if(ult[clave]!=null&&l!==ult[clave])return; /* hay cambios sin enviar: mandan */
-        if(r!==l){let v=datos;if(clave==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
-          if(!pon(KEYS[clave][0],v))throw 0;cambio=true}
-        ult[clave]=r});
-      pon('nubeUlt',ult);listo=true;if(cambio){location.reload();return}
+      let cambio=false,mal=false;
+      (await leerNube()).forEach(({clave,datos,actualizado})=>{if(!KEYS[clave])return;const r=canon(datos),v=local(clave),l=canon(v);
+        const pendiente=ult[clave]!=null&&l!==ult[clave];
+        if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
+        if(r!==l){aplicar(clave,datos);cambio=true}
+        ult[clave]=r;ver[clave]=actualizado});
+      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){location.reload();return}
+      if(mal){hayChoque();return}
     }
-    for(const c of Object.keys(KEYS)){const l=canon(local(c));if(l===ult[c])continue;
-      await api('publico?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({clave:c,datos:local(c),actualizado:new Date().toISOString()})});
-      ult[c]=l;pon('nubeUlt',ult)}
+    for(const c of Object.keys(KEYS)){const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
+      const fila=JSON.stringify({clave:c,datos:v,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
+      /* solo pisa la version que este equipo conocia */
+      const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c]),{method:'PATCH',headers:H,body:fila})
+                    :await api(tabla(c)+'?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:fila});
+      const F=await r.json();if(!F.length){hayChoque();return}
+      ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver)}
     cartel('');
-  }catch(e){cartel('⚠️ Sin conexión con la base: los cambios todavía no se publicaron. Se reintenta solo.')}
+  }catch(e){cartel('⚠️ Sin conexión con la base: los cambios todavía no se guardaron allá. Se reintenta solo.')}
   finally{ocupado=false}
 }
 addEventListener('load',()=>{sincronizar();setInterval(sincronizar,2000)});
+/* al volver a la pantalla, trae lo que hayan cargado otros */
+addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincronizar()}});
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
