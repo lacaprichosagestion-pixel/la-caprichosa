@@ -234,12 +234,12 @@ if(!localStorage.getItem('ceroV1')){
 const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL','']};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
 /* Caja: va a una tabla privada que solo leen los administradores */
-const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes'};
+const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes'};
 Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
-const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
+const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);return publico[c]?publico[c](v):v};
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
@@ -292,17 +292,18 @@ async function sincronizar(){
 addEventListener('load',()=>{sincronizar();setInterval(sincronizar,2000)});
 /* al volver a la pantalla, trae lo que hayan cargado otros */
 addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincronizar()}});
+window.NUBE={api,hay:()=>!!ses,lista:()=>listo};
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
-  const email=f.querySelector('#usuario').value.trim(),password=f.querySelector('#clave').value;
+  let email=f.querySelector('#usuario').value.trim().toLowerCase();if(!email.includes('@'))email+='@lacaprichosa.app';const password=f.querySelector('#clave').value;
   try{
     const r=await fetch(URL_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:CLAVE,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
     if(!r.ok){err('Correo o contraseña incorrectos.');return}
     guardarSes(await r.json());
-    const a=await(await api('admins?select=user_id')).json();
+    const a=await(await api('admins?select=rol')).json();
     if(!a.length){salir();err('Ese usuario no es administrador.');return}
-    localStorage.setItem('sesionG','lucho');location.reload();
+    localStorage.setItem('sesionG',a[0].rol==='encargado'?'pablo':'lucho');location.reload();
   }catch(e){salir();err('No se pudo conectar. Probá de nuevo.')}
 },true);
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir"]'))salir()},true);
@@ -693,7 +694,7 @@ const pend=team=>S.comps.filter(c=>c.team===team&&c.estado==='rev');
 /* ---------- ingreso (usuarios de prueba) ---------- */
 const USERS={
  seba:{n:'Seba V.',rol:'veedor'},
- pablo:{n:'Pablo E.',rol:'encargado'},
+ pablo:{n:'Encargado',rol:'encargado'},
  lucho:{n:'Administrador',rol:'dueno',socio:'lucho'},
  mariano:{n:'Mariano',rol:'dueno',socio:'mariano'},
  joaquin:{n:'Joaquín',rol:'dueno',socio:'joaquin'}
@@ -701,7 +702,7 @@ const USERS={
 function vIngreso(){
   return`<h2>Ingresar</h2><p class="muted" style="margin:6px 0 4px">Entrá con tu usuario y contraseña.</p>
   <form data-f="ingreso">
-   <label for="usuario">Correo</label><input id="usuario" type="email" autocomplete="username" autocapitalize="none">
+   <label for="usuario">Usuario o correo</label><input id="usuario" type="text" autocomplete="username" autocapitalize="none">
    <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="off">
    ${S.err?`<div class="err">${esc(S.err)}</div>`:''}
    <div class="sp"></div><button class="btn" type="submit">Entrar</button>
@@ -1357,12 +1358,57 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
      <div class="row"><button class="btn bad" type="submit">Rechazar</button><button class="btn sec" type="button" data-a="no-rech">Volver</button></div></form>`
    :`<div class="row"><button class="btn ok" data-a="aprobar" data-v="${c.id}">${ins?'Aprobar inscripción':'Aprobar y acreditar'}</button><button class="btn bad" data-a="rechazar" data-v="${c.id}">Rechazar</button></div>`}
    </article>`};
+/* pedidos que llegan desde la app: anotar un equipo o sumarse a uno */
+let SOL=[],PERF={},solOcupado=false;
+function solCard(){
+  return`<section class="card"><h3>Inscripciones a aprobar${SOL.length?' · '+SOL.length:''}</h3>${SOL.length?`<ul class="list">${SOL.map(r=>{const p=PERF[r.user_id]||{};
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}${r.modalidad?' · '+esc(r.modalidad):''}</strong><small>${r.tipo==='equipo'?'Equipo nuevo, lo anota':'Quiere sumarse'}: ${esc(p.nombre||'—')} · LC-${String(p.numero||0).padStart(5,'0')} · DNI ${esc(p.dni||'—')}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">No hay solicitudes de la app.</p>'}</section>`;
+}
+/* cada equipo queda en la base con su ID, y el ID viaja a la app */
+function ordenarEquipos(extra=[]){
+  const nombres=[...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos),extra))];
+  nombres.forEach(n=>{if(!todosClubes().includes(n))crearClub(n,null,'F8')});
+  const E=leerEq();let cambio=false;
+  nombres.forEach(n=>{const num=+clubId(n).slice(2);if(E[n]?.num!==num){E[n]={...E[n],num};cambio=true}});
+  if(cambio)localStorage.setItem('equipos',JSON.stringify(E));
+}
+let ordenado=false;
+async function traerSolicitudes(){
+  if(!window.NUBE?.hay()||!window.NUBE.lista())return;
+  try{
+    if(!ordenado){const B=await(await NUBE.api('equipos?select=nombre&order=id')).json();ordenarEquipos(B.map(x=>x.nombre));ordenado=true}
+    const L=await(await NUBE.api('solicitudes?select=*&estado=eq.pendiente&order=id')).json();
+    if(JSON.stringify(L)===JSON.stringify(SOL))return;
+    const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
+    PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L;
+    if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
+  }catch(e){}
+}
+setTimeout(traerSolicitudes,3000);setInterval(traerSolicitudes,15000);
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="sol-si"],[data-a="sol-no"]');if(!b||solOcupado)return;
+  const r=SOL.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='sol-si',p=r&&PERF[r.user_id];if(!r||(si&&!p))return;
+  solOcupado=true;
+  try{
+    const F=await(await NUBE.api('solicitudes?id=eq.'+r.id+'&estado=eq.pendiente',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({estado:si?'aprobada':'rechazada'})})).json();
+    SOL=SOL.filter(x=>x.id!==r.id);
+    if(si&&F.length){
+      const n=todosClubes().find(x=>x.toLowerCase()===r.equipo.toLowerCase())||r.equipo,id='LC-'+String(p.numero).padStart(5,'0');
+      if(!todosClubes().includes(n))crearClub(n,{nombre:p.nombre,dni:p.dni,pid:id},r.modalidad||'F8');
+      const E=leerEq(),x=E[n]||{};
+      E[n]={...x,num:+clubId(n).slice(2),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
+      localStorage.setItem('equipos',JSON.stringify(E));
+      toast('Aprobado. Ya está en Equipos.');setTimeout(()=>location.reload(),900);
+    }else{render();toast(si?'Esa solicitud ya estaba resuelta.':'Rechazada')}
+  }catch(x){toast('No se pudo. Revisá la conexión.')}
+  solOcupado=false;
+});
 function vStaff(){
   const enCaja=S.role==='dueno',P=S.comps.filter(c=>c.estado==='rev'&&compScope(c)&&(S.role!=='encargado'||c.medio==='Efectivo')&&!(enCaja&&c.kind==='insc')),hoy=fshort(today),nI=enCaja?inscPend().length:0;
   const acred=S.movs.filter(m=>m.fecha===hoy&&m.monto>0&&m.aprob&&inScope(m.team)).reduce((a,m)=>a+m.monto,0);
   const deudaTot=(S.role==='dueno'?tabT().flatMap(t=>t.equipos.map((_,i)=>tid(t,i))):Object.keys(TEAMS).filter(inScope)).reduce((a,k)=>{const s=saldo(k);return s<0?a+s:a},0);
   const enc=S.role==='encargado';if(enc)S.hc??=true;
-  return`<h2>${enc?'Pagos en efectivo':'Revisión de comprobantes'}</h2>
+  return`<h2>${enc?'Pagos en efectivo':'Revisión de comprobantes'}</h2>${solCard()}
   <p class="muted" style="margin:6px 0 0">${enc?'Aprobá solo la plata que recibiste. Las transferencias y Mercado Pago las aprueba el dueño; abajo está el historial de todo lo aceptado.':'Pagos de partidos e inscripciones. Los sube solo el delegado de cada equipo.'}</p>
   ${nI?`<button type="button" class="team tn" data-a="ir-insc" style="margin-top:10px"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Están en Caja → Inscripciones</small></div><span class="punto">${nI}</span></button>`:''}
   <div class="stats" style="margin-top:12px"><div><span>Para revisar</span><strong>${P.length}</strong></div><div><span>Acreditado hoy</span><strong>${money(acred)}</strong></div></div>
@@ -1591,12 +1637,12 @@ const punto=n=>n?`<span class="punto" aria-label="${n} por revisar">${n}</span>`
 function vCajaInsc(cs){
   const P=inscPend(),A=inscOk(),total=A.reduce((a,h)=>a+h.monto,0);
   const hecha=h=>{const d=clubDe(h.nombre)?.deleg;return`<li><div><strong>${esc(h.nombre)}</strong><small>ID ${clubId(h.nombre)} · ${esc(h.torneo)}${d?`<br>Delegado: ${esc(d.nombre)} · DNI ${esc(fdni(d.dni))}`:''}<br>Aprobada por ${esc(h.por)} el ${fshort(new Date(h.acept))}</small></div><div class="amt pos">${money(h.monto)}</div></li>`};
-  if(cs==='insc-p')return`${volverC('insc','Inscripciones')}<h2>Inscripciones a aprobar</h2><p class="muted" style="margin:6px 0 10px">Antes de aprobar, fijate que la plata haya entrado.</p>${P.map(compCard).join('')||'<div class="card"><strong>No hay inscripciones para revisar.</strong></div>'}`;
+  if(cs==='insc-p')return`${volverC('insc','Inscripciones')}<h2>Inscripciones a aprobar</h2>${solCard()}<p class="muted" style="margin:6px 0 10px">Antes de aprobar, fijate que la plata haya entrado.</p>${P.map(compCard).join('')||(SOL.length?'':'<div class="card"><strong>No hay inscripciones para revisar.</strong></div>')}`;
   if(cs==='insc-ok')return`${volverC('insc','Inscripciones')}<h2>Inscripciones aprobadas</h2><section class="card">${A.length?`<ul class="list">${A.map(hecha).join('')}</ul>`:'Todavía no hay inscripciones aprobadas.'}</section>`;
   if(cs==='insc-mov'){const fila=(n,sub,m,pill)=>`<li><div><strong>${esc(n)}</strong><small>${sub}</small></div><div class="amt">${money(m)}<br>${pill}</div></li>`;
     const L=P.map(c=>fila(c.nombre,`${esc(torneo(c.torneo).nombre)} · cargada el ${c.fecha}`,c.monto,'<span class="pill rev">Por aprobar</span>')).concat(A.map(h=>fila(h.nombre,`${esc(h.torneo)} · aprobada el ${fshort(new Date(h.acept))}`,h.monto,'<span class="pill ok">Aprobada</span>')));
     return`${volverC('insc','Inscripciones')}<h2>Movimientos de inscripciones</h2><section class="card">${L.length?`<ul class="list">${L.join('')}</ul>`:'Todavía no hay movimientos.'}</section>`}
-  return`${volverC('','Caja')}<h2>Inscripciones</h2>${itemC('insc-p','🔔 Inscripciones a aprobar',`${P.length} ${P.length===1?'pago para revisar':'pagos para revisar'}`,punto(P.length))}${itemC('insc-ok','✅ Inscripciones aprobadas',`${A.length} ${A.length===1?'aprobada':'aprobadas'}`)}
+  return`${volverC('','Caja')}<h2>Inscripciones</h2>${itemC('insc-p','🔔 Inscripciones a aprobar',`${P.length} ${P.length===1?'pago para revisar':'pagos para revisar'}`,punto(P.length+SOL.length))}${itemC('insc-ok','✅ Inscripciones aprobadas',`${A.length} ${A.length===1?'aprobada':'aprobadas'}`)}
   <section class="card" style="text-align:center;border:2px solid var(--or)"><p class="muted" style="margin:0">Ingresó por inscripciones aprobadas</p><p style="margin:4px 0 0;font-size:28px;font-weight:800">${money(total)}</p></section>
   <button type="button" class="team tn" data-a="cs" data-v="insc-mov"><div style="flex:1"><strong>Movimientos</strong><small>Aprobadas y por aprobar</small></div></button>`;
 }
@@ -2304,7 +2350,7 @@ function vFin(){
   const RM=resMes(),comun=RM.pop().comun,R=RM.filter(r=>fm.includes(r.f));
   const refs=S.inscs.filter(x=>x.ref&&T.some(t=>t.id===x.torneo)),desc=refs.reduce((a,x)=>a+torneo(x.torneo).insc,0);
   const mano=S.cajas.filter(c=>c.estado!=='pend'&&T.some(t=>t.id===c.tId)&&c.cob&&c.cob['Efectivo']);
-  return`<h2>Tablero</h2><p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos. Montos de prueba.</p>
+  return`<h2>Tablero</h2>${SOL.length?`<button type="button" class="team tn" data-a="ir-insc"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Llegaron desde la app</small></div><span class="punto">${SOL.length}</span></button>`:''}<p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos. Montos de prueba.</p>
   <div class="stats"><div><span>Cobrado (pagos aprobados)</span><strong>${money(sum('cob'))}</strong></div><div><span>Deben los equipos</span><strong>${money(sum('debe'))}</strong></div>
   <div><span>Resultado</span><strong>${smoney(R.reduce((a,r)=>a+r.res,0))}</strong></div><div><span>Cajas para revisar</span><strong>${S.cajas.filter(c=>c.estado==='rev'&&T.some(t=>t.id===c.tId)).length}</strong></div></div>
   ${(()=>{const cob=sum('cob'),ing=R.reduce((a,r)=>a+r.ing,0),res=R.reduce((a,r)=>a+r.res,0),f=(n,v,x='')=>`<li${x}><div>${n}</div><div class="amt">${v}</div></li>`;
