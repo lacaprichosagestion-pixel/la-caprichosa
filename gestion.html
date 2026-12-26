@@ -239,7 +239,7 @@ Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
-const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
+const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);return publico[c]?publico[c](v):v};
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
@@ -1396,7 +1396,7 @@ document.addEventListener('click',async e=>{
       const n=todosClubes().find(x=>x.toLowerCase()===r.equipo.toLowerCase())||r.equipo,id='LC-'+String(p.numero).padStart(5,'0');
       if(!todosClubes().includes(n))crearClub(n,{nombre:p.nombre,dni:p.dni,pid:id},r.modalidad||'F8');
       const E=leerEq(),x=E[n]||{};
-      E[n]={...x,num:+clubId(n).slice(2),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
+      E[n]={...x,num:+clubId(n).slice(2),del:x.del||(r.tipo==='equipo'?id:undefined),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
       localStorage.setItem('equipos',JSON.stringify(E));
       toast('Aprobado. Ya está en Equipos.');setTimeout(()=>location.reload(),900);
     }else{render();toast(si?'Esa solicitud ya estaba resuelta.':'Rechazada')}

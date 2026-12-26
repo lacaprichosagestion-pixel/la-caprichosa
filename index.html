@@ -625,7 +625,7 @@ function syncT(list){
   });
   aplicarEquipos();
 }
-const torneo=id=>TORNEOS.find(t=>t.id===id)||NUEVOS.find(t=>t.id===id);
+const torneo=id=>TORNEOS.find(t=>t.id===id)||NUEVOS.find(t=>t.id===id)||(id==='sin-torneo'?{id,org:'lcap',fmt:'F8',nombre:'Sin torneo todavía',corto:'',sede:'',dow:6,horas:[],canchas:[],equipos:[],precio:0,insc:0,garantia:0,gtxt:'Sin garantía',reg:{ar:1,r:2,des:'dg',texto:''}}:undefined);
 const orgOf=teamId=>torneo(TEAMS[teamId].torneo).org;
 
 function rr(ids){const a=ids.slice(),n=a.length,R=[];for(let r=0;r<n-1;r++){const p=[];for(let i=0;i<n/2;i++)p.push(r%2?[a[n-1-i],a[i]]:[a[i],a[n-1-i]]);R.push(p);a.splice(1,0,a.pop())}return R}
@@ -916,7 +916,7 @@ function qrSvg(seed){
 }
 const firmaDe=(mk,pid)=>(S.firmas[mk]||{})[pid];
 const matchOf=v=>FIX[v.tId][v.fn-1].partidos[v.mi];
-const refCode=id=>TEAMS[id].nombre.split(' ').filter(w=>w.length>3).slice(-1)[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()+'-50';
+const refCode=id=>TEAMS[id].nombre.split(' ').filter(w=>w.length>3).slice(-1).concat(TEAMS[id].nombre.split(' ')[0])[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase()+'-50';
 const refTeam=c=>{const k=String(c||'').trim().toUpperCase();return k?Object.keys(TEAMS).find(id=>orgOf(id)==='lcap'&&refCode(id)===k):null};
 const tarj=t=>t==='a'?'<span class="cy" aria-label="Amarilla"></span>':t==='r'?'<span class="cr" aria-label="Roja"></span>':'';
 const fin=x=>String(x).endsWith('.')?x:x+'.';
@@ -2465,6 +2465,7 @@ function cargos(){
   S.movs=M;
 }
 function render(){
+  if(esReal()&&!isStaff())prepararEquipos();
   try{cargos()}catch(e){console.error(e)}
   applyOrg();
   $('#rolesel').value=S.role;
@@ -2482,10 +2483,12 @@ function render(){
   else if(S.view==='login')html=vLogin();
   else if(S.view==='alta')html=vAlta();
   else if(S.view==='guest')html=vGuest();
+  else if(esReal()&&(S.view==='join'||S.view==='insc'))html=vPedirReal();
+  else if(esReal()&&S.view==='equipos')html=misEquipos().length?vEquipos()+misPedidos():vEquipoReal();
   else if(S.view==='join')html=vJoin();
   else if(S.view==='equipos')html=vEquipos();
   else if(S.view==='insc')html=vInsc();
-  else if(esReal()&&['qr','equipo','ficha','pagos','horario'].includes(S.tab))html=({qr:vQRReal,ficha:vFichaReal}[S.tab]||vEquipoReal)();
+  else if(esReal()&&['qr','equipo','ficha','pagos','horario'].includes(S.tab))html=({qr:vQRReal,ficha:vFichaReal}[S.tab]||vEquipoCuenta)();
   else html=({partidos:vPublico,pagos:vPagos,torneo:vPublico,faq:vFaq,qr:vQR,horario:()=>vHorarios().replace(back('sub-back','Volver al fixture'),''),equipo:vEquipo,ficha:vFicha}[S.tab]||vHome)();
   const pub=!isStaff()&&['marcador','guest','app'].includes(S.view);
   $('#busca').hidden=!pub||!!S.busc;
@@ -2855,7 +2858,7 @@ function ponerCuenta(p){
   if(nuevo&&S.view!=='app')Object.assign(S,{view:'app',tab:'home',sec:'res',it:null,ie:null,ij:null,pm:null,sub:null,team:null});
 }
 window.entrarCuenta=p=>{ponerCuenta(p);render()};
-window.salirCuenta=()=>{delete PL[JUGADOR.id];Object.assign(JUGADOR,{id:'J-000123',nombre:'Jugador',dni:'',equipos:['f11s-0','f8s-0','f8m-0','bn5-1']});go(()=>Object.assign(S,{view:'marcador',sec:'res',tab:'home',dni:''}))};
+window.salirCuenta=()=>{S.role='jugador';S.team=null;delete PL[JUGADOR.id];Object.assign(JUGADOR,{id:'J-000123',nombre:'Jugador',dni:'',equipos:['f11s-0','f8s-0','f8m-0','bn5-1']});go(()=>Object.assign(S,{view:'marcador',sec:'res',tab:'home',dni:''}))};
 /* cuenta real: equipo, ficha, QR y ajustes */
 const misEquipos=()=>Object.entries(leerEq()).filter(([n,e])=>(e.roster||[]).includes(JUGADOR.id));
 const extra=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -2866,11 +2869,34 @@ function misPedidos(){
   const L=extra('misPedidos',[]),p={pendiente:'<span class="pill rev">En revisión</span>',aprobada:'<span class="pill ok">Aprobada</span>',rechazada:'<span class="pill rech">Rechazada</span>'};
   return L.length?`<section class="card"><h3>Tus solicitudes</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.equipo)}</strong><small>${r.tipo==='equipo'?'Anotar equipo nuevo':'Sumarme al equipo'}</small></div><div class="amt">${p[r.estado]||''}</div></li>`).join('')}</ul></section>`:'';
 }
+/* con cuenta real se usa la pantalla de Equipo de siempre: se arma el equipo con lo que publicó Gestión */
+function prepararEquipos(){
+  const yo=JUGADOR.id,ids=[];
+  misEquipos().forEach(([n,e])=>{
+    let L=NUEVOS.filter(verT).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null)).filter(k=>k&&TEAMS[k]);
+    if(!L.length){const k='K'+(e.num||n);TEAMS[k]={color:'#4a5560',...TEAMS[k],id:k,nombre:n,torneo:'sin-torneo',img:e.img};L=[k]}
+    e.roster.forEach(p=>{PL[p]={color:'#4a5560',...PL[p],nombre:e.pl?.[p]?.nombre||PL[p]?.nombre||p,id:p}});
+    L.forEach(k=>{ROSTER[k]=e.roster.slice();S.dels[k]=e.del||e.roster[0];ids.push(k)});
+  });
+  JUGADOR.equipos=ids;PL[yo].teams=ids.filter(k=>TEAMS[k].torneo!=='sin-torneo');
+  if(!ids.includes(S.team))S.team=ids[0]||null;
+  S.role=S.team&&S.dels[S.team]===yo?'delegado':'jugador';
+}
+function vEquipoCuenta(){
+  if(!S.team)return vEquipoReal();
+  const falta='<div class="alert">Esta parte todavía no llega a la organización: lo que cargues acá no les va a aparecer.</div>';
+  if(S.eq==='horario'&&TEAMS[S.team].torneo==='sin-torneo')return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><h2>Horario</h2><p class="muted">Tu equipo todavía no está en un torneo.</p>`;
+  return(S.eq?falta:'')+vEquipo()+(S.eq?'':'<p class="hint">La cuenta todavía no está conectada con la Caja de la organización.</p>')+(S.eq?'':misPedidos());
+}
+function vPedirReal(){forma=S.view==='join'?'sumarme':'equipo';return back('go-equipos','Volver')+formaPedido()+(aviso?`<div class="alert">${esc(aviso)}</div>`:'')+misPedidos()}
+function formaPedido(){
+  const opciones=nombresEquipos().filter(n=>!misEquipos().some(m=>m[0]===n));
+  return forma==='sumarme'?`<form class="card" data-f="solicitud"><h3>Sumarme a un equipo</h3><label for="so-eq">Equipo</label><select id="so-eq">${opciones.map(n=>`<option value="${esc(n)}">${esc(n)} · ${clubId(n)}</option>`).join('')}</select><div class="sp"></div><button class="btn" type="submit">Pedir sumarme</button></form>`
+   :forma==='equipo'?`<form class="card" data-f="solicitud"><h3>Anotar un equipo nuevo</h3><label for="so-nom">Nombre del equipo</label><input id="so-nom" maxlength="40"><label for="so-mod">Modalidad</label><select id="so-mod"><option value="F8">Fútbol 8</option><option value="F11">Fútbol 11</option></select><div class="sp"></div><button class="btn" type="submit">Mandar la inscripción</button><p class="hint" style="margin-bottom:0">La organización la revisa. Si la aprueba, quedás como delegado.</p></form>`:'';
+}
 function vEquipoReal(){
   const mios=misEquipos(),b=(v,t,c)=>`<button type="button" class="btn ${c}" data-a="pedir-forma" data-v="${v}">${t}</button>`;
-  const opciones=nombresEquipos().filter(n=>!mios.some(m=>m[0]===n));
-  const f=forma==='sumarme'?`<form class="card" data-f="solicitud"><h3>Sumarme a un equipo</h3><label for="so-eq">Equipo</label><select id="so-eq">${opciones.map(n=>`<option value="${esc(n)}">${esc(n)} · ${clubId(n)}</option>`).join('')}</select><div class="sp"></div><button class="btn" type="submit">Pedir sumarme</button></form>`
-   :forma==='equipo'?`<form class="card" data-f="solicitud"><h3>Anotar un equipo nuevo</h3><label for="so-nom">Nombre del equipo</label><input id="so-nom" maxlength="40"><label for="so-mod">Modalidad</label><select id="so-mod"><option value="F8">Fútbol 8</option><option value="F11">Fútbol 11</option></select><div class="sp"></div><button class="btn" type="submit">Mandar la inscripción</button><p class="hint" style="margin-bottom:0">La organización la revisa. Si la aprueba, quedás como delegado.</p></form>`:'';
+  const f=formaPedido();
   return`<h2>Equipo</h2>${mios.length?mios.map(([n,e])=>`<section class="card"><div class="row" style="align-items:center;flex-wrap:nowrap">${crest(escudoDe(n),48)}<div style="flex:1"><h3 style="margin:0">${esc(n)}</h3><small class="muted">ID ${clubId(n)}</small></div></div><ul class="list">${e.roster.map(p=>`<li style="align-items:center">${av(PL[p]||{nombre:e.pl?.[p]?.nombre||p,color:'#4a5560'},32)}<div><strong>${esc(e.pl?.[p]?.nombre||PL[p]?.nombre||p)}</strong><small>ID ${esc(p)}</small></div></li>`).join('')}</ul></section>`).join(''):'<p class="muted" style="margin:6px 0 14px">Todavía no estás en ningún equipo.</p>'}
   <div class="row">${b('sumarme','Sumarme a un equipo','')}${b('equipo','Anotar un equipo nuevo','sec')}</div>${aviso?`<div class="alert">${esc(aviso)}</div>`:''}${f}${misPedidos()}`;
 }
@@ -2909,7 +2935,7 @@ document.addEventListener('submit',async e=>{
   if(!equipo||equipo.length<2||/[<>"]/.test(equipo))return toast('Escribí el nombre del equipo.');
   if(tipo==='equipo'&&nombresEquipos().some(n=>n.toLowerCase()===equipo.toLowerCase()))return toast('Ya hay un equipo con ese nombre. Usá "Sumarme a un equipo".');
   mandando=true;
-  try{await window.CUENTA.pedirEquipo({tipo,equipo,modalidad:tipo==='equipo'?$('#so-mod').value:null});forma=null;aviso='';render();toast('Solicitud enviada')}
+  try{await window.CUENTA.pedirEquipo({tipo,equipo,modalidad:tipo==='equipo'?$('#so-mod').value:null});forma=null;aviso='';if(S.view!=='app'){S.view='app';S.tab='equipo';S.eq=null}render();toast('Solicitud enviada')}
   catch(x){falla(x==='repetida'?'Ya mandaste esa solicitud.':'No se pudo mandar. Probá de nuevo.')}
   mandando=false;
 },true);
