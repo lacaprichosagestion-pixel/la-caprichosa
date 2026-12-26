@@ -375,7 +375,96 @@ document.addEventListener('submit',ev=>{const f=ev.target;if(!['ingreso-dni','cr
   ev.preventDefault();ev.stopImmediatePropagation();
   let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit],button:last-of-type').before(a)}
   a.textContent='Los usuarios todavía no están habilitados. Podés ver resultados sin ingresar.';},true);
-})();</script>
+})();</script><script>(()=>{
+const B='https://xkgcvuidcfdhopidakdz.supabase.co',K='sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL';
+const leer=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const poner=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const h=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ses=leer('cuentaSes'),perfil=null,user=null,google=leer('cuentaGoogle')===true,estado=ses?'cargando':'',error='',borrador={nombre:'',dni:'',ok:false},enviando=false;
+const repintar=()=>{try{render()}catch(e){}};
+const C=window.CUENTA={volvio:false};
+
+/* vuelta desde Google */
+const q=new URLSearchParams(location.hash.slice(1));
+if(q.get('access_token')||q.get('error_description')){
+  C.volvio=true;
+  if(q.get('access_token')){ses={t:q.get('access_token'),r:q.get('refresh_token'),x:Date.now()+1000*Number(q.get('expires_in')||3600)};poner('cuentaSes',ses);estado='cargando'}
+  else error='No se pudo entrar con Google. Probá de nuevo.';
+  history.replaceState(null,'',location.pathname+location.search);
+}else if(leer('cuentaAbierta')){C.volvio=true}
+poner('cuentaAbierta',null);
+
+const pedir=(ruta,op={})=>fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}});
+const salir=()=>{ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null)};
+async function cargar(){
+  try{
+    if(Date.now()>ses.x-60000){
+      const r=await fetch(B+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ses.r})});
+      if(r.status>=400&&r.status<500){salir();return repintar()}
+      if(!r.ok)throw 0;
+      const j=await r.json();ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses);
+    }
+    const u=await pedir('/auth/v1/user');
+    if(u.status===401||u.status===403){salir();return repintar()}
+    if(!u.ok)throw 0;
+    user=await u.json();
+    const p=await pedir('/rest/v1/perfiles?select=numero,nombre&user_id=eq.'+encodeURIComponent(user.id));
+    if(!p.ok)throw 0;
+    perfil=(await p.json())[0]||null;
+    if(!perfil&&!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||'';
+    estado='listo';error='';
+  }catch(e){estado='fallo'}
+  repintar();
+}
+
+const caja=c=>`<div class="ing-form">${c}</div>`;
+const link=(g,t)=>`<p><button type="button" class="link" data-g="${g}">${t}</button></p>`;
+const resultados='<p><button type="button" class="link" data-a="marcador">Ver resultados</button></p>';
+C.vista=()=>{
+  if(!ses)return null;
+  if(estado==='cargando')return caja('<p>Entrando…</p>');
+  if(estado==='fallo')return caja(`<p>No se pudo conectar.</p><button type="button" class="ing-b fuerte" data-g="reintentar">Probar de nuevo</button>${link('salir','Cerrar sesión')}`);
+  if(perfil)return caja(`<h2>Hola, ${h(perfil.nombre)}</h2><p>Tu cuenta está creada.</p><p>Número de jugador<br><strong style="font-size:26px">LC-${String(perfil.numero).padStart(5,'0')}</strong></p><p class="ing-nota">${h(user.email)}</p>${resultados}${link('salir','Cerrar sesión')}`);
+  return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
+    <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
+    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Sin puntos" maxlength="11" value="${h(borrador.dni)}">
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>
+    ${error?`<div class="err">${h(error)}</div>`:''}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button>${link('salir','Cancelar')}</form>`;
+};
+C.boton=()=>google?`<button type="button" class="ing-b" data-g="google">Registrarme con Google</button>${error?`<div class="err">${h(error)}</div>`:''}`:'';
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-g]');if(!b)return;
+  const g=b.dataset.g;
+  if(g==='google')location.href=B+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname);
+  if(g==='salir'){pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir();error='';repintar()}
+  if(g==='reintentar'){estado='cargando';repintar();cargar()}
+});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='pf-nombre')borrador.nombre=t.value;if(t.id==='pf-dni')borrador.dni=t.value;if(t.id==='pf-ok')borrador.ok=t.checked});
+document.addEventListener('submit',async e=>{
+  if(e.target.dataset.f!=='perfil')return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(enviando)return;
+  const nombre=borrador.nombre.trim().replace(/\s+/g,' '),dni=borrador.dni.replace(/[.\s]/g,'');
+  const falla=t=>{error=t;repintar()};
+  if(nombre.length<5||!nombre.includes(' '))return falla('Escribí tu nombre y apellido.');
+  if(!/^\d{7,9}$/.test(dni))return falla('Escribí tu documento, sin puntos.');
+  if(!borrador.ok)return falla('Tenés que aceptar para crear la cuenta.');
+  enviando=true;
+  try{
+    const r=await pedir('/rest/v1/perfiles',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({user_id:user.id,nombre,dni,correo:user.email})});
+    if(r.ok){error='';await cargar()}
+    else{const j=await r.json().catch(()=>({}));
+      falla(j.code==='23505'&&/dni/.test(j.message||'')?'Ese documento ya tiene una cuenta. Escribinos a lacaprichosagestion@gmail.com.':'No se pudo guardar. Probá de nuevo.')}
+  }catch(x){falla('No se pudo conectar. Probá de nuevo.')}
+  enviando=false;
+},true);
+
+fetch(B+'/auth/v1/settings',{headers:{apikey:K}}).then(r=>r.ok?r.json():null).then(j=>{
+  if(!j)return;const g=!!j.external?.google;if(g!==google){google=g;poner('cuentaGoogle',g);repintar()}}).catch(()=>{});
+if(ses)setTimeout(cargar);
+})();
+</script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -843,8 +932,9 @@ const leerCuentas=()=>{try{return JSON.parse(localStorage.getItem('cuentas'))||{
 function vLogin(){
   const m=S.loginMode,err=S.err?`<div class="err">${esc(S.err)}</div>`:'';
   const ir=(v,t,c)=>`<button type="button" class="ing-b ${c||''}" data-a="login-mode" data-v="${v}">${t}</button>`;
-  let h;
-  if(!m||m==='reg')h=`${ir('ini','Iniciar sesión','fuerte')}${ir('crear','Crear cuenta')}
+  let h;const cu=window.CUENTA&&window.CUENTA.vista();
+  if(cu)h=cu;
+  else if(!m||m==='reg')h=`${ir('ini','Iniciar sesión','fuerte')}${ir('crear','Crear cuenta')}${window.CUENTA?window.CUENTA.boton():''}
     <p><button type="button" class="link" data-a="marcador">Ver resultados sin ingresar</button></p>`;
   else h=`<form data-f="${m==='crear'?'crear':'ingreso-dni'}" class="ing-form" novalidate>
     <h2>${m==='crear'?'Crear cuenta':'Iniciar sesión'}</h2>
@@ -2741,6 +2831,7 @@ const renderSinGuardar=render;render=function(){const r=renderSinGuardar.apply(t
   if(delsAntes&&S.dels){const s=canon(S.dels);if(s!==delsAntes){delsAntes=s;try{localStorage.setItem('st_dels',canon({...leerSt('dels'),...S.dels}))}catch(e){}}}return r};
 const start=d=>{try{aplicarAj()}catch(e){}const b=seed();S=d&&d.v===2?{...b,...d}:b;cargarPiloto();
   const base={...S};try{const M=JSON.parse(localStorage.getItem('sesionApp2'));if(M)Object.assign(S,M)}catch(e){}{const p=porDni(S.dni);if(p){usar(p);if(S.view==='app'&&!JUGADOR.equipos.includes(S.team))Object.assign(S,{view:'equipos',tab:'home',team:null,torneo:'f11s'})}}
+  if(window.CUENTA&&window.CUENTA.volvio){S.view='login';S.loginMode=null}
   S.champs=(window.FIJA?Object.entries(FIJA).flatMap(([id,F])=>{const t=torneo(id);return t?divisiones(t).map(([d,ids])=>({team:F.find(r=>ids.includes(r.id)).id,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d==='B'?' · Segunda':''),k:'oro',auto:true,hid:id})):[]}):[]).concat(S.champs.filter(c=>!c.auto),NUEVOS.filter(t=>t.tipo==='Copa de liga').flatMap(t=>{const w=copaInfo(t,partidosDe(t.id)).campeon;return w?[{team:w,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre,k:t.copa==='plata'?'plata':'oro',auto:true,hid:t.id}]:[]}),NUEVOS.filter(t=>t.tipo!=='Copa de liga').flatMap(t=>divisiones(t).flatMap(([d,ids])=>{const J=FIX[t.id].flatMap(F=>F.partidos.filter(m=>m.gl!=null&&ids.includes(m.h)&&ids.includes(m.a)).map(m=>({h:m.h,a:m.a,x:m.gl,y:m.gv}))),c=campeon(...paraCampeon(t,ids,J),t.reg.des);return c&&c.ids.length===1?[{team:c.ids[0],t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d?' · '+nombreDiv(d):''),k:d==='B'?'asc':'liga',auto:true,hid:t.id}]:[]})));try{restaurarSt()}catch(e){}try{movsInsc()}catch(e){console.error(e)}try{traerEnvios()}catch(e){}if(S.dels)delsAntes=canon(S.dels);try{render()}catch(e){S=base;render()}};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
