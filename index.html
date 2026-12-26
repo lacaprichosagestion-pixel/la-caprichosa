@@ -395,9 +395,28 @@ if(q.get('access_token')||q.get('error_description')){
 poner('cuentaAbierta',null);
 
 const pedir=(ruta,op={})=>fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}});
-const salir=()=>{poner('misPedidos',null);poner('misAjustes',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
+C.refrescar=async()=>{
+  if(!perfil||!user)return;
+  try{
+    const lc='LC-'+String(perfil.numero).padStart(5,'0'),E=Object.entries(leer('equipos')||{}).filter(([n,e])=>(e.roster||[]).includes(lc));
+    const json=async(r,o)=>{const x=await pedir('/rest/v1/'+r,o);if(!x.ok)throw 0;return x.json()};
+    const[a,b,c]=await Promise.all([json('cuentas_equipo?select=equipo,datos'),json('comprobantes?select=id,equipo,team,monto,medio,op,quien,estado,motivo,creado&order=id'),
+      Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/pedidos_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})})]))]);
+    const nuevo=[['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
+    if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
+    nuevo.forEach(([k,v])=>poner(k,v));
+    if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar();
+  }catch(e){}
+};
+const enviar=async(ruta,d)=>{await listo();const r=await pedir('/rest/v1/'+ruta,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(d)});if(!r.ok)throw 0};
+C.pagar=async d=>{await enviar('comprobantes',d);await C.refrescar()};
+C.resolver=(id,ok)=>enviar('rpc/delegado_resuelve',{p_sol:id,p_ok:ok});
+C.darBaja=(equipo,lc)=>enviar('rpc/delegado_baja',{p_equipo:equipo,p_lc:lc});
+addEventListener('visibilitychange',()=>{if(!document.hidden)C.refrescar()});
+document.addEventListener('click',e=>{if(e.target.closest('[data-a="go-tab"],[data-a="eq"],[data-a="pick"]'))C.refrescar()});
 C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(d)});
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
@@ -423,7 +442,7 @@ async function cargar(){
     poner('cuentaPerfil',perfil);
     if(perfil)try{const[a,b]=await Promise.all([pedir('/rest/v1/solicitudes?select=tipo,equipo,estado&order=id.desc&user_id=eq.'+user.id),pedir('/rest/v1/ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id)]);
       if(a.ok)poner('misPedidos',await a.json());if(b.ok)poner('misAjustes',(await b.json())[0]||{})}catch(x){}
-    if(perfil&&window.entrarCuenta)return window.entrarCuenta(perfil);
+    if(perfil&&window.entrarCuenta){window.entrarCuenta(perfil);C.refrescar();return}
   }catch(e){estado='fallo'}
   repintar();
 }
@@ -1328,18 +1347,18 @@ function vPagos(){
   <h2>Economía</h2><p class="muted" style="margin:6px 0 14px">${esc(t.nombre)}</p>${eco}
   <form class="card" data-f="pago">
     <h3>Informar un pago</h3>
-    <label for="p-monto">Monto que pagaste</label>
+    <label for="p-monto">${d['p-medio']==='Efectivo'?'Monto en efectivo':'Monto que pagaste'}</label>
     <input id="p-monto" inputmode="numeric" placeholder="${s<0?Math.abs(s):to.precio}" value="${esc(d['p-monto']||'')}">
     <div class="hint">${s<0?`El equipo debe ${money(s)}.`:'El equipo está al día; podés adelantar la próxima fecha.'} ${to.precio?`Un partido cuesta ${money(to.precio)}. `:''}Se puede pagar una parte: cancela primero la deuda más vieja.</div>
     <div id="p-imp">${impText(id)}</div>
     <label for="p-medio">Cómo pagaste</label>
     <select id="p-medio">${['Transferencia','Mercado Pago','Efectivo'].map(o=>`<option${d['p-medio']===o?' selected':''}>${o}</option>`).join('')}</select>
-    ${d['p-medio']==='Efectivo'?'<p class="hint">Se acredita cuando el encargado o el dueño confirman que recibieron la plata.</p>':`<label for="p-op">Número de operación</label>
+    ${d['p-medio']==='Efectivo'?'<p class="hint">Avisás cuánto vas a pagar en efectivo. Se acredita cuando el encargado o el dueño confirman que recibieron la plata.</p>':`<label for="p-op">Número de operación</label>
     <input id="p-op" inputmode="numeric" placeholder="Figura en el comprobante" value="${esc(d['p-op']||'')}">
     <label for="p-file">Foto o PDF del comprobante</label>
     <input id="p-file" type="file" accept="image/*,application/pdf">`}
     ${S.err?`<div class="err">${esc(S.err)}</div>`:''}
-    <div class="sp"></div><button class="btn" type="submit">Enviar a revisión</button>
+    <div class="sp"></div><button class="btn" type="submit">${d['p-medio']==='Efectivo'?'Avisar pago en efectivo':'Enviar a revisión'}</button>
     <p class="hint" style="margin-top:10px">Solo el delegado lo carga. Queda en revisión hasta que el staff lo compara con lo que entró.</p>
   </form>
   ${lista}
@@ -2467,6 +2486,7 @@ function cargos(){
 function render(){
   if(esReal()&&!isStaff())prepararEquipos();
   try{cargos()}catch(e){console.error(e)}
+  if(esReal()&&!isStaff())aplicarCuentas();
   applyOrg();
   $('#rolesel').value=S.role;
   $('#rolebar').style.display='none';
@@ -2858,7 +2878,7 @@ function ponerCuenta(p){
   if(nuevo&&S.view!=='app')Object.assign(S,{view:'app',tab:'home',sec:'res',it:null,ie:null,ij:null,pm:null,sub:null,team:null});
 }
 window.entrarCuenta=p=>{ponerCuenta(p);render()};
-window.salirCuenta=()=>{S.role='jugador';S.team=null;delete PL[JUGADOR.id];Object.assign(JUGADOR,{id:'J-000123',nombre:'Jugador',dni:'',equipos:['f11s-0','f8s-0','f8m-0','bn5-1']});go(()=>Object.assign(S,{view:'marcador',sec:'res',tab:'home',dni:''}))};
+window.salirCuenta=()=>{S.movs=[];S.comps=[];S.garantias={};S.role='jugador';S.team=null;delete PL[JUGADOR.id];Object.assign(JUGADOR,{id:'J-000123',nombre:'Jugador',dni:'',equipos:['f11s-0','f8s-0','f8m-0','bn5-1']});go(()=>Object.assign(S,{view:'marcador',sec:'res',tab:'home',dni:''}))};
 /* cuenta real: equipo, ficha, QR y ajustes */
 const misEquipos=()=>Object.entries(leerEq()).filter(([n,e])=>(e.roster||[]).includes(JUGADOR.id));
 const extra=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -2882,11 +2902,66 @@ function prepararEquipos(){
   if(!ids.includes(S.team))S.team=ids[0]||null;
   S.role=S.team&&S.dels[S.team]===yo?'delegado':'jugador';
 }
+/* economía y plantel: los números son los de Gestión */
+function aplicarCuentas(){
+  const M=[],G={},P={};
+  misEquipos().forEach(([n])=>{
+    const c=extra('misCuentas',[]).find(x=>x.equipo===n)?.datos,mio=k=>TEAMS[k]?.nombre===n?k:JUGADOR.equipos.find(i=>TEAMS[i].nombre===n);
+    (c?.m||[]).forEach(m=>M.push({...m,team:mio(m.team)}));
+    Object.entries(c?.g||{}).forEach(([k,v])=>G[mio(k)]=v);if(c?.p)P[n]=c.p;
+  });
+  S.movs=M;S.garantias=G;try{localStorage.setItem('planes',JSON.stringify(P))}catch(e){}
+  S.comps=extra('misComps',[]).map(c=>({id:'app-'+c.id,team:TEAMS[c.team]?.nombre===c.equipo?c.team:JUGADOR.equipos.find(i=>TEAMS[i].nombre===c.equipo),monto:c.monto,medio:c.medio,op:c.op||'',fecha:fshort(new Date(c.creado)),quien:c.quien||'',estado:c.estado,motivo:c.motivo||''}));
+}
+/* la foto se achica antes de mandarla; el PDF va como está */
+const adjunto=file=>new Promise((ok,mal)=>{
+  const leerlo=()=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=mal;r.readAsDataURL(file)};
+  if(file.type==='application/pdf')return file.size>1400000?mal('grande'):leerlo();
+  const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const k=Math.min(1,1400/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.75))};
+  img.onerror=()=>mal('tipo');img.src=u;
+});
+let pagando=false;
+document.addEventListener('submit',async e=>{
+  if(e.target.dataset.f!=='pago'||!esReal())return;e.preventDefault();e.stopImmediatePropagation();
+  if(pagando||!isDel())return;
+  const monto=num($('#p-monto').value),medio=$('#p-medio').value,ef=medio==='Efectivo',op=ef?'':$('#p-op').value.replace(/\s/g,''),file=ef?null:$('#p-file').files[0];
+  S.draft['p-monto']=$('#p-monto').value;if(!ef)S.draft['p-op']=op;
+  const falla=t=>{S.err=t;pagando=false;render()};
+  if(!monto||monto>1e8)return falla('Poné el monto.');
+  if(!ef&&!/^[A-Za-z0-9-]{4,40}$/.test(op))return falla('Poné el número de operación del comprobante.');
+  if(!ef&&!file)return falla('Adjuntá la foto o el PDF del comprobante.');
+  pagando=true;
+  try{
+    const img=file?await adjunto(file):null;
+    await window.CUENTA.pagar({equipo:TEAMS[S.team].nombre,team:S.team,monto,medio,op,quien:JUGADOR.nombre.replace(/[<>"]/g,'').slice(0,80),archivo:file?file.name.replace(/[<>"]/g,'').slice(0,60):null,img});
+  }catch(x){return falla(x==='grande'?'El PDF es muy pesado. Mandá una foto del comprobante.':x==='tipo'?'Ese archivo no se puede leer. Mandá una foto o un PDF.':'No se pudo enviar. Probá de nuevo.')}
+  pagando=false;['p-monto','p-op','p-medio'].forEach(k=>delete S.draft[k]);S.err='';render();window.scrollTo(0,0);
+  toast(ef?'Aviso enviado. Se acredita cuando reciban la plata.':'Enviado. Queda en revisión.');
+},true);
+function vPlantelReal(){
+  const id=S.team,n=TEAMS[id].nombre,L=ROSTER[id],req=extra('misReq',{})[n]||[];
+  return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Plantel (${L.length})</strong>${req.length?`<span class="pill rev">${req.length} para aceptar</span>`:''}</div>
+  ${req.length?`<div class="dayh">Piden sumarse</div><ul class="list">${req.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%"><button class="btn ok" data-a="rp-si" data-v="${r.id}">Aceptar</button><button class="btn bad" data-a="rp-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul>`:''}
+  <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>`<li style="align-items:center;flex-wrap:wrap">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong><small>${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div>${p===S.dels[id]||S.sacar===p?'':`<button class="mini" style="flex:none" data-a="pl-baja" data-v="${p}">Sacar</button>`}
+  ${S.sacar===p?`<div class="alert bad" style="flex:1 1 100%">¿Seguro que querés sacar a ${esc(PL[p].nombre)} del plantel?<div class="row" style="margin-top:8px"><button class="btn bad" data-a="rp-baja" data-v="${p}">Sí, sacarlo</button><button class="btn sec" data-a="pl-baja-no">Cancelar</button></div></div>`:''}</li>`).join('')}</ul></section>
+  <section class="card"><strong>Sumar jugadores</strong><p class="muted" style="margin:6px 0 0">Pediles que se registren con Google y toquen "Sumarme a un equipo". Te aparecen acá para aceptarlos.</p></section>`;
+}
+let resolviendo=false;
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="rp-si"],[data-a="rp-no"],[data-a="rp-baja"]');if(!b||resolviendo)return;
+  resolviendo=true;const{a,v}=b.dataset;
+  try{if(a==='rp-baja')await window.CUENTA.darBaja(TEAMS[S.team].nombre,v);else await window.CUENTA.resolver(+v,a==='rp-si');
+    S.sacar=null;toast(a==='rp-si'?'Aceptado':a==='rp-no'?'Rechazado':'Lo sacaste del plantel');if(a!=='rp-no')setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
+  catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
+});
 function vEquipoCuenta(){
   if(!S.team)return vEquipoReal();
   const falta='<div class="alert">Esta parte todavía no llega a la organización: lo que cargues acá no les va a aparecer.</div>';
-  if(S.eq==='horario'&&TEAMS[S.team].torneo==='sin-torneo')return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><h2>Horario</h2><p class="muted">Tu equipo todavía no está en un torneo.</p>`;
-  return(S.eq?falta:'')+vEquipo()+(S.eq?'':'<p class="hint">La cuenta todavía no está conectada con la Caja de la organización.</p>')+(S.eq?'':misPedidos());
+  const sin=t=>`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><h2>${t}</h2><p class="muted">Tu equipo todavía no está en un torneo.${t==='Economía'?' No hay nada para pagar.':''}</p>`;
+  if(TEAMS[S.team].torneo==='sin-torneo'){if(S.eq==='horario')return sin('Horario');if(S.eq==='cuenta')return sin('Economía')}
+  if(S.eq==='plantel'&&isDel())return vPlantelReal();
+  return(['horario','fecha','delegado'].includes(S.eq)?falta:'')+vEquipo()+(S.eq?'':misPedidos());
 }
 function vPedirReal(){forma=S.view==='join'?'sumarme':'equipo';return back('go-equipos','Volver')+formaPedido()+(aviso?`<div class="alert">${esc(aviso)}</div>`:'')+misPedidos()}
 function formaPedido(){
