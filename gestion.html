@@ -225,6 +225,7 @@ const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catc
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 
 window.LIMPIA=true;
+window.titulo=s=>String(s??'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[^\s\/.\-('’]+/g,w=>w.replace(/\p{L}/u,c=>c.toUpperCase()));
 /* gestion arranca sin montos ni datos de ejemplo */
 window.enCero=S=>{['comps','cajas','movs','otros','inscs','altas','pedidos','hist','champs','staff','videos','libres','imped','plReq','news'].forEach(k=>S[k]=[]);S.garantias={};S.votos={};S.amar={};S.avisos={};return S};
 if(!localStorage.getItem('ceroV1')){
@@ -1467,14 +1468,45 @@ function solCard(){
     return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}${r.modalidad?' · '+esc(r.modalidad):''}</strong><small>${leerEq()[r.equipo]?.cerrado?'🔒 Plantel cerrado · ':''}${r.tipo==='equipo'?'Equipo nuevo, lo anota':'Quiere sumarse'}: ${esc(p.nombre||'—')} · LC-${String(p.numero||0).padStart(5,'0')} · DNI ${esc(p.dni||'—')}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">No hay solicitudes de la app.</p>'}</section>`;
 }
 /* cada equipo queda en la base con su ID, y el ID viaja a la app */
+const claveEq=n=>sinAc(String(n).replace(/\u2060/g,'').trim());
+const gemelos=n=>todosClubes().filter(x=>claveEq(x)===claveEq(n));
+function delegadoDni(n){const e=leerEq()[n]||{},p=e.del&&(e.pl?.[e.del]||PL[e.del]);return String(p?.dni||clubDe(n)?.deleg?.dni||'').replace(/\D/g,'')}
+/* jugadores que se repiten entre equipos con el mismo nombre */
+function repetidos(n){
+  const de=x=>{const e=leerEq()[x]||{};return(e.roster||[]).map(p=>({p,dni:String(e.pl?.[p]?.dni||PL[p]?.dni||''),nombre:e.pl?.[p]?.nombre||PL[p]?.nombre||p}))};
+  const mios=de(n),out=[];
+  gemelos(n).filter(x=>x!==n).forEach(x=>{const L=de(x),c=mios.filter(a=>L.some(b=>a.p===b.p||a.dni&&a.dni===b.dni));if(c.length)out.push({otro:x,id:clubId(x),nombres:c.map(a=>a.nombre)})});
+  return out;
+}
+const avisoRep=n=>repetidos(n).map(r=>`<div class="err">⚠️ Posible equipo duplicado: comparte ${r.nombres.length===1?'un jugador':r.nombres.length+' jugadores'} con el otro ${esc(n)} (${r.id}): ${esc(r.nombres.slice(0,5).join(', '))}.</div>`).join('');
 function ordenarEquipos(extra=[]){
-  const nombres=[...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos),extra))];
+  const nombres=[...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos),extra.map(titulo)))];
   nombres.forEach(n=>{if(!todosClubes().includes(n))crearClub(n,null,'F8')});
   const E=leerEq();let cambio=false;
   nombres.forEach(n=>{const num=+clubId(n).slice(2);if(E[n]?.num!==num){E[n]={...E[n],num};cambio=true}});
   if(cambio)localStorage.setItem('equipos',JSON.stringify(E));
 }
 let ordenado=false;
+/* escudos que mandan los delegados: quedan pendientes hasta que la organización los revisa */
+let ESC={};
+async function traerEscudos(){
+  if(!window.NUBE?.hay()||!window.NUBE.lista())return;
+  try{const L=await(await NUBE.api('escudos_pedidos?select=equipo,foto')).json();if(!Array.isArray(L))return;
+    const nuevo=Object.fromEntries(L.filter(x=>/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(x.foto)).map(x=>[x.equipo,x.foto]));
+    if(JSON.stringify(nuevo)===JSON.stringify(ESC))return;ESC=nuevo;
+    if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
+  }catch(e){}
+}
+setTimeout(traerEscudos,3000);setInterval(traerEscudos,20000);
+async function resolverEscudo(n){
+  try{await NUBE.api('escudos_pedidos?equipo=eq.'+encodeURIComponent(n),{method:'DELETE'});delete ESC[n];render()}catch(e){toast('No se pudo cerrar el pedido del escudo. Probá de nuevo.')}
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a="esc-usar"],[data-a="esc-no"]');if(!b)return;
+  const n=TEAMS[eqId()].nombre,f=ESC[n];if(!f)return;
+  if(b.dataset.a==='esc-usar'){const im=new Image();im.onload=()=>{const r=Math.min(1,160/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);guardarEq({img:c.toDataURL('image/png')});resolverEscudo(n);toast('Escudo cargado.')};im.src=f}
+  else resolverEscudo(n);
+});
 async function traerSolicitudes(){
   if(localStorage.getItem('sesionG')==='seba')return;
   if(!window.NUBE?.hay()||!window.NUBE.lista())return;
@@ -1496,7 +1528,8 @@ document.addEventListener('click',async e=>{
     const F=await(await NUBE.api('solicitudes?id=eq.'+r.id+'&estado=eq.pendiente',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({estado:si?'aprobada':'rechazada'})})).json();
     SOL=SOL.filter(x=>x.id!==r.id);
     if(si&&F.length){
-      const n=todosClubes().find(x=>x.toLowerCase()===r.equipo.toLowerCase())||r.equipo,id='LC-'+String(p.numero).padStart(5,'0');
+      const id='LC-'+String(p.numero).padStart(5,'0'),gem=gemelos(r.equipo),propio=gem.find(x=>(leerEq()[x]?.roster||[]).includes(id));
+      const n=r.tipo==='equipo'?propio||titulo(r.equipo)+'\u2060'.repeat(gem.length):todosClubes().find(x=>x===r.equipo)||gem[0]||titulo(r.equipo);
       if(!todosClubes().includes(n))crearClub(n,{nombre:p.nombre,dni:p.dni,pid:id},r.modalidad||'F8');
       const E=leerEq(),x=E[n]||{};
       E[n]={...x,num:+clubId(n).slice(2),del:x.del||(r.tipo==='equipo'?id:undefined),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
@@ -2168,7 +2201,7 @@ function vEquiposEd(){
     <p class="hint">Cuenta: entra con su DNI. La contraseña de prueba es 1234 hasta que cree la suya.</p>${err}
     <button class="btn" type="submit">Guardar jugador</button><div class="sp"></div><button type="button" class="btn bad" data-a="ee" data-v="del">Sacar del plantel</button></form>`}
   return`${x.club?ir('x','Volver'):ir('t2',to.nombre)}<section class="card" style="text-align:center">${crest(T,96)}<h2>${esc(T.nombre)}</h2><p class="muted" style="margin:0">ID ${clubId(T.nombre)}</p></section>
-  <section class="card"><h3>Escudo</h3><label for="ee-img">Subir el escudo (imagen)</label><input id="ee-img" type="file" accept="image/*">${T.img?'<p><button class="link" data-a="ee" data-v="sinimg">Quitar la imagen</button></p>':''}</section>
+  ${avisoRep(T.nombre)}<section class="card"><h3>Escudo${ESC[T.nombre]?' '+punto(1):''}</h3>${ESC[T.nombre]?`<p style="margin:6px 0">El delegado mandó este escudo. Revisalo, descargalo y subí el definitivo.</p><img src="${esc(ESC[T.nombre])}" alt="Escudo enviado por el delegado" style="max-width:200px;max-height:200px;display:block;margin:8px auto;background:#fff;border-radius:12px"><a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="${esc(ESC[T.nombre])}" download="escudo ${esc(claveEq(T.nombre))}.png">⬇ Descargar imagen</a><div class="sp"></div><button type="button" class="btn" data-a="esc-usar">Usar este escudo</button><p><button type="button" class="link" data-a="esc-no">Descartar</button></p>`:''}<label for="ee-img">Subir el escudo (imagen)</label><input id="ee-img" type="file" accept="image/*">${T.img?'<p><button class="link" data-a="ee" data-v="sinimg">Quitar la imagen</button></p>':''}</section>
   <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Plantel ${leerEq()[T.nombre]?.cerrado?'cerrado':'abierto'}</h3><span class="pill ${leerEq()[T.nombre]?.cerrado?'rech':'ok'}">${leerEq()[T.nombre]?.cerrado?'No entra nadie':'El delegado suma'}</span></div><p class="muted" style="margin:6px 0 10px">Cerrado, el delegado no puede sumar jugadores. Sacar, solo se puede desde acá.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrar">${leerEq()[T.nombre]?.cerrado?'🔓 Abrir plantel':'🔒 Cerrar plantel'}</button></section>
   <section class="card"><h3>Plantel · ${ROSTER[id].length}</h3><ul class="list">${ROSTER[id].map(p=>`<li style="align-items:center">${av(PL[p],40)}<div><strong>${esc(PL[p].nombre)}</strong><small>DNI ${esc(PL[p].dni||'sin cargar')}${S.dels[id]===p?' · Delegado':''}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="p" data-id="${p}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ee" data-v="del" data-id="${p}">Sacar</button></li>`).join('')}</ul><button class="btn sec" data-a="ee" data-v="mas">+ Agregar jugador</button></section>${(()=>{const B=Object.entries((leerEq()[T.nombre]||{}).bajas||{});return B.length?`<section class="card"><h3>Bajas</h3><ul class="list">${B.map(([p,x])=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(x.nombre)}</strong><small>Sacado el ${x.f}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="volver" data-id="${p}">Volver a sumar</button></li>`).join('')}</ul></section>`:''})()}`;
 }
@@ -2208,7 +2241,7 @@ document.addEventListener('change',ev=>{
   if(k==='ee-c1'||k==='ee-c2'){guardarEq({[k==='ee-c1'?'c1':'c2']:el.value,img:null});render();return}
   const f=el.files[0];if(!f)return;const im=new Image(),u=URL.createObjectURL(f);
   im.onload=()=>{const m=k==='ee-img'?160:128,r=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
-    if(k==='ee-img')guardarEq({img:c.toDataURL('image/png')});else{PL[S.ee.p].foto=c.toDataURL('image/jpeg',.8);guardarEq()}render()};
+    if(k==='ee-img'){const n=TEAMS[eqId()].nombre;guardarEq({img:c.toDataURL('image/png')});if(ESC[n])resolverEscudo(n)}else{PL[S.ee.p].foto=c.toDataURL('image/jpeg',.8);guardarEq()}render()};
   im.onerror=()=>toast('No pude leer esa imagen.');im.src=u;
 });
 const TERMINADOS_=[{id:'h-f8-ap26',base:'f8s',anio:2026,nombre:'F8 Sábado · Apertura',champ:'f8s-0'},{id:'h-f11-ap26',base:'f11s',anio:2026,nombre:'F11 Sábado · Apertura',champ:'f11s-0'},{id:'h-f11-ap25',base:'f11s',anio:2025,nombre:'F11 Sábado · Apertura',champ:'f11s-0'}].concat([['h-f8-cl25','f8s',2025,'F8 Sábado · Clausura','f8s-0'],['h-f8-ap24','f8s',2024,'F8 Sábado · Apertura','f8s-0'],
@@ -2243,7 +2276,7 @@ function vArmarTorneos(){
 }
 const MENU=[['torneos','🏆 Torneos','Crear torneos, inscripciones y horarios'],['fixture','📅 Fixture','Cargar cruces y horarios'],['equipos','🛡️ Equipos','Todos los equipos y su ID único'],['jugadores','🏃 Jugadores','Todos los jugadores y su ID único'],['dels','👤 Delegados','Ver y cambiar delegados'],['impedidos','🚫 Impedidos','Jugadores que no pueden jugar'],['altas','🔁 Altas y bajas','Jugadores y planteles'],['revision','🧾 Revisión','Comprobantes y pagos para aprobar'],['reglamento','📄 Reglamento oficial','El link que ve la gente en Información']];
 const sinAc=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const todosClubes=()=>[...new Set(TORNEOS.filter(t=>t.org==='lcap').flatMap(t=>t.equipos).concat('Albiceleste',leerClubes().map(c=>c.nombre)))];
+const todosClubes=()=>[...new Set(TORNEOS.filter(t=>!window.LIMPIA&&t.org==='lcap').flatMap(t=>t.equipos).concat('Albiceleste',leerClubes().map(c=>c.nombre)))];
 function crearClub(nombre,deleg,mod){
   const L=leerClubes(),base=new Set(TORNEOS.flatMap(t=>t.equipos)).size,num=Math.max(base,100,...L.map(c=>c.num))+1;
   L.push({num,nombre,deleg,mod,fecha:new Date().toISOString().slice(0,10)});try{localStorage.setItem('clubes',JSON.stringify(L))}catch(e){}
@@ -2362,7 +2395,7 @@ function vEquipos2(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
   const fila=n=>{const k=NUEVOS.concat(TORNEOS).filter(t=>t.equipos.includes(n)),t=Object.values(TEAMS).find(x=>x.nombre===n),c=clubDe(n),g=leerEq()[n]||{};
-    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong><small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
+    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong>${ESC[n]?' '+punto(1):''}${repetidos(n).length?' <span class="pill rech" style="font-size:11px;padding:1px 7px">¿Duplicado?</span>':''}<small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
   return`<h2>Equipos</h2>
   ${S.nq?`<form class="card" data-f="nuevoeq"><h3>Crear equipo</h3>
     <label>Modalidad</label>${chips('nemod','',[['F8','Fútbol 8'],['F11','Fútbol 11']],S.draft['ne-mod']||'F8')}<label for="ne-nom">Nombre del equipo</label><input id="ne-nom" maxlength="40" value="${esc(S.draft['ne-nom']||'')}">
@@ -2373,18 +2406,22 @@ function vEquipos2(){
   :'<button class="btn" data-a="eq-nq">+ Crear equipo</button><div class="sp"></div>'}
   ${S.role==='dueno'?cardImportar():''}
   <section class="card"><strong>Planteles</strong><p class="muted" style="margin:6px 0 10px">Con el plantel cerrado, el delegado no puede sumar jugadores. Sacarlos, se puede solo desde Gestión.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="*">${nombres.every(n=>leerEq()[n]?.cerrado)?'🔓 Abrir todos los planteles':'🔒 Cerrar todos los planteles'}</button></section>
-  <section class="card"><h3>${nombres.length} equipos</h3><ul class="list">${nombres.map(fila).join('')}</ul></section>`;
+  <label for="eq-q">Buscar equipo por nombre o ID</label><input id="eq-q" type="search" autocomplete="off" value="${esc(S.eqQ||'')}" placeholder="Escribí el nombre del equipo">
+  <section class="card"><h3>${nombres.length} equipos</h3><ul class="list" id="eq-lista">${nombres.map(n=>fila(n).replace('<li ',`<li data-q="${esc(claveEq(n)+' '+clubId(n).toLowerCase())}" ${sinAc(claveEq(n)+' '+clubId(n)).includes(sinAc(S.eqQ||''))?'':'hidden '}`)).join('')}</ul></section>`;
 }
+document.addEventListener('input',e=>{if(e.target.id!=='eq-q')return;S.eqQ=e.target.value;const q=sinAc(S.eqQ.trim());
+  document.querySelectorAll('#eq-lista li').forEach(li=>li.hidden=!sinAc(li.dataset.q).includes(q))});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="eq-ed"]');if(x)go(()=>{S.err='';S.ee={club:true,n:x.dataset.v}})});
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="eq-nq"]')){S.nq=!S.nq;S.err='';['ne-nom','ne-del','ne-dni'].forEach(k=>delete S.draft[k]);render()}});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nemod"]');if(x){S.draft['ne-mod']=x.dataset.v;render()}});
 document.addEventListener('input',e=>{if(/^ne-(nom|del|dni)$/.test(e.target.id))S.draft[e.target.id]=e.target.value});
 document.addEventListener('submit',e=>{
   if(e.target.dataset.f!=='nuevoeq')return;e.preventDefault();
-  const v=id=>(document.getElementById(id).value||'').trim().replace(/\s+/g,' '),n=v('ne-nom'),d=v('ne-del'),dni=v('ne-dni').replace(/\D/g,'');
-  S.err=!n?'Poné el nombre del equipo.':todosClubes().some(x=>sinAc(x)===sinAc(n))?'Ya existe un equipo con ese nombre.':!d&&!dni?'':!d?'Poné el nombre del delegado.':dni.length<7||dni.length>8?'El DNI tiene que tener 7 u 8 números.':Object.values(PL).some(p=>String(p.dni||'').replace(/\D/g,'')===dni)?'Ese DNI ya está registrado en otro jugador.':'';
+  const v=id=>(document.getElementById(id).value||'').trim().replace(/\s+/g,' '),n=titulo(v('ne-nom')),d=v('ne-del'),dni=v('ne-dni').replace(/\D/g,'');
+  const gem=gemelos(n),mismo=gem.some(x=>String(delegadoDni(x))===dni);
+  S.err=!n?'Poné el nombre del equipo.':gem.length&&(!d||!dni)?'Ya hay un equipo con ese nombre. Para crear otro, cargá su delegado (nombre y DNI).':gem.length&&mismo?'Ese delegado ya tiene un equipo con ese nombre.':!d&&!dni?'':!d?'Poné el nombre del delegado.':dni.length<7||dni.length>8?'El DNI tiene que tener 7 u 8 números.':!gem.length&&Object.values(PL).some(p=>String(p.dni||'').replace(/\D/g,'')===dni)?'Ese DNI ya está registrado en otro jugador.':'';
   if(S.err){render();return}
-  const id=crearClub(n,d?{nombre:d,dni}:null,S.draft['ne-mod']||'F8');['ne-nom','ne-del','ne-dni'].forEach(k=>delete S.draft[k]);S.nq=false;render();toast(`${n} creado con el ID ${id}.`);
+  const clave=n+'\u2060'.repeat(gem.length),id=crearClub(clave,d?{nombre:d,dni}:null,S.draft['ne-mod']||'F8');['ne-nom','ne-del','ne-dni'].forEach(k=>delete S.draft[k]);S.nq=false;render();toast(`${n} creado con el ID ${id}.`);
 });
 
 /* ---------- historial de comprobantes aceptados ---------- */
@@ -2426,7 +2463,7 @@ function vHistComp(){
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="hc"]')){S.hc=!S.hc;render()}});
 function vArmar(){
   const m=MENU.find(x=>x[0]===S.am);
-  if(!m)return`<h2>Armado de torneos</h2>${MENU.filter(x=>x[0]!=='fixture').map(([k,n,d])=>`<button class="team" data-a="am" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}`;
+  if(!m)return`<h2>Armado de torneos</h2>${MENU.filter(x=>x[0]!=='fixture').map(([k,n,d])=>`<button class="team" data-a="am" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div>${k==='equipos'?punto(Object.keys(ESC).length):''}</button>`).join('')}`;
   const V={torneos:vArmarTorneos,equipos:vEquipos2,jugadores:vJugadores,fixture:vCruces,dels:vDels,impedidos:vImped,altas:()=>vAltas()+vPlReq(),revision:vStaff,reglamento:reglaUrl};
   return`<p><button class="link" data-a="am" data-v="">‹ Menú</button></p>${S.am==='altas'?'<h2>Altas y bajas</h2>':''}${V[S.am]()}`;
 }
@@ -2590,7 +2627,7 @@ function vImped(){
     ${ROSTER[T].map(p=>`<label class="chk"><input type="checkbox" class="imp-p" value="${p}" checked>${esc(PL[p].nombre)}</label>`).join('')}
     <label for="im-mot">Motivo</label><select id="im-mot"><option>Deuda</option><option>Conflicto</option></select>
     <div class="sp"></div><div class="row"><button class="btn bad" type="submit">Impedir a los marcados</button><button class="btn sec" type="button" data-a="imp-x">Cancelar</button></div></form>`
-  :`<label for="im-team">Impedir a un equipo entero o a algunos de sus jugadores</label><div class="row" style="flex-wrap:nowrap"><select id="im-team">${L.flatMap(t=>t.equipos.map((_,i)=>TEAMS[tid(t,i)])).map(x=>`<option value="${x.id}">${esc(x.nombre)}</option>`).join('')}</select><button class="btn sec" style="flex:none;width:auto" data-a="imp-team">Elegir</button></div>`}
+  :`<label for="im-team">Impedir a un equipo entero o a algunos de sus jugadores</label><div class="row" style="flex-wrap:nowrap"><select id="im-team">${todosClubes().sort((a,b)=>a.localeCompare(b)).map(n=>`<option value="${esc(n)}">${esc(n)} · ${clubId(n)}</option>`).join('')}</select><button class="btn sec" style="flex:none;width:auto" data-a="imp-team">Elegir</button></div>`}
   <p class="hint">Es interna: la ve solo el staff. A otras ligas solo les llega si es una suspensión grave (a confirmar).</p></section>`;
 }
 function vAltas(){
@@ -2933,7 +2970,7 @@ function render(){
   ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
   const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
   anotarListas();
   window.claude?.hot?.snapshot?.(()=>S);
 }
@@ -3110,7 +3147,7 @@ document.addEventListener('click',e=>{
     else{let P=Object.values(PL).find(p=>p.dni===r.dni);if(!P){const id=addP(r.team);PL[id].nombre=reqNombre(r).replace(/ \(DNI.*$/,'');PL[id].dni=r.dni;P=PL[id]}else if(!P.teams.includes(r.team))P.teams.push(r.team);if(!ROSTER[r.team].includes(P.id))ROSTER[r.team].push(P.id)}
     render();toast(`${r.tipo==='alta'?'Alta':'Baja'} aprobada en ${TEAMS[r.team].nombre}.`)}
   if(a==='req-no'){const r=S.plReq.find(x=>x.id===v);r.estado='rech';render();toast('Pedido rechazado. Le avisamos al delegado.')}
-  if(a==='imp-team'){S.impTeam=$('#im-team').value;render()}
+  if(a==='imp-team'){S.impTeam=idClub($('#im-team').value);if(!(ROSTER[S.impTeam]||[]).length){S.impTeam=null;toast('Ese equipo todavía no tiene jugadores cargados.')}render()}
   if(a==='imp-del'){const[d,p]=v.split('|');S.imped=S.imped.filter(x=>!(x.dni===d&&(x.pid||'')===p));guardarI();render()}
   if(a==='imp-x'){S.impTeam=null;render()}
   if(a==='regla-edit'){S.reglaEdit=v;render()}
