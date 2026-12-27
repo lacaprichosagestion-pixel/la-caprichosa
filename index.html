@@ -452,6 +452,7 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a)};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
+C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
 C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 async function cargar(){
@@ -466,7 +467,7 @@ async function cargar(){
     if(u.status===401||u.status===403){salir();return repintar()}
     if(!u.ok)throw 0;
     user=await u.json();
-    const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni&user_id=eq.'+encodeURIComponent(user.id));
+    const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni,escaneado&user_id=eq.'+encodeURIComponent(user.id));
     if(!p.ok)throw 0;
     perfil=(await p.json())[0]||null;
     if(!perfil&&!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||'';
@@ -3100,10 +3101,24 @@ function vFichaReal(){
   ${tiles([['Partidos',tot('pj')],['Goles',tot('g')],['⭐ Figura',figuras],['<i class="cy"></i> Amarillas',tot('a')],['<i class="cr"></i> Rojas',tot('r')]])}
   ${titulosCard(p.id)}${h}
   <details class="ajustes"${S.ajAbierto?' open':''}><summary>Ajustes de mi perfil</summary>
+  ${tarjetaDni()}
   <section class="card"><strong>Tu foto</strong><p class="muted" style="margin:6px 0 8px">Es la que va a ver el veedor.</p><input id="aj-foto" type="file" accept="image/*"></section>
   <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option${(aj.posicion||'Comodín')===o?' selected':''}>${o}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
+/* el documento queda verificado solo si se escaneó su código; escrito a mano, no */
+function tarjetaDni(){
+  const c=window.CUENTA&&window.CUENTA.jugador();if(!c)return'';
+  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?'<p class="muted" style="margin:0">Se leyó del código de tu DNI.</p>':'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>`;
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[data-a="dni-verificar"]'))return;
+  window.LEER_DNI(async p=>{
+    try{const ok=await window.CUENTA.verificarDni(p.dni);S.ajAbierto=true;render();
+      toast(ok?'Documento verificado.':'Ese documento no es el de tu cuenta. Escribinos a lacaprichosagestion@gmail.com.')}
+    catch(x){toast('No se pudo verificar. Probá de nuevo.')}
+  });
+});
 async function guardarAjustes(cambio){
   const aj={posicion:'Comodín',libre:false,foto:null,...extra('misAjustes',{}),...cambio};
   try{await window.CUENTA.guardarAjustes(aj);S.ajAbierto=true;ponerCuenta(window.CUENTA.jugador());render();toast('Guardado')}
