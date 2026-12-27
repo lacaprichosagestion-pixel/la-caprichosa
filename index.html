@@ -325,6 +325,10 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .copa-v .burbuja .b-cab,#app .copa-v button.team.selt.rf,.copa-v .pos thead tr,.copa-v .pos tr:first-child,.copa-v .rk-h:not(.gol):not(.fig),#app button.team.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;color:#fff;text-shadow:0 1px 3px #000}
 #app button.team.copag small{color:#ffffffc0}
 #app button.plg.sub.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;text-shadow:0 1px 3px #000}
+/* Copa Libertadores: imágenes propias */
+.hero.prox.copag.copal{background:linear-gradient(180deg,rgba(8,8,12,.1),rgba(8,8,12,.3)),url(copa-lib-fondo.webp) center/cover}
+.burbuja.copag.copal .b-cab,#app button.team.selt.copag.copal,#app button.team.copag.copal,#app button.plg.sub.copag.copal{background:linear-gradient(90deg,rgba(10,9,6,.45),rgba(10,9,6,.1)),url(copa-lib-franja.webp) right center/cover}
+.copa-v.copa-l .burbuja .b-cab,#app .copa-v.copa-l button.team.selt.rf,.copa-v.copa-l .pos thead tr,.copa-v.copa-l .pos tr:first-child,.copa-v.copa-l .rk-h:not(.gol):not(.fig){background:linear-gradient(90deg,rgba(10,9,6,.45),rgba(10,9,6,.1)),url(copa-lib-franja.webp) right center/cover}
 .ytbtn{display:block;text-align:center;margin:10px 0;padding:14px;border-radius:14px;background:#c4302b;color:#fff;font-weight:800;text-decoration:none}
 .ytbtn.no{width:100%;border:0;font:inherit;font-weight:800;background:#2a2d36;color:#ffffff99}.ytbtn.no small{display:block;font-weight:500;font-size:12px;margin-top:4px;color:#fff}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
@@ -2209,7 +2213,7 @@ function stats(id){
   return[['Goles',g],['Asistencias',as],['Figura del partido',f],['Amarillas',a],['Rojas',r]];
 }
 const jl=(p,team,tId)=>PL[p]?`<button type="button" class="jl" data-a="perfil" data-v="${p}" data-team="${team||''}" data-t="${tId||(team?TEAMS[team].torneo:'')}">${esc(PL[p].nombre)}</button>`:'';
-const copaG=n=>/Copa (Libertadores|Argentina)/i.test(n||'')?' copag':'';
+const copaG=n=>/Copa Libertadores/i.test(n||'')?' copag copal':/Copa Argentina/i.test(n||'')?' copag':'';
 function heroPartido(h,a,res,titulo,dia,hora,lugar,cancha,vivo){
   const eq=x=>`<button type="button" data-a="vereq" data-v="${x}" style="flex:1 1 0;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:center;align-self:flex-start">${crest(TEAMS[x],64)}<div><strong>${esc(TEAMS[x].nombre)}</strong></div></button>`;
   return`<section class="hero prox${copaG(titulo)}" aria-label="Partido"><small>${esc(titulo)} · ${vivo?'🔴 En vivo':res?'🏁 Final':'🕒 Por jugar'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(h)}<strong style="white-space:nowrap;font-size:${res?30:18}px">${res?res.join(' - '):'VS'}</strong>${eq(a)}</div>${dia==='—'?'':`<div class="facts"><div><span>Día</span><strong>${dia}</strong></div><div><span>Hora</span><strong>${hora}</strong></div><div><span>${esc(lugar)}</span><strong>${esc(cancha)}</strong></div></div>`}</section>`;
@@ -2525,7 +2529,8 @@ document.addEventListener('click',e=>{
 function vTablas(solo){
   if(!solo&&listaTorneos().length&&!listaTorneos().some(t=>sinTerminar(t.id)))return'<h2>Tablas</h2><div class="card">No hay torneos en juego. Los terminados están en Información.</div>';
   const v=tablasDe(solo),id=solo||S.ttVisto;
-  return copaG((torneo(id)||{}).nombre)?`<div class="copa-v">${v}</div>`:v;
+  const g=copaG((torneo(id)||{}).nombre);
+  return g?`<div class="copa-v${g.includes('copal')?' copa-l':''}">${v}</div>`:v;
 }
 function tablasDe(solo){
   if(!listaTorneos().length)return'<h2>Tablas</h2><div class="card">Todavía no hay torneos cargados.</div>';
@@ -2590,7 +2595,7 @@ function vInfo(){
   const tempDe=x=>(x.t&&x.t.temp)||(/Clausura/.test(x.nombre)?'Clausura':'Apertura');
   const pliegue=(a,v,abierto,titulo,n,cls)=>`<button type="button" class="${cls}" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><span>${titulo}</span><small>${n} ${n===1?'torneo':'torneos'} ${abierto?'▲':'▼'}</small></button>`;
   const porTemp=(Y,k)=>[...new Set(Y.map(tempDe))].map(tp=>{const T=Y.filter(x=>tempDe(x)===tp),v=k+'|'+tp,ab=S.itm===v;
-    return pliegue('itm',v,ab,tp,T.length,'plg sub'+(/^Copa /.test(tp)?' copag':''))+(ab?`<div class="plg-l">${T.map(item).join('')}</div>`:'')}).join('');
+    return pliegue('itm',v,ab,tp,T.length,'plg sub'+(/^Copa /.test(tp)?(copaG(tp)||' copag'):''))+(ab?`<div class="plg-l">${T.map(item).join('')}</div>`:'')}).join('');
   return`<h2>Información</h2>${reglaOficial()}<p class="muted" style="margin:10px 0">Torneos terminados. El último que se jugó aparece primero.</p>${[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']].map(([f,n])=>{const M=A.filter(x=>(x.fmt||'F8')===f),ab=S.im===f;
     return pliegue('im',f,ab,'⚽ '+n,M.length,'plg')+(ab?`<div class="plg-l">${[...new Set(M.map(x=>x.anio))].map(y=>{const Y=M.filter(x=>x.anio===y),k=f+'|'+y,ay=S.ian===k;
       return pliegue('ian',k,ay,'📆 '+y,Y.length,'plg sub')+(ay?`<div class="plg-l">${porTemp(Y,k)}</div>`:'')}).join('')}</div>`:'');
