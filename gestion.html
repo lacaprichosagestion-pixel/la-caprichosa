@@ -234,7 +234,7 @@ if(!localStorage.getItem('ceroV1')){
 const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL','']};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
 /* Caja: va a una tabla privada que solo leen los administradores */
-const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes'};
+const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes',imped:'impedidos'};
 Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
@@ -291,8 +291,17 @@ function hayChoque(){
 /* la base hace la carga; después se baja todo de nuevo */
 /* documentos y cuentas: solo los pueden leer los administradores */
 window.datosJugadores=async()=>{
-  const[f,p]=await Promise.all([api('privado?select=datos&clave=eq.fichas'),api('perfiles?select=numero,nombre,dni,escaneado&order=numero')]);
-  return{fichas:(await f.json())[0]?.datos||{},perfiles:await p.json()};
+  const[f,p,o,a]=await Promise.all(['privado?select=datos&clave=eq.fichas','perfiles?select=user_id,numero,nombre,dni,escaneado&order=numero','fotos_jugador?select=id,foto','ajustes_perfil?select=user_id,foto'].map(async q=>(await api(q)).json()));
+  return{fichas:f[0]?.datos||{},perfiles:p,fotos:o,ajustes:a};
+};
+/* editar, excluir y borrar lo hace la base; después se baja todo de nuevo */
+window.accionJugador=async(fn,datos)=>{
+  await sincronizar();choque=true;
+  try{
+    const r=await fetch(URL_BASE+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(datos)});
+    if(!r.ok)throw(await r.json().catch(()=>({}))).message||'';
+    localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');
+  }catch(e){choque=false;throw e}
 };
 window.importarPlanteles=async filas=>{
   await sincronizar();choque=true;
@@ -888,7 +897,7 @@ function deudas(team,extra=0){
   C.forEach(c=>{const u=Math.min(p,c.falta);c.falta-=u;p-=u});return C;
 }
 const amarKey=(pid,tId)=>pid+'|'+tId;
-const impedido=dni=>S.imped.find(x=>x.dni===dni);
+const impedido=dni=>dni?S.imped.find(x=>x.dni===dni):undefined;
 const unAnio=d=>{const f=new Date(d);f.setFullYear(f.getFullYear()+1);return f.toISOString().slice(0,10)};
 const hastaDe=x=>x.hasta||'2027-12-26';
 const vigente=x=>new Date(hastaDe(x)+'T23:59:59')>=new Date();
@@ -2269,24 +2278,65 @@ function cargarJD(){
 }
 function listaJugadores(){
   const J=new Map(),E=leerEq(),F=JD?.fichas||{};
-  const uno=id=>J.get(id)||J.set(id,{id,nombre:'',equipos:[],dni:'',imp:'',cuenta:false,ok:false}).get(id);
+  const uno=id=>J.get(id)||J.set(id,{id,nombre:'',equipos:[],dni:'',imp:'',cuenta:false,ok:false,foto:''}).get(id);
   Object.entries(E).forEach(([n,e])=>(e.roster||[]).forEach(id=>{const x=uno(id),p=e.pl?.[id]||PL[id]||{};x.nombre=x.nombre||p.nombre||id;x.imp=x.imp||p.imp||'';x.equipos.push(n)}));
-  Object.entries(F).forEach(([id,f])=>{const x=J.get(f.lc||id);if(x)x.dni=f.dni||''});
-  (JD?.perfiles||[]).forEach(p=>{const x=uno('LC-'+String(p.numero).padStart(5,'0'));Object.assign(x,{nombre:p.nombre,dni:p.dni,cuenta:true,ok:p.escaneado})});
+  /* las fichas y los impedidos siguen en la lista aunque ya no estén en un plantel */
+  Object.entries(F).forEach(([id,f])=>{if(f.lc)return;const x=uno(id);x.nombre=x.nombre||f.nombre||id;x.dni=f.dni||''});
+  S.imped.forEach(i=>{if(!i.pid)return;const x=uno(i.pid);x.nombre=x.nombre||i.nombre;x.dni=x.dni||i.dni||''});
+  (JD?.fotos||[]).forEach(o=>{const x=J.get(F[o.id]?.lc||o.id);if(x)x.foto=o.foto});
+  (JD?.perfiles||[]).forEach(p=>{const x=uno('LC-'+String(p.numero).padStart(5,'0'));Object.assign(x,{nombre:p.nombre,dni:p.dni,cuenta:true,ok:p.escaneado,foto:JD.ajustes?.find(a=>a.user_id===p.user_id)?.foto||x.foto})});
   return[...J.values()].sort((a,b)=>a.nombre.localeCompare(b.nombre));
 }
 function torneosDe(x){
   if(!x.imp)return[];
   return NUEVOS.concat(TORNEOS).filter(t=>t.temp+' '+t.anio===x.imp&&t.equipos.some(n=>x.equipos.includes(n))).map(t=>t.nombre);
 }
+let JE=null;
+const caraJ=(x,n)=>av({nombre:x.nombre,color:'#4a5560',foto:/^data:image\/jpeg;base64,/.test(x.foto)?x.foto:undefined},n);
+function vJugadorEd(x){
+  const imp=impedidoP(x.id),dueno=S.role==='dueno';
+  if(!dueno)return`<p><button class="link" data-a="jg-volver">‹ Jugadores</button></p><section class="card"><h3>${esc(x.nombre)}</h3><p class="muted" style="margin:6px 0 0">Editar, excluir o borrar un jugador lo hace solo el dueño.</p></section>`;
+  return`<p><button class="link" data-a="jg-volver">‹ Jugadores</button></p><h2>Editar jugador</h2>
+  <section class="card"><div style="display:flex;gap:12px;align-items:center">${caraJ({...x,foto:JE.foto||x.foto},72)}<div><strong>${esc(x.nombre)}</strong><small style="display:block">ID ${esc(x.id)}${x.equipos.length?' · '+esc(x.equipos.join(' · ')):' · sin equipo'}</small></div></div>
+    <label for="jg-foto">Cambiar la foto</label><input type="file" id="jg-foto" accept="image/*">
+    <label for="jg-nombre">Nombre y apellido</label><input id="jg-nombre" maxlength="80" value="${esc(JE.nombre)}">
+    <label for="jg-dni">DNI</label><input id="jg-dni" inputmode="numeric" maxlength="11" value="${esc(JE.dni)}">
+    ${x.cuenta&&x.ok?'<p class="hint">Si cambiás el DNI, deja de figurar como verificado.</p>':''}
+    ${JE.err?`<div class="err">${esc(JE.err)}</div>`:''}<div class="sp"></div><button type="button" class="btn" data-a="jg-guardar"${JE.va?' disabled':''}>${JE.va?'Guardando…':'Guardar cambios'}</button></section>
+  <section class="card"><strong>Excluir</strong>${imp?`<p class="muted" style="margin:6px 0 0">Ya está en la lista de impedidos por ${esc(imp.motivo.toLowerCase())}. Se saca desde Armar → Impedidos.</p>`:`<p class="muted" style="margin:6px 0 8px">Sale de su plantel y pasa a la lista de impedidos por 1 año.</p>
+    <label for="jg-mot">Motivo</label><select id="jg-mot">${['Deuda','Conflicto'].map(m=>`<option${JE.mot===m?' selected':''}>${m}</option>`).join('')}</select><div class="sp"></div><button type="button" class="btn bad" data-a="jg-excluir">${JE.conf==='excluir'?'Tocá de nuevo para excluirlo':'Excluir jugador'}</button>`}</section>
+  <section class="card"><strong>Borrar jugador</strong><p class="muted" style="margin:6px 0 8px">Se elimina su ficha${x.cuenta?' y sus datos de cuenta':''}. No se puede deshacer y no queda como impedido.</p><button type="button" class="btn bad" data-a="jg-borrar">${JE.conf==='borrar'?'Tocá de nuevo para borrarlo':'Borrar jugador'}</button></section>`;
+}
+async function hacerJ(fn,datos,listo){
+  JE.va=true;JE.err='';render();
+  try{await window.accionJugador(fn,datos);toast(listo);setTimeout(()=>location.reload(),1500)}
+  catch(e){JE.va=false;JE.conf='';JE.err=e==='repetido'||/perfiles_dni_key/.test(e)?'Ese DNI ya lo tiene otro jugador.':e==='nombre'?'Revisá el nombre.':e==='dni'?'El DNI tiene que tener 7 a 9 números (con cuenta no puede quedar vacío).':'No se pudo. Revisá la conexión y probá de nuevo.';render()}
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a^="jg-"]');if(!b)return;const a=b.dataset.a;
+  if(a==='jg-ed'){const x=listaJugadores().find(y=>y.id===b.dataset.v);if(x){go(()=>{JE={id:x.id,nombre:x.nombre,dni:x.dni||'',foto:'',mot:'Deuda',conf:'',err:''}});window.scrollTo(0,0)}return}
+  if(a==='jg-volver'){go(()=>{JE=null});return}
+  if(!JE||JE.va)return;
+  if(a==='jg-guardar')hacerJ('editar_jugador',{p_id:JE.id,p_nombre:JE.nombre,p_dni:JE.dni,p_foto:JE.foto||null},'Guardado.');
+  else if(a==='jg-excluir'){if(JE.conf!=='excluir'){JE.conf='excluir';render()}else hacerJ('excluir_jugador',{p_id:JE.id,p_motivo:JE.mot},'Excluido: ya está en impedidos.')}
+  else if(a==='jg-borrar'){if(JE.conf!=='borrar'){JE.conf='borrar';render()}else hacerJ('borrar_jugador',{p_id:JE.id},'Jugador borrado.')}
+});
+document.addEventListener('input',e=>{if(!JE)return;const k={'jg-nombre':'nombre','jg-dni':'dni','jg-mot':'mot'}[e.target.id];if(k)JE[k]=e.target.value});
+document.addEventListener('change',e=>{
+  if(e.target.id!=='jg-foto'||!JE)return;const file=e.target.files[0];if(!file)return;
+  const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const c=document.createElement('canvas'),l=Math.min(img.width,img.height);c.width=c.height=240;c.getContext('2d').drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,240,240);URL.revokeObjectURL(u);JE.foto=c.toDataURL('image/jpeg',.8);render()};
+  img.onerror=()=>toast('Ese archivo no es una foto.');img.src=u;
+});
 function vJugadores(){
   cargarJD();
+  if(JE){const x=listaJugadores().find(y=>y.id===JE.id);if(x)return vJugadorEd(x);JE=null}
   const L=listaJugadores(),q=sinAc(jq);
   const fila=x=>{const T=torneosDe(x),busca=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' '));
-    return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}><div><strong>${esc(x.nombre)}</strong>
+    return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
     <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}</small>
     <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small>
-    ${T.length?`<small style="display:block">${esc(T.join(' · '))}</small>`:''}</div></li>`};
+    ${T.length?`<small style="display:block">${esc(T.join(' · '))}</small>`:''}</div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
   return`<h2>Jugadores</h2>${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
   <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>
   <section class="card"><h3>${L.length} jugadores</h3><ul class="list">${L.map(fila).join('')||'<li>Todavía no hay jugadores.</li>'}</ul></section>`;
@@ -2517,7 +2567,7 @@ function vPlReq(){
 function vImped(){
   const L=scopeT(),T=S.impTeam;
   return`<section class="card"><h3>Lista de impedidos</h3><p class="muted" style="margin:6px 0 4px">Jugadores que no pueden jugar en ningún equipo, por deuda o conflicto. La sanción dura 1 año. Como cada uno tiene un ID único, si se anota con otro equipo la app lo frena igual.</p>
-  <ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>DNI ${fdni(x.dni)} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}</small></div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
+  <ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.dni?'DNI '+fdni(x.dni):'sin DNI'} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}</small></div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
   ${T?`<form data-f="impteam" data-id="${T}" style="margin-top:10px"><div class="dayh">Impedir jugadores de ${esc(TEAMS[T].nombre)}</div><p class="hint">Están todos marcados. Destildá a los que no quieras impedir.</p>
     ${ROSTER[T].map(p=>`<label class="chk"><input type="checkbox" class="imp-p" value="${p}" checked>${esc(PL[p].nombre)}</label>`).join('')}
     <label for="im-mot">Motivo</label><select id="im-mot"><option>Deuda</option><option>Conflicto</option></select>
@@ -3146,7 +3196,7 @@ document.addEventListener('submit',e=>{
     S.sanc.push({t:tId,pid,fechas:fechasTxt(n),motivo:'De oficio: '+m+(g?' (grave, se avisa a otras ligas)':''),grave:g});S.oferr='';delete S.draft['of-m'];render();toast(`Sanción cargada a ${PL[pid].nombre}. El QR ya lo muestra suspendido.`);return}
   if(f==='impteam'){const T=e.target.dataset.id,ps=[...document.querySelectorAll('.imp-p:checked')].map(x=>x.value),mot=$('#im-mot').value;
     if(!ps.length){toast('Marcá al menos un jugador.');return}
-    ps.forEach(p=>{if(!S.imped.some(x=>x.pid===p))S.imped.push({pid:p,nombre:PL[p].nombre,dni:PL[p].dni,motivo:mot,desde:fdate(today),hasta:unAnio(today),eq:TEAMS[T].nombre})});
+    ps.forEach(p=>{if(!S.imped.some(x=>x.pid===p))S.imped.push({id:p,pid:p,nombre:PL[p].nombre,dni:PL[p].dni||'',motivo:mot,desde:fdate(today),hasta:unAnio(today),eq:TEAMS[T].nombre})});
     S.impTeam=null;guardarI();render();toast(`Impediste a ${ps.length} ${ps.length===1?'jugador':'jugadores'} de ${TEAMS[T].nombre}. Si se anotan con otro equipo, la app los frena.`);return}
   if(f==='newt'){const n=(S.draft['t-nombre']||'').trim(),eq=parseInt(S.draft['t-equipos']||'8',10);
     if(!n){S.err='Ponele un nombre al torneo.';render();return}
@@ -3268,6 +3318,8 @@ async function cargarJugadores(){
     P.forEach(p=>{const lc='LC-'+String(p.numero).padStart(5,'0'),f=A.find(a=>a.user_id===p.user_id)?.foto,q=Q.find(a=>a.user_id===p.user_id);
       PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:p.nombre,dni:p.dni,...(f&&/^data:image\//.test(f)?{foto:f}:{})};
       if(q)QRSEC[lc]=q.secreto});
+    const O=await(await NUBE.api('fotos_jugador?select=id,foto')).json();
+    O.forEach(o=>{if(/^data:image\/jpeg;base64,/.test(o.foto))PL[o.id]={color:'#4a5560',teams:[],nombre:o.id,...PL[o.id],id:o.id,foto:o.foto}});
   }catch(e){}
 }
 async function firmaQR(secreto,texto){
