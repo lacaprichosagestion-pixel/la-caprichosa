@@ -2022,7 +2022,7 @@ function crearCopas(){
   const P=posiciones(torneo(o.id)),base=Date.now();
   ['oro','plata'].forEach((k,j)=>{const[a,b]=[P[0][k],P[1][k]],equipos=[],gr={};
     for(let i=0;i<Math.max(a.length,b.length);i++)[a[i],b[i]].forEach((x,d)=>{if(x){equipos.push(x);gr[x]=(i+d)%2}});
-    S.creados.push({mod:n.mod,temp:n.temp,tipo:'Copa de liga',anio:o.anio,id:'n'+(base+j),copa:k,de:o.id,equipos,gr,ng:2,sede:n.sede||o.sede,dow:n.dow??o.dow,precio:o.precio,insc:o.insc,garantia:o.garantia,reg:o.reg})});
+    S.creados.push({mod:n.mod,temp:n.temp,tipo:'Copa de liga',anio:o.anio,id:'n'+(base+j),copa:k,de:o.id,turno:o.turno,equipos,gr,ng:2,sede:n.sede||o.sede,dow:n.dow??o.dow,precio:o.precio,insc:o.insc,garantia:o.garantia,reg:o.reg})});
   S.nt=null;guardarTor();toast('Copa de Oro y Copa de Plata creadas con sus equipos.');
 }
 function crearTorneo(){
