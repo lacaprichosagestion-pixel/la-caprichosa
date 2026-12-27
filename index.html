@@ -626,7 +626,7 @@ function copaHTML(t,M){
   const c=copaInfo(t,M),L='ABCD',P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   /* grupos: la misma tabla de puntajes que las ligas */
   const fila=r=>{const o={id:r.id,pj:r.pj,pts:r.pts,gf:r.gf,gc:r.gc,g:0,e:0,p:0};P.forEach(m=>{if(!((m.h===r.id&&c.G.some(G=>G.includes(m.a)&&G.includes(r.id)))||(m.a===r.id&&c.G.some(G=>G.includes(m.h)&&G.includes(r.id)))))return;const d=m.h===r.id?m.x-m.y:m.y-m.x;o[d>0?'g':d<0?'p':'e']++});return o};
-  return(c.G.length===3?'<p class="muted">Pasan a cuartos los 2 primeros de cada grupo y los 2 mejores terceros.</p>':'')+c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
+  return avisosCamb(t)+(c.G.length===3?'<p class="muted">Pasan a cuartos los 2 primeros de cada grupo y los 2 mejores terceros.</p>':'')+c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
   +['4','2','1'].map(f=>{const F=(FIX[t.id]||[]).filter(F=>F.fase===f),dia=F[0]?fdate(F[0].fecha)+' · ':'';
     const filas=c.ll[f].map(p=>{let m,key='';F.forEach(G=>G.partidos.forEach((x,i)=>{if((x.h===p[0]&&x.a===p[1])||(x.h===p[1]&&x.a===p[0])){m=x;key=mk3(t.id,G.n,i)}}));
       const inv=m&&m.h!==p[0],j=m&&m.gl!=null;return cruce(p[0],p[1],j?(inv?m.gv:m.gl):null,j?(inv?m.gl:m.gv):null,key,(m&&m.hora)||'—',m&&m.cancha)}).join('');
@@ -675,7 +675,7 @@ function syncT(list){
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
     const f8=c.mod==='Fútbol 8',n=`${f8?'F8':'F11'} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+(c.copa==='oro'?'Oro':'Plata'):''):''}${c.ej?' · Ejemplo':''}${c.turno?' · '+c.turno:''}`;
-    const t={id:c.id,org:'lcap',fmt:f8?'F8':'F11',nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.ng||2,gr:c.gr||{},zn:c.zn,out:c.out,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
+    const t={id:c.id,org:'lcap',fmt:f8?'F8':'F11',nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.ng||2,gr:c.gr||{},zn:c.zn,out:c.out,camb:c.camb,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
@@ -2259,7 +2259,9 @@ function paraCampeon(t,ids,J){
     M.bonus[r]=o.pts??Math.min(...L.filter(x=>x!==r).map(pts))});
   return[L,M];
 }
-const avisosBaja=(t,ids)=>Object.entries(t.out||{}).filter(([n])=>ids.some(x=>TEAMS[x].nombre===n)).map(([n,o])=>`<div class="alert"><span>${o.por?`🔁 <strong>${esc(o.por)}</strong> reemplaza a ${esc(n)} desde la ${esc(o.desde)}.${o.pts!=null?` Entró con ${o.pts} puntos, los del último de la tabla.`:''}`:`⚠️ <strong>${esc(n)}</strong> fue dado de baja desde la ${esc(o.desde)}. No se consiguió reemplazo.`}</span></div>`).join('');
+/* reemplazos que no cambian puntos (antes de arrancar o en una copa): solo se avisan */
+function avisosCamb(t,ids){return(t.camb||[]).filter(c=>!ids||ids.some(x=>TEAMS[x].nombre===c.entra)).map(c=>`<div class="alert"><span>🔁 <strong>${esc(c.entra)}</strong> reemplaza a ${esc(c.sale)}${c.desde?` desde la ${esc(c.desde)}`:''}.</span></div>`).join('')}
+const avisosBaja=(t,ids)=>avisosCamb(t,ids)+Object.entries(t.out||{}).filter(([n])=>ids.some(x=>TEAMS[x].nombre===n)).map(([n,o])=>`<div class="alert"><span>${o.por?`🔁 <strong>${esc(o.por)}</strong> reemplaza a ${esc(n)} desde la ${esc(o.desde)}.${o.pts!=null?` Entró con ${o.pts} puntos, los del último de la tabla.`:''}`:`⚠️ <strong>${esc(n)}</strong> fue dado de baja desde la ${esc(o.desde)}. No se consiguió reemplazo.`}</span></div>`).join('');
 function marca(i,n,div,Z){
   const B=div==='B',camp=i===0,sube=B&&i<Z.asc,baja=!B&&!camp&&i>=n-Z.nd;
   const copa=i<Z.oro?'oro':i<Z.oro+Z.plata?'plata':'';
