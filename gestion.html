@@ -2222,7 +2222,7 @@ function torneosCargados(){
   const card=(k,nombre,sub,cuerpo)=>`<section class="card compacta" style="padding:8px 10px;margin-bottom:6px"><button type="button" data-a="tc" data-v="${k}" aria-expanded="${S.tc===k}" style="all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:10px;width:100%"><div><h3 style="margin:0">${esc(nombre)}</h3><p class="muted" style="margin:4px 0 0">${sub}</p></div><strong aria-hidden="true">${S.tc===k?'▴':'▾'}</strong></button>${S.tc===k?cuerpo:''}</section>`;
   const lista=(h)=>`<ul class="list">${eqHist(h).map(i=>TEAMS[i]).map(e=>`<li style="align-items:center">${crest(e,30)}<div style="flex:1"><strong>${esc(e.nombre)}</strong></div>${TEAMS[h.champ]===e?'<div class="amt">🏆 Campeón</div>':''}</li>`).join('')}</ul>`;
   const enJuego=(id,nombre,sub,borrar)=>`<section class="card" style="padding:8px 10px;margin-bottom:6px"><strong style="font-size:14px">${esc(nombre)}</strong><small class="muted" style="display:block;font-size:12px;margin:2px 0 6px">${sub}</small><div style="display:flex;gap:6px"><button type="button" class="mini chica" data-a="ntedit" data-v="${id}">✏️ Editar</button>${borrar?`<button type="button" class="mini chica" data-a="ntdel" data-v="${id}">🗑️ Borrar</button>`:''}</div></section>`;
-  const listo=t=>{if(t.fin)return true;const c=campeonDe(t);return c.includes('🏆')&&!/se calcula|el ganador de la final|Empate en/.test(c)};
+  const listo=terminadoT;
   const I=S.creados.map(t=>({fin:listo(t),fmt:/11/.test(t.mod)?'F11':/5/.test(t.mod)?'F5':'F8',anio:t.anio,html:enJuego(t.id,nomT(t),`${esc(t.tipo)} · ${t.equipos.length} equipos${listo(t)?' · '+esc(campeonDe(t)):''}`,true)}))
     .concat(TORNEOS.filter(t=>!window.LIMPIA&&ids.includes(t.id)).map(t=>({fin:false,fmt:t.fmt,anio:t.anio||2026,html:enJuego(t.id,t.nombre,`${t.fmt} · ${esc(t.sede)} · ${DIASL[t.dow]} · ${t.equipos.length} equipos`)})))
     .concat(TERMINADOS.filter(h=>!window.LIMPIA&&scopeT().some(t=>t.id===h.base)).map(h=>({fin:true,fmt:torneo(h.base).fmt,anio:h.anio,html:card(h.id,`${h.nombre} ${h.anio}`,`Campeón: ${esc(TEAMS[h.champ].nombre)}`,lista(h))})));
@@ -2439,9 +2439,12 @@ const FMTS=[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']];
 const pliegue=(a,v,abierto,titulo,sub,cuerpo)=>`<button type="button" class="team tn" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><div style="flex:1"><strong>${titulo}</strong>${sub?`<small>${sub}</small>`:''}</div><span aria-hidden="true">${abierto?'▲':'▼'}</span></button>${abierto?`<div style="padding-left:8px;border-left:3px solid var(--or);margin-bottom:6px">${cuerpo}</div>`:''}`;
 const cuantos=n=>n+(n===1?' torneo':' torneos');
 const porAnio=(L,a,pre,abierto,fila)=>[...new Set(L.map(t=>t.anio||2026))].sort((x,y)=>y-x).map(y=>{const T=L.filter(t=>(t.anio||2026)===y),k=pre+'|'+y;return pliegue(a,k,abierto===k,'📆 '+y,cuantos(T.length),T.map(fila).join(''))}).join('')||'<p class="muted">Todavía no hay torneos.</p>';
+const terminadoT=t=>{if(t.fin)return true;const c=campeonDe(t);return c.includes('🏆')&&!/se calcula|el ganador de la final|Empate en/.test(c)};
+/* primero si está en juego o terminado, después la modalidad y el año */
 function vElegir(){
-  const L=soloNuevos(LT());
-  return FMTS.map(([f,n])=>{const T=L.filter(t=>t.fmt===f);return pliegue('vab',f,S.ab===f,'⚽ '+n,cuantos(T.length),porAnio(T,'eay',f,S.ay2,t=>`<button class="team tn" data-a="vsel" data-v="${t.id}"><div><strong>🏆 ${esc(t.nombre)}</strong><small>${esc(t.sede)}</small></div></button>`))}).join('');
+  const L=soloNuevos(LT()),hecho=t=>{const c=S.creados.find(x=>x.id===t.id);return!!c&&terminadoT(c)},fila=t=>`<button class="team tn" data-a="vsel" data-v="${t.id}"><div><strong>🏆 ${esc(t.nombre)}</strong><small>${esc(t.sede)}</small></div></button>`;
+  return[['j','🟢 Torneos en juego',false],['f','🏁 Torneos terminados',true]].map(([e,n,fin])=>{const E=L.filter(t=>hecho(t)===fin);
+    return pliegue('vg',e,S.ve===e,n,cuantos(E.length),FMTS.map(([f,nf])=>{const T=E.filter(t=>t.fmt===f),k=e+'|'+f;return pliegue('vg',k,S.vf===k,'⚽ '+nf,cuantos(T.length),porAnio(T,'vg',k,S.va,fila))}).join(''))}).join('');
 }
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="eay"],[data-a="tn"]');if(!x)return;const{a,v}=x.dataset;
   quieto(()=>{if(a==='eay')S.ay2=S.ay2===v?null:v;
@@ -3438,7 +3441,7 @@ document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a^="v"],[data-a="go-tab"][data-v="fixture"]');if(!x)return;
   const{a,v}=x.dataset;
   if(a==='go-tab'){go(()=>{S.vc=null;S.fxm=null;S.sel=false});return}
-  if(a==='vab'){go(()=>S.ab=S.ab===v?null:v);return}
+  if(a==='vg'){const k=['ve','vf','va'][v.split('|').length-1];quieto(()=>S[k]=S[k]===v?null:v);return}
   if(a==='vsel'){go(()=>{S.ct=v;S.sel=true;S.cf=null;S.nf=false;S.err=''});return}
   if(a==='vunsel'){go(()=>{S.sel=false;S.err=''});return}
   if(a==='vfx'){S.sel=false;S.ab=null;go(()=>{S.fxm=v||null;S.vc=null;S.err='';S.aviso=''});return}
