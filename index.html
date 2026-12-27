@@ -373,16 +373,17 @@ function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?
   /* si solo cambiaron las noticias se redibuja en el lugar */
   const sin=o=>canon({...o,noticias:0}),soloNoticias=canon(n)===canon(D)&&sin(q)===sin(P);
   if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
-  /* si solo se movió un partido en vivo, se cambia el marcador en el lugar */
-  const base=o=>{const G=o.fixture||{},r={};Object.entries(G.r||{}).forEach(([k,x])=>{if(!(x.vivo&&!x.ok))r[k]=x});return canon({...o,noticias:0,fixture:{...G,r}})};
-  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerVivo&&window.ponerNoticias){P=q;const G=window.fechasVisibles(q.fixture),L=q.noticias||[];localStorage.setItem('fixture',JSON.stringify(G));localStorage.setItem('st_news',JSON.stringify(L));window.ponerVivo(G);window.ponerNoticias(L);return}
+  /* noticias y fixture se cambian en el lugar; solo un cambio de torneos o equipos vuelve a cargar la página */
+  const base=o=>canon({...o,noticias:0,fixture:0});
+  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(q.fixture)||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
   recargar();
 }).catch(()=>{});}
 /* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
-let porRecargar=false;
+let porRecargar=false,toque=0;
+['pointerdown','keydown','scroll'].forEach(t=>addEventListener(t,()=>toque=Date.now(),{passive:true,capture:true}));
 function recargar(){
   if(porRecargar)return;porRecargar=true;
-  const ir=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)||[...document.querySelectorAll('input[type=file]')].some(i=>i.files.length))return setTimeout(ir,3000);
+  const ir=()=>{const a=document.activeElement;if(Date.now()-toque<6000||a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)||[...document.querySelectorAll('input[type=file]')].some(i=>i.files.length))return setTimeout(ir,3000);
     try{sessionStorage.setItem('volverY',String(scrollY))}catch(e){}location.reload()};
   ir();
 }
@@ -1281,7 +1282,7 @@ document.addEventListener('click',e=>{
     const k=x.dataset.v;if(isDel())S.dels[k]=S.dels[S.team];S.team=k;S.hzOk=true;['ptipo','phoras','h-motivo'].forEach(n=>delete S.draft[n])});
 });
 const fotosDe=n=>(n.i||[]).filter(u=>String(u).startsWith('https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/'));
-window.ponerNoticias=L=>{S.news=L;const y=scrollY;render();scrollTo(0,y)};
+window.ponerNoticias=L=>{S.news=L;redibujar()};
 const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.length?S.news.map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
 function estadoJugador(){
@@ -2847,8 +2848,14 @@ document.addEventListener('click',e=>{
 const FIRMAS={};
 /* marcador de un partido que se está jugando */
 function golesVivo(c,r){if(!r||!r.vivo||r.ok)return null;const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+((r.g||{})[p]||0),0);const sg=r.sg||{};return[suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0),suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0)]}
-/* mientras está en vivo se actualiza el marcador sin recargar la pantalla */
-window.ponerVivo=G=>{const C=Object.fromEntries((G.c||[]).map(c=>[c.id,c]));Object.values(FIX).forEach(R=>R.forEach(F=>F.partidos.forEach(m=>{if(C[m.id])m.vivo=golesVivo(C[m.id],(G.r||{})[m.id])})));const y=scrollY;render();scrollTo(0,y)};
+/* cambios del fixture: se vuelven a armar las fechas cargadas sin recargar la pantalla */
+window.ponerFixture=()=>{
+  /* si hay un partido abierto, se sigue mostrando el mismo aunque cambie de lugar */
+  const clave=()=>Object.keys(FIX).flatMap(t=>FIX[t].flatMap(F=>F.partidos.map((m,j)=>({id:m.id,k:mk3(t,F.n,j)})))),abierto=S.pm&&clave().find(x=>x.k===S.pm)?.id;
+  Object.keys(FIX).forEach(t=>{FIX[t].forEach((F,i)=>{if(F.pil)F.partidos.forEach((m,j)=>delete S.plan[mk3(t,F.n,j)])});FIX[t]=FIX[t].filter(F=>!F.pil)});
+  cargarPiloto();if(abierto)S.pm=clave().find(x=>x.id===abierto)?.k||null;redibujar();
+};
+function redibujar(){const y=scrollY;try{render()}catch(e){console.error(e);Object.assign(S,{pm:null,sub:null});render()}scrollTo(0,y)}
 function cargarPiloto(){
   try{syncT((JSON.parse(localStorage.getItem('torneos'))||[]).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]})))}catch(e){}
   let G=null;try{G=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
@@ -2858,7 +2865,7 @@ function cargarPiloto(){
   G.f.forEach(f=>{
     const C=G.c.filter(c=>c.f===f.id);if(!C.length||!FIX[f.t])return;
     const n=FIX[f.t].length+1,[y,mm,d]=f.d.split('-').map(Number);
-    FIX[f.t].push({n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>{
+    FIX[f.t].push({pil:true,n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>{
       const r=(G.r||{})[c.id];let gl=null,gv=null;
       if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
       else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
@@ -3131,7 +3138,7 @@ const start=d=>{try{aplicarAj()}catch(e){}const b=seed();S=d&&d.v===2?{...b,...d
   const base={...S};try{const M=JSON.parse(localStorage.getItem('sesionApp2'));if(M)Object.assign(S,M)}catch(e){}{const p=porDni(S.dni);if(p){usar(p);if(S.view==='app'&&!JUGADOR.equipos.includes(S.team))Object.assign(S,{view:'equipos',tab:'home',team:null,torneo:'f11s'})}}
   if(window.CUENTA&&window.CUENTA.jugador())ponerCuenta(window.CUENTA.jugador());
   else if(window.CUENTA&&window.CUENTA.volvio){S.view='login';S.loginMode=null}
-  S.champs=(window.FIJA?Object.entries(FIJA).flatMap(([id,F])=>{const t=torneo(id);return t?divisiones(t).map(([d,ids])=>({team:F.find(r=>ids.includes(r.id)).id,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d==='B'?' · Segunda':''),k:'oro',auto:true,hid:id})):[]}):[]).concat(S.champs.filter(c=>!c.auto),NUEVOS.filter(t=>t.tipo==='Copa de liga').flatMap(t=>{const w=copaInfo(t,partidosDe(t.id)).campeon;return w?[{team:w,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre,k:t.copa==='plata'?'plata':'oro',auto:true,hid:t.id}]:[]}),NUEVOS.filter(t=>t.tipo!=='Copa de liga').flatMap(t=>divisiones(t).flatMap(([d,ids])=>{const J=FIX[t.id].flatMap(F=>F.partidos.filter(m=>m.gl!=null&&ids.includes(m.h)&&ids.includes(m.a)).map(m=>({h:m.h,a:m.a,x:m.gl,y:m.gv}))),c=campeon(...paraCampeon(t,ids,J),t.reg.des);return c&&c.ids.length===1?[{team:c.ids[0],t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d?' · '+nombreDiv(d):''),k:d==='B'?'asc':'liga',auto:true,hid:t.id}]:[]})));try{restaurarSt()}catch(e){}try{movsInsc()}catch(e){console.error(e)}try{traerEnvios()}catch(e){}if(S.dels)delsAntes=canon(S.dels);try{render()}catch(e){S=base;render()}};
+  S.champs=(window.FIJA?Object.entries(FIJA).flatMap(([id,F])=>{const t=torneo(id);return t?divisiones(t).map(([d,ids])=>({team:F.find(r=>ids.includes(r.id)).id,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d==='B'?' · Segunda':''),k:'oro',auto:true,hid:id})):[]}):[]).concat(S.champs.filter(c=>!c.auto),NUEVOS.filter(t=>t.tipo==='Copa de liga').flatMap(t=>{const w=copaInfo(t,partidosDe(t.id)).campeon;return w?[{team:w,t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre,k:t.copa==='plata'?'plata':'oro',auto:true,hid:t.id}]:[]}),NUEVOS.filter(t=>t.tipo!=='Copa de liga').flatMap(t=>divisiones(t).flatMap(([d,ids])=>{const J=FIX[t.id].flatMap(F=>F.partidos.filter(m=>m.gl!=null&&ids.includes(m.h)&&ids.includes(m.a)).map(m=>({h:m.h,a:m.a,x:m.gl,y:m.gv}))),c=campeon(...paraCampeon(t,ids,J),t.reg.des);return c&&c.ids.length===1?[{team:c.ids[0],t:t.temp+' '+t.anio,x:'Campeón de '+t.nombre+(d?' · '+nombreDiv(d):''),k:d==='B'?'asc':'liga',auto:true,hid:t.id}]:[]})));try{restaurarSt()}catch(e){}try{movsInsc()}catch(e){console.error(e)}try{traerEnvios()}catch(e){}if(S.dels)delsAntes=canon(S.dels);try{render()}catch(e){console.error(e);Object.assign(S,{pm:null,sub:null,it:null,ie:null,ij:null,busc:false,sec:'res',tab:S.view==='app'?'home':S.tab,torneo:base.torneo,ttab:'fixture',volver:null});try{render()}catch(x){S={...base,news:S.news,movs:S.movs};render()}}};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
 </script>
