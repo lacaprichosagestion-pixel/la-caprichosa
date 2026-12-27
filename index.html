@@ -329,6 +329,12 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .hero.prox.copag.copal{background:linear-gradient(180deg,rgba(8,8,12,.1),rgba(8,8,12,.3)),url(copa-lib-fondo.webp) center/cover}
 .burbuja.copag.copal .b-cab,#app button.team.selt.copag.copal,#app button.team.copag.copal,#app button.plg.sub.copag.copal{background:linear-gradient(90deg,rgba(10,9,6,.45),rgba(10,9,6,.1)),url(copa-lib-franja.webp) right center/cover}
 .copa-v.copa-l .burbuja .b-cab,#app .copa-v.copa-l button.team.selt.rf,.copa-v.copa-l .pos thead tr,.copa-v.copa-l .pos tr:first-child,.copa-v.copa-l .rk-h:not(.gol):not(.fig){background:linear-gradient(90deg,rgba(10,9,6,.45),rgba(10,9,6,.1)),url(copa-lib-franja.webp) right center/cover}
+/* Copa Argentina: imágenes y celeste propios */
+.hero.prox.copag.copaa{background:linear-gradient(180deg,rgba(14,28,46,.2),rgba(14,28,46,.3)),url(copa-arg-fondo.webp) center/cover;border-color:#5b9fd8;text-shadow:0 1px 3px #000c}
+.hero.prox.copag.copaa small,.hero.prox.copag.copaa .facts span{color:#d6ecff}
+.burbuja.copag.copaa .b-mod{background:#5b9fd8;color:#0e1c2e}.burbuja.copag.copaa .b-fle{color:#fff}
+.burbuja.copag.copaa .b-cab,#app button.team.selt.copag.copaa,#app button.team.copag.copaa,#app button.plg.sub.copag.copaa{background:linear-gradient(90deg,rgba(14,28,46,.35),rgba(14,28,46,0)),url(copa-arg-franja.webp) right center/cover}
+.copa-v.copa-a .burbuja .b-cab,#app .copa-v.copa-a button.team.selt.rf,.copa-v.copa-a .pos thead tr,.copa-v.copa-a .pos tr:first-child,.copa-v.copa-a .rk-h:not(.gol):not(.fig){background:linear-gradient(90deg,rgba(14,28,46,.35),rgba(14,28,46,0)),url(copa-arg-franja.webp) right center/cover}
 .ytbtn{display:block;text-align:center;margin:10px 0;padding:14px;border-radius:14px;background:#c4302b;color:#fff;font-weight:800;text-decoration:none}
 .ytbtn.no{width:100%;border:0;font:inherit;font-weight:800;background:#2a2d36;color:#ffffff99}.ytbtn.no small{display:block;font-weight:500;font-size:12px;margin-top:4px;color:#fff}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
@@ -690,7 +696,7 @@ function llavesDe(t,M,c){
   const K=M.filter(m=>m.fase&&m.fase!=='g'),fin=K.filter(m=>m.fase==='1'),ambas=m=>/Oro y Plata/.test(m.nombre||'');
   const solo=r=>fin.filter(m=>r.test(m.nombre||'')&&!ambas(m));
   let o=solo(/Oro/),p=solo(/Plata/);
-  if(!o.length&&!p.length){o=fin.slice(0,1);p=fin.slice(1,2)}
+  if(!o.length&&!p.length&&!copaG(t.nombre)){o=fin.slice(0,1);p=fin.slice(1,2)}
   if(t.copa==='plata'){p=fin;o=[]}
   const sumar=F=>{const S0=new Set(F.flatMap(m=>[m.h,m.a]));['2','4','8','16','32'].forEach(f=>K.filter(m=>m.fase===f&&(S0.has(m.h)||S0.has(m.a))).forEach(m=>{S0.add(m.h);S0.add(m.a)}));return S0};
   return{oro:sumar(o),plata:sumar(p),campeon:t.copa==='plata'?null:c.campeon,segunda:t.copa==='plata'?c.campeon:c.plata};
@@ -2213,7 +2219,7 @@ function stats(id){
   return[['Goles',g],['Asistencias',as],['Figura del partido',f],['Amarillas',a],['Rojas',r]];
 }
 const jl=(p,team,tId)=>PL[p]?`<button type="button" class="jl" data-a="perfil" data-v="${p}" data-team="${team||''}" data-t="${tId||(team?TEAMS[team].torneo:'')}">${esc(PL[p].nombre)}</button>`:'';
-const copaG=n=>/Copa Libertadores/i.test(n||'')?' copag copal':/Copa Argentina/i.test(n||'')?' copag':'';
+const copaG=n=>/Copa Libertadores/i.test(n||'')?' copag copal':/Copa Argentina/i.test(n||'')?' copag copaa':'';
 function heroPartido(h,a,res,titulo,dia,hora,lugar,cancha,vivo){
   const eq=x=>`<button type="button" data-a="vereq" data-v="${x}" style="flex:1 1 0;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:center;align-self:flex-start">${crest(TEAMS[x],64)}<div><strong>${esc(TEAMS[x].nombre)}</strong></div></button>`;
   return`<section class="hero prox${copaG(titulo)}" aria-label="Partido"><small>${esc(titulo)} · ${vivo?'🔴 En vivo':res?'🏁 Final':'🕒 Por jugar'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(h)}<strong style="white-space:nowrap;font-size:${res?30:18}px">${res?res.join(' - '):'VS'}</strong>${eq(a)}</div>${dia==='—'?'':`<div class="facts"><div><span>Día</span><strong>${dia}</strong></div><div><span>Hora</span><strong>${hora}</strong></div><div><span>${esc(lugar)}</span><strong>${esc(cancha)}</strong></div></div>`}</section>`;
@@ -2530,7 +2536,7 @@ function vTablas(solo){
   if(!solo&&listaTorneos().length&&!listaTorneos().some(t=>sinTerminar(t.id)))return'<h2>Tablas</h2><div class="card">No hay torneos en juego. Los terminados están en Información.</div>';
   const v=tablasDe(solo),id=solo||S.ttVisto;
   const g=copaG((torneo(id)||{}).nombre);
-  return g?`<div class="copa-v${g.includes('copal')?' copa-l':''}">${v}</div>`:v;
+  return g?`<div class="copa-v${g.includes('copal')?' copa-l':g.includes('copaa')?' copa-a':''}">${v}</div>`:v;
 }
 function tablasDe(solo){
   if(!listaTorneos().length)return'<h2>Tablas</h2><div class="card">Todavía no hay torneos cargados.</div>';
