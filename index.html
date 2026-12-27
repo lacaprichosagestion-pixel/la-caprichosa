@@ -358,7 +358,9 @@ const T=[],F={},E={};
 Object.entries(P.equipos||{}).forEach(([n,e])=>{E[n]={...E[n],...e};if(!e.roster)delete E[n].roster});
 (P.torneos||[]).forEach(t=>(t.equipos||[]).forEach(n=>{if(E[n]&&!(P.equipos||{})[n]?.roster)delete E[n].roster}));
 window.LIMPIA=true;window.FIJA=F;
-try{localStorage.setItem('fixture',JSON.stringify(P.fixture||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''))}catch(e){}
+/* las fechas que Gestión todavía no publicó (ojito) no se muestran */
+const visible=window.fechasVisibles=G=>{if(!G||!G.f)return G;const oc=new Set(G.f.filter(f=>f.oculta).map(f=>f.id));return oc.size?{...G,f:G.f.filter(f=>!oc.has(f.id)),c:(G.c||[]).filter(c=>!oc.has(c.f))}:G};
+try{localStorage.setItem('fixture',JSON.stringify(visible(P.fixture)||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''))}catch(e){}
 let guarda=false;try{localStorage.setItem('torneos',JSON.stringify(T));localStorage.setItem('equipos',JSON.stringify(E));guarda=true}catch(e){}
 const pedir=r=>fetch(URL_BASE+r,{headers:{apikey:CLAVE}}).then(x=>{if(!x.ok)throw 0;return x.json()});
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
@@ -367,9 +369,29 @@ function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?
   const n={torneos,equipos},q=Object.fromEntries(pub.map(x=>[x.clave,x.datos]));
   if(canon(n)===canon(D)&&canon(q)===canon(P))return;
   localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',JSON.stringify(q));
-  if(localStorage.getItem('remotoPub')===JSON.stringify(q))location.reload();
+  if(localStorage.getItem('remotoPub')!==JSON.stringify(q))return;
+  /* si solo cambiaron las noticias se redibuja en el lugar */
+  const sin=o=>canon({...o,noticias:0}),soloNoticias=canon(n)===canon(D)&&sin(q)===sin(P);
+  if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
+  recargar();
 }).catch(()=>{});}
-traer();addEventListener('visibilitychange',()=>{if(!document.hidden)traer()});
+/* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
+let porRecargar=false;
+function recargar(){
+  if(porRecargar)return;porRecargar=true;
+  const ir=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)||[...document.querySelectorAll('input[type=file]')].some(i=>i.files.length))return setTimeout(ir,3000);
+    try{sessionStorage.setItem('volverY',String(scrollY))}catch(e){}location.reload()};
+  ir();
+}
+addEventListener('load',()=>{let y=0;try{y=+sessionStorage.getItem('volverY');sessionStorage.removeItem('volverY')}catch(e){}if(y)setTimeout(()=>scrollTo(0,y),100)});
+/* cada 4 segundos pregunta solo la hora del último cambio; baja todo nada más si hubo uno */
+let marca=null;
+async function novedades(){
+  if(document.hidden)return;
+  try{const m=(await pedir('publico?select=clave,actualizado&order=clave')).map(x=>x.clave+x.actualizado).join('|');
+    if(m!==marca){const primera=marca===null;marca=m;if(!primera)traer()}}catch(e){}
+}
+traer();novedades();setInterval(novedades,4000);addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
 /* usuarios todavía no habilitados */
 document.addEventListener('submit',ev=>{const f=ev.target;if(!['ingreso-dni','crear','code','alta-code'].includes(f.dataset.f))return;
   ev.preventDefault();ev.stopImmediatePropagation();
@@ -424,7 +446,7 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a)};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
-C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return(await r.json())[0]?.datos};
+C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 async function cargar(){
   try{
@@ -1255,7 +1277,9 @@ document.addEventListener('click',e=>{
   go(()=>{S.hz=null;S.err='';if(x.dataset.a==='hz-cambiar'){S.hzOk=false;return}
     const k=x.dataset.v;if(isDel())S.dels[k]=S.dels[S.team];S.team=k;S.hzOk=true;['ptipo','phoras','h-motivo'].forEach(n=>delete S.draft[n])});
 });
-const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.length?S.news.map(n=>`<section class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3><p style="margin:6px 0 0">${esc(n.c)}</p></section>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
+const fotosDe=n=>(n.i||[]).filter(u=>String(u).startsWith('https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/'));
+window.ponerNoticias=L=>{S.news=L;const y=scrollY;render();scrollTo(0,y)};
+const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.length?S.news.map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
 function estadoJugador(){
   const id=S.team,{t:to}=proximo(id),rg=S.reglas[to.id]||{acum:4,roja:2,doble:1},amar=S.amar[amarKey(JUGADOR.id,to.id)]||0,susp=sancList(to.id).find(x=>x.pid===JUGADOR.id);
