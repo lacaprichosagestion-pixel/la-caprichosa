@@ -1701,6 +1701,12 @@ function vCajaInsc(cs){
   <button type="button" class="team tn" data-a="cs" data-v="insc-mov"><div style="flex:1"><strong>Movimientos</strong><small>Aprobadas y por aprobar</small></div></button>`;
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="ir-insc"]'))go(()=>{S.tab=S.view='caja';S.cs='insc-p'})});
+/* transferencias y Mercado Pago que mandaron los equipos de esta jornada y todavía no se aceptaron */
+function compJ(c){
+  if(!c.day&&!c.fid)return'';
+  const E=new Set(cruDe(c).flatMap(x=>[x.home,x.away])),L=S.comps.filter(q=>q.estado==='rev'&&q.kind!=='insc'&&q.medio!=='Efectivo'&&E.has(q.team));
+  return`<details style="margin-top:8px"${L.length?' open':''}><summary style="cursor:pointer;font-weight:600">🧾 Comprobantes enviados (${L.length})</summary>${L.length?'<p class="hint">Fijate que la plata haya entrado. Al aceptarlo se suma al balance de la jornada.</p>'+L.map(compCard).join(''):'<p class="muted" style="margin:6px 0 0">No hay comprobantes sin revisar de los equipos de esta jornada.</p>'}</details>`;
+}
 function vCajaSoc(){
   const L=cajaVis(),rev=L.filter(c=>c.estado==='rev'),otras=L.filter(c=>c.estado!=='rev'),d=S.draft,fm=fmtsVis(),luc=S.socio==='lucho';
   const fmtOpts=luc?[...fm,'Común']:fm;
@@ -1719,6 +1725,7 @@ function vCajaSoc(){
    ${c.ef?`<p style="margin:4px 0"><strong>Efectivo aprobado ${money(c.cob['Efectivo']||0)}</strong></p>`:`<table class="fin"><thead><tr><th>Medio</th><th>Declaró</th><th>Por la app</th><th>Dif.</th></tr></thead><tbody>${MEDIOS.map((k,i)=>`<tr><td>${k}</td><td>${money(c.cob[k]||0)}</td><td>${money(c.app[k]||0)}</td><td style="${dif[i]?'color:var(--bad);font-weight:700':''}">${dif[i]?smoney(-dif[i]):'—'}</td></tr>`).join('')}</tbody></table>
    ${dif.some(x=>x)?`<div class="alert bad">${MEDIOS.map((k,i)=>dif[i]>0?`En ${k.toLowerCase()} la app registró ${money(dif[i])} más de lo que declaró ${esc(fin(c.por))}`:dif[i]<0?`En ${k.toLowerCase()} declaró ${money(-dif[i])} más de lo que registró la app.`:'').join(' ')}</div>`:'<div class="alert good">Lo declarado coincide con los pagos de la app.</div>'}`}
    ${equiposJ(c)}
+   ${compJ(c)}
    ${c.ef?.length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Efectivo aprobado por el encargado (${c.ef.length})</summary>${efLista(c.ef,[])}</details>`:''}
    ${c.pagos&&c.pagos.length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Pagos equipo por equipo (${c.pagos.length})</summary><ul class="list">${c.pagos.map(x=>`<li><div><strong>${esc(TEAMS[x.team].nombre)}</strong><small>${esc(x.medio)}</small></div><div class="amt">${money(x.monto)}</div></li>`).join('')}</ul></details>`:''}
       ${gastoVer(c)?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Gastos del día ${money(sumO(c.gas))}</summary><ul class="list">${gastoVer(c)}</ul></details>`:''}
