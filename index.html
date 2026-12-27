@@ -2085,7 +2085,7 @@ function eventos(k){
   const[tId,fn,mi]=k.split('-'),m=FIX[tId][fn-1].partidos[mi],res=matchRes(tId,+fn,+mi,m),pl=S.plan[k],E={m,tId,res,g:[],c:[],fig:null};
   if(!res)return E;
   const de=(team,n)=>ROSTER[team][hash(k+team+n)%ROSTER[team].length];
-  if(pl&&pl.pub){Object.entries(pl.g).forEach(([p,n])=>{for(let i=0;i<n;i++)E.g.push({p,team:todos(m.h).includes(p)?m.h:m.a})});Object.entries(pl.t||{}).forEach(([p,c])=>{if(c)E.c.push({p,c,team:todos(m.h).includes(p)?m.h:m.a})});E.fig=pl.fig||null;E.exp=pl.exp||{};Object.entries(pl.oc||{}).forEach(([team,n])=>{for(let i=0;i<n;i++)E.g.push({og:true,team})});return E}
+  if(pl&&pl.pub){Object.entries(pl.g).forEach(([p,n])=>{for(let i=0;i<n;i++)E.g.push({p,team:todos(m.h).includes(p)?m.h:m.a})});Object.entries(pl.t||{}).forEach(([p,c])=>{if(c)E.c.push({p,c,team:todos(m.h).includes(p)?m.h:m.a})});E.fig=pl.fig||null;E.exp=pl.exp||{};Object.entries(pl.sg||{}).forEach(([team,n])=>{for(let i=0;i<n;i++)E.g.push({sg:true,team})});Object.entries(pl.oc||{}).forEach(([team,n])=>{for(let i=0;i<n;i++)E.g.push({og:true,team})});return E}
   [m.h,m.a].forEach((team,j)=>{for(let i=0;i<res[j];i++){const p=de(team,i),a=de(team,'a'+i);E.g.push({p,team,as:a===p?null:a})}
     E.c.push({p:de(team,'y'),c:'a',team});if(hash(k+team)%7===0)E.c.push({p:de(team,'r'),c:'r',team})});
   E.fig=de(res[0]>=res[1]?m.h:m.a,0);
@@ -2110,7 +2110,7 @@ function vDetalleHist(){
 function vDetalle(){
   if(S.pm.startsWith('h|'))return vDetalleHist();
   const E=eventos(S.pm),m=E.m,t=torneo(E.tId),F=FIX[E.tId][S.pm.split('-')[1]-1];
-  const nom=x=>x.p&&!x.og?jl(x.p,x.team,E.tId):x.p&&PL[x.p]?esc(PL[x.p].nombre):'Gol en contra';
+  const nom=x=>x.sg?'Gol':x.p&&!x.og?jl(x.p,x.team,E.tId):x.p&&PL[x.p]?esc(PL[x.p].nombre):'Gol en contra';
   const li=(x,ico,der)=>`<div><strong>${der?nom(x)+' '+ico:ico+' '+nom(x)}</strong>${x.c==='ar'?'<small>doble amarilla</small>':''}${x.as?`<small>👟 ${jl(x.as,x.team,E.tId)}</small>`:''}</div>`;
   const sec=(n,L,lado,ico)=>`<section class="card"><h3 class="tit-c">${n}</h3>${L.length?`<div class="lados">${[0,1].map(j=>`<div>${L.filter(x=>lado(x)===j).map(x=>li(x,ico(x),j)).join('')}</div>`).join('')}</div>`:'<p class="muted tit-c">Sin datos.</p>'}</section>`;
   const lado=x=>x.team===m.h?0:1;
@@ -2846,7 +2846,7 @@ document.addEventListener('click',e=>{
 
 const FIRMAS={};
 /* marcador de un partido que se está jugando */
-function golesVivo(c,r){if(!r||!r.vivo||r.ok)return null;const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+((r.g||{})[p]||0),0);return[suma(c.home)+(oc[c.away]||0),suma(c.away)+(oc[c.home]||0)]}
+function golesVivo(c,r){if(!r||!r.vivo||r.ok)return null;const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+((r.g||{})[p]||0),0);const sg=r.sg||{};return[suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0),suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0)]}
 /* mientras está en vivo se actualiza el marcador sin recargar la pantalla */
 window.ponerVivo=G=>{const C=Object.fromEntries((G.c||[]).map(c=>[c.id,c]));Object.values(FIX).forEach(R=>R.forEach(F=>F.partidos.forEach(m=>{if(C[m.id])m.vivo=golesVivo(C[m.id],(G.r||{})[m.id])})));const y=scrollY;render();scrollTo(0,y)};
 function cargarPiloto(){
@@ -2861,7 +2861,7 @@ function cargarPiloto(){
     FIX[f.t].push({n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>{
       const r=(G.r||{})[c.id];let gl=null,gv=null;
       if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
-      else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);gl=suma(c.home)+(oc[c.away]||0);gv=suma(c.away)+(oc[c.home]||0);S.plan[mk3(f.t,n,i)]={g:r.g,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
+      else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
       return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,gl,gv,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,at:r&&r.ok?r.at:null};
     })});
   });
