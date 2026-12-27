@@ -753,7 +753,9 @@ const tabT=()=>[...new Map(scopeT().concat(LT(),TORN().concat(NUEVOS).filter(t=>
 /* plata que entra: cada pago aprobado (en cualquier medio) más lo cargado a mano en las cajas aprobadas */
 const efC=c=>(c.ef||[]).reduce((a,x)=>a+x.monto,0);
 const propioC=c=>sumO(c.cob)-efC(c);
-const pagosHC=()=>leerHC().filter(h=>torneo(h.t));
+/* el efectivo que recibe el encargado cuenta como aprobado recién cuando se aprueba la caja donde lo declaró */
+const aRevisar=h=>h.medio==='Efectivo'&&h.por===USERS.pablo.n&&!S.cajas.some(c=>c.estado==='ok'&&(c.ef||[]).some(e=>e.id===h.id));
+const pagosHC=()=>leerHC().filter(h=>torneo(h.t)&&!aRevisar(h));
 const cobradoT=id=>S.cajas.filter(c=>c.tId===id&&c.estado==='ok').reduce((a,c)=>a+propioC(c),0)+pagosHC().filter(h=>h.t===id).reduce((a,h)=>a+h.monto,0);
 const debeE=k=>{const s=saldo(k);return s<0?-s:0};
 const MODS=['Fútbol 11','Fútbol 8 sábado','Fútbol 8 semanal'];
@@ -790,7 +792,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="eco-t"]
   else if(a==='eco-f')quieto(()=>{S.ecoF=v});
   else if(a==='caja-conf')quieto(()=>{S.conf=v});
   else if(a==='caja-no')quieto(()=>{S.conf=null});
-  else{const q=USERS[S.user]?.n;if(S.role!=='dueno'||!PERS(v).includes(q))return;quieto(()=>{S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===v&&c.tiene==='Pablo E.').forEach(c=>c.tiene=q);guardarSt()});toast('Quedó registrado el efectivo.')}});
+  else{const q=USERS[S.user]?.n;if(S.role!=='dueno'||!PERS(v).includes(q))return;quieto(()=>{S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===v&&c.tiene==='Encargado').forEach(c=>c.tiene=q);guardarSt()});toast('Quedó registrado el efectivo.')}});
 function rolebar(){
   const T={
    jugador:'Ve su próxima fecha, si el equipo debe, fixture, sancionados y su ficha. Muestra su QR para firmar.',
@@ -1259,7 +1261,7 @@ function offBar(){
   ${S.offline?`<div class="alert">Sin señal. Las firmas se guardan en este celular${n?` (${n} sin subir)`:''} y se suben solas cuando vuelve la conexión.</div>`:''}</section>`;
 }
 function vVeedor(){
-  const who=S.role==='encargado'?'Pablo E. · encargado':'Seba V. · veedor';
+  const who=S.role==='encargado'?'Encargado':'Seba V. · veedor';
   if(S.vm==null)return`<h2>${S.role==='encargado'?'Partidos':'Mis partidos'}</h2><p class="muted" style="margin:6px 0 14px">${who} · F8 Sábado · ${fdate(VF.fecha)}. ${S.role==='encargado'?'El resultado lo puede cargar el veedor o vos.':'Ves solo los partidos que te tocan.'}</p>
   ${offBar()}
   ${VM.map((v,i)=>{const m=matchOf(v),mk=mkey(v),fs=S.firmas[mk]||{},nh=ROSTER[m.h].filter(p=>fs[p]).length,na=ROSTER[m.a].filter(p=>fs[p]).length,p=S.plan[mk];
@@ -1544,14 +1546,14 @@ function vCajaEnc(){
   ${de(cs).length?'':'<p class="muted">No hay jornadas acá.</p>'}
   ${de(cs).map(c=>{const t=torneo(c.tId),G=CAJA_G[t.fmt]||CAJA_G.F8;
    const cab=(ab,sub)=>`<button type="button" class="team tn" data-a="${ab?'caja-min':'caja-edit'}" data-v="${c.id}" aria-expanded="${ab}" style="margin:0 0 8px"><div style="flex:1"><strong>${esc(cajaTit(c))}</strong><small>${sub}</small></div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>`;
-   if(S.cajaEdit===c.id){const E=efDe(c),P=c.pagos||[],ef=sumO(cobDe(P))+E.reduce((a,x)=>a+x.monto,0),B=c.borr||{},gas=G.reduce((a,k)=>a+gTot(k,gDet(c,k)),0),tiene=B.tiene||'Pablo E. (yo)';
+   if(S.cajaEdit===c.id){const E=efDe(c),P=c.pagos||[],ef=sumO(cobDe(P))+E.reduce((a,x)=>a+x.monto,0),B=c.borr||{},gas=G.reduce((a,k)=>a+gTot(k,gDet(c,k)),0),tiene=B.tiene||'Encargado (yo)';
      return`<form class="card" data-f="caja" data-id="${c.id}">${cab(true,'Tocá para contraer')}
      ${equiposJ(c)}<div class="dayh">Cobrado en efectivo</div><p class="hint" style="margin-top:0">Sale solo de los pagos en efectivo que aprobaste.</p>
      ${efLista(E,P)}
      <p style="margin:10px 0 0"><strong>Efectivo aprobado ${money(ef)}</strong></p>${movEf(c)}
      <div class="dayh">Gastos del día (${t.fmt})</div><p class="hint" style="margin-top:0">Tocá un ítem para cargarlo.</p>${G.map((k,i)=>gastoItem(c,k,i)).join('')}
      <div class="alert good" id="k-queda" data-ef="${ef}">Te tiene que quedar en efectivo: <strong>${smoney(ef-gas)}</strong></div>
-     <label for="k-tiene">¿Quién tiene la plata?</label><select id="k-tiene">${['Pablo E. (yo)','Joaquín','Lucho','Mariano'].map(o=>`<option${tiene===o?' selected':''}>${o}</option>`).join('')}</select>
+     <label for="k-tiene">¿Quién tiene la plata?</label><select id="k-tiene">${['Encargado (yo)','Joaquín','Lucho','Mariano'].map(o=>`<option${tiene===o?' selected':''}>${o}</option>`).join('')}</select>
      <p class="hint">Lo que escribís se va guardando. Podés mandar a revisar aunque queden casilleros vacíos.</p>
      <div class="sp"></div><button class="btn" type="submit">Mandar a revisar</button><div class="sp"></div><div class="row"><button class="btn sec" type="button" data-a="caja-min">Guardar y cerrar</button><button class="btn sec" type="button" data-a="caja-x">Cancelar</button></div></form>`}
    if(c.estado==='pend')return`<section class="card">${cab(false,c.borr?'Guardada, sin mandar a revisar':'Todavía no la cargaste · tocá para cargar')}</section>`;
@@ -2417,7 +2419,8 @@ function vFin(){
   ${(()=>{const cob=sum('cob'),ing=R.reduce((a,r)=>a+r.ing,0),res=R.reduce((a,r)=>a+r.res,0),f=(n,v,x='')=>`<li${x}><div>${n}</div><div class="amt">${v}</div></li>`;
     return`<div class="card"><strong>Cómo se llega al resultado</strong><ul class="list">${f('Cobrado a los equipos',money(cob))}${ing-cob?f('Otros ingresos (sponsors y cargados a mano)','+ '+money(ing-cob)):''}${f('Gastos','− '+money(ing-res))}${f('<strong>Resultado</strong>','<strong>'+smoney(res)+'</strong>')}</ul><p class="muted" style="margin:6px 0 0;font-size:13px">«Deben los equipos» todavía no entró, por eso no suma.</p></div>`})()}
   ${(()=>{const fm=fmtsVis(),L=pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)).sort((a,b)=>String(b.acept).localeCompare(String(a.acept)));
-    return`<section class="card"><h3>💵 Pagos de equipos aprobados</h3>${L.length?`<ul class="list">${L.slice(0,40).map(h=>`<li><div style="flex:1;min-width:0"><strong>${esc(h.nombre)}</strong><small>${esc(torneo(h.t).corto)} · ${esc(h.medio||'')} · ${fdate(new Date(h.acept))}${h.por?' · aprobó '+esc(h.por):''}</small></div><div class="amt pos">${money(h.monto)}</div></li>`).join('')}</ul>`:'<p class="muted">Todavía no se aprobó ningún pago.</p>'}</section>`})()}
+    const Q=leerHC().filter(h=>torneo(h.t)&&fm.includes(torneo(h.t).fmt)&&aRevisar(h));
+    return`${Q.length?`<section class="card"><h3>🕒 Efectivo a revisar</h3><p class="hint" style="margin-top:0">Lo recibió el encargado. Pasa a aprobado cuando aprobás la caja de la jornada.</p><ul class="list">${Q.map(h=>`<li><div style="flex:1;min-width:0"><strong>${esc(h.nombre)}</strong><small>${esc(torneo(h.t).corto)} · ${fdate(new Date(h.acept))} · ${S.cajas.some(c=>c.estado==='rev'&&(c.ef||[]).some(e=>e.id===h.id))?'en una caja para que la apruebes':'falta que el encargado cargue la caja'}</small></div><div class="amt">${money(h.monto)}</div></li>`).join('')}</ul></section>`:''}<section class="card"><h3>💵 Pagos de equipos aprobados</h3>${L.length?`<ul class="list">${L.slice(0,40).map(h=>`<li><div style="flex:1;min-width:0"><strong>${esc(h.nombre)}</strong><small>${esc(torneo(h.t).corto)} · ${esc(h.medio||'')} · ${fdate(new Date(h.acept))}${h.por?' · aprobó '+esc(h.por):''}</small></div><div class="amt pos">${money(h.monto)}</div></li>`).join('')}</ul>`:'<p class="muted">Todavía no se aprobó ningún pago.</p>'}</section>`})()}
   ${(()=>{const J=S.cajas.filter(c=>c.estado==='ok'&&Object.keys(partes(c)).some(id=>T.some(t=>t.id===id))).sort((a,b)=>cajaFecha(b)-cajaFecha(a));
     const I=imputar(),fila=c=>{const B=balJ(c,I),falta=pendC(c).reduce((a,x)=>a+x.debe,0),ab=S.jx===c.id;
       const est=[falta?'Falta pagar al staff '+money(falta):'',B.falta?'Falta cobrar '+money(B.falta):''].filter(Boolean).join(' · ');
@@ -2436,7 +2439,7 @@ function vFin(){
    return`<section class="card"><h3>Cuentas ${r.f}: Lucho y ${L.P}</h3><p style="font:700 24px/1.15 DIN,sans-serif;margin:6px 0 8px">${esc(tx)}</p>
    <table class="fin"><tbody><tr><td>Neto de ${r.f} (entró menos salió)</td><td>${smoney(L.neto)}</td></tr><tr><td>Le toca a Lucho</td><td>${smoney(L.dueL)}</td></tr><tr><td>Le toca a ${L.P}</td><td>${smoney(L.dueP)}</td></tr><tr><td>Tiene en mano Lucho</td><td>${smoney(L.hand.Lucho||0)}</td></tr><tr><td>Tiene en mano ${L.P}</td><td>${smoney(L.hand[L.P]||0)}</td></tr></tbody></table>
    ${L.otros.length?`<div class="alert bad">Hay plata de ${r.f} en mano de ${esc(L.otros.join(', '))}, que no es socio de este formato. Hasta que se la pase a un socio, la cuenta no cierra.</div>`:''}
-   ${Math.round((()=>S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Pablo E.').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0))())&&PERS(r.f).includes(USERS[S.user]?.n)?(()=>{const m=S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Pablo E.').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0);return`<p style="margin:8px 0 4px">${m>0?`El encargado tiene ${money(m)} de jornadas aprobadas.`:`Al encargado hay que devolverle ${money(-m)}.`}</p><button type="button" class="btn sec" data-a="recibir" data-v="${r.f}">${m>0?'Me lo entregó':'Ya se lo devolví'}</button>`})():''}
+   ${Math.round((()=>S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Encargado').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0))())&&PERS(r.f).includes(USERS[S.user]?.n)?(()=>{const m=S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Encargado').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0);return`<p style="margin:8px 0 4px">${m>0?`El encargado tiene ${money(m)} de jornadas aprobadas.`:`Al encargado hay que devolverle ${money(-m)}.`}</p><button type="button" class="btn sec" data-a="recibir" data-v="${r.f}">${m>0?'Me lo entregó':'Ya se lo devolví'}</button>`})():''}
    <p class="hint">Lo que aprobás por transferencia o Mercado Pago cuenta como plata en tu mano. Saldo a hoy con lo que ya se transfirieron. Cuando uno le pasa plata al otro, se carga en Caja, en Transferir.</p></section>`}).join('')}
   ${vCierre()}
   ${(()=>{const g={};S.cajas.filter(c=>c.estado==='ok'&&fm.includes(torneo(c.tId).fmt)).forEach(c=>Object.entries(c.gas).forEach(([k,v])=>{if(v)g[k]=(g[k]||0)+v}));
@@ -2957,7 +2960,7 @@ document.addEventListener('submit',e=>{
     const P=c.pagos||[],E=efDe(c),B=c.borr||{},cob=cobDe(P),gas={},det={};G.forEach(k=>{const d={...gDet(c,k)};gas[k]=gTot(k,d);if(gTipo(k)!=='monto')d.v=valorDe(fmtCaja(c),k);if(gas[k]||hr(d.q)||(d.rows||[]).some(r=>r.q||hr(r.h)))det[k]=d});
     cob['Efectivo']+=E.reduce((a,x)=>a+x.monto,0);
     const usado={};Object.entries(det).forEach(([k,d])=>{if(gTipo(k)!=='gente')return;d.rows=(d.rows||[]).map(r=>{const x={...r};delete x.fav;const id=rolDe(k)+'|'+x.q,due=hr(x.h)*num(d.v),u=Math.min(Math.max(0,favorDe(rolDe(k),x.q,c.id)-(usado[id]||0)),Math.max(0,due-num(x.m)));if(u>0){x.fav=u;usado[id]=(usado[id]||0)+u}return x})});
-    go(()=>{Object.assign(c,{cob,gas,det,ef:E,app:c.fid||c.day?{...cob}:c.app,cerrada:new Date().toISOString(),tiene:(B.tiene||'Pablo E. (yo)').replace(' (yo)',''),estado:'rev',motivo:''});c.borrEnv=B;delete c.borr;S.cajaEdit=null;S.err='';toast('Caja cargada. Queda para revisar por un socio.')});return}
+    go(()=>{Object.assign(c,{cob,gas,det,ef:E,app:c.fid||c.day?{...cob}:c.app,cerrada:new Date().toISOString(),tiene:(B.tiene||'Encargado (yo)').replace(' (yo)',''),estado:'rev',motivo:''});c.borrEnv=B;delete c.borr;S.cajaEdit=null;S.err='';toast('Caja cargada. Queda para revisar por un socio.')});return}
   if(f==='cajacorr'){const c=S.cajas.find(x=>x.id===e.target.dataset.id),m=(S.draft['k-mot']||'').trim();if(!m){toast('Elegí o escribí qué hay que corregir.');return}
     go(()=>{c.estado='corr';c.motivo=m;S.corrId=null;toast(`Le pediste a ${c.por} que la corrija.`)});return}
   if(f==='ajustes'){const d=S.draft,n={comF11:+(d['aj-c']??S.cfg.comF11),socF11:+(d['aj-m']??S.cfg.socF11),socF8:+(d['aj-j']??S.cfg.socF8)};
