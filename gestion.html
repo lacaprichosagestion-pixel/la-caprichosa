@@ -1517,6 +1517,7 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
    ${A.map(([k,x])=>`<div class="alert ${k}">${esc(x)}</div>`).join('')}
    <div class="receipt">${IMGS[c.id]?.startsWith('data:application/pdf')?`<a class="link" href="${IMGS[c.id]}" download="comprobante.pdf">Descargar comprobante (PDF)</a>`:IMGS[c.id]?`<button type="button" class="ver-comp" data-ver="${esc(c.id)}"><img src="${IMGS[c.id]}" alt="Comprobante subido">Tocá la imagen para verla grande</button>`:c.archivo?`<p class="muted">Archivo adjunto: ${esc(c.archivo)}</p>`:''}
     ${ins&&c.deleg?`<div class="rk"><span>Delegado</span><span style="color:inherit">${esc(c.deleg.nombre)}</span></div><div class="rk"><span>DNI</span><span style="color:inherit">${esc(fdni(c.deleg.dni))}</span></div>`:''}<div class="rk"><span>Monto</span><strong>${money(c.monto)}</strong></div><div class="rk"><span>Medio</span><span style="color:inherit">${esc(c.medio)}</span></div>${c.op?`<div class="rk"><span>N° de operación</span><span style="color:inherit">${esc(c.op)}</span></div>`:''}<div class="rk"><span>Cargó</span><span style="color:inherit">${esc(c.quien)} · ${c.fecha}</span></div></div>
+   ${leerNumero(c)}
    ${S.rechazo===c.id?`<form data-f="rech" data-id="${c.id}"><label for="motivo">Motivo del rechazo (lo ve el equipo)</label>
      <div class="chips">${['No entró la plata','Operación repetida','Monto distinto','No se lee'].map(x=>`<button type="button" class="chip" data-a="motivo" data-v="${x}" aria-pressed="${(S.draft.motivo||'')===x}">${x}</button>`).join('')}</div>
      <input id="motivo" value="${esc(S.draft.motivo||'')}" placeholder="Escribí el motivo"><div class="sp"></div>
@@ -1667,6 +1668,36 @@ async function cuentasNube(){
   finally{sincCuentas=false}
 }
 setTimeout(cuentasNube,5000);setInterval(cuentasNube,7000);
+/* lee la foto en este celular (no se manda a ningún lado) y busca el número que escribió el delegado */
+const LECT={};let lector=null,colaLectura=Promise.resolve();
+const crearLector=()=>lector||(lector=(async()=>{
+  const u=x=>new URL(x,location.href).href;
+  if(!window.Tesseract)await new Promise((ok,mal)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=ok;s.onerror=()=>{s.remove();mal()};document.head.append(s)});
+  return Tesseract.createWorker('eng',1,{workerPath:u('ocr/worker.min.js'),corePath:u('ocr'),langPath:u('ocr')});
+})().catch(e=>{lector=null;throw e}));
+function apareceNumero(texto,op){
+  const n=String(op).toUpperCase().replace(/[^0-9A-Z]/g,''),t=String(texto).toUpperCase();
+  const V=[t,t.replace(/(?<=\d)[ .\-]+(?=\d)/g,''),t.replace(/(?<=[0-9A-Z])-(?=[0-9A-Z])/g,'')];
+  if(/^\d+$/.test(n))V.push(...V.map(x=>x.replace(/O/g,'0').replace(/[I|L]/g,'1')));
+  return new RegExp('(^|[^0-9A-Z])'+n+'($|[^0-9A-Z])').test(V.join('\n'))||(/^\d+$/.test(n)&&new RegExp('(^|\\D)'+n+'($|\\D)').test(V.join('\n')));
+}
+function lecturaHTML(c){
+  const x=LECT[c.id];
+  const[clase,txt]=x===true?['good','✅ El número de operación aparece en la imagen.']
+    :x===false?['bad',`⚠️ No encontré el número ${c.op} en la imagen. Abrila y miralo vos.`]
+    :x==='error'?['','No se pudo leer la imagen. Revisá el número vos.']
+    :['','🔎 Leyendo el número en la imagen…'];
+  return`<div class="alert ${clase}" data-lee="${esc(c.id)}">${esc(txt)}</div>`;
+}
+function leerNumero(c){
+  const id=c.id,img=IMGS[id];if(!c.op||!img||img.startsWith('data:application/pdf'))return'';
+  if(!(id in LECT)){LECT[id]=null;
+    colaLectura=colaLectura.then(async()=>{
+      try{const w=await crearLector(),r=await w.recognize(img);LECT[id]=apareceNumero(r.data.text,c.op)}catch(e){LECT[id]='error'}
+      document.querySelectorAll('[data-lee]').forEach(el=>{if(el.dataset.lee===id)el.outerHTML=lecturaHTML(c)});
+    });}
+  return lecturaHTML(c);
+}
 /* el comprobante a pantalla completa: un toque en la imagen acerca o aleja */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-ver]');
