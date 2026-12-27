@@ -318,6 +318,7 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .burbuja.copag .b-mod{background:#f2c200;color:#14151c;text-shadow:none}.burbuja.copag .b-fle{color:#ffd21f}
 .copa-v .burbuja .b-cab,#app .copa-v button.team.selt.rf,.copa-v .pos thead tr,.copa-v .pos tr:first-child,.copa-v .rk-h:not(.gol):not(.fig),#app button.team.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;color:#fff;text-shadow:0 1px 3px #000}
 #app button.team.copag small{color:#ffffffc0}
+#app button.plg.sub.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;text-shadow:0 1px 3px #000}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
 .chips.fmts .chip{min-height:0;height:28px;padding:0 10px;margin:0;border:0;border-radius:7px;font-size:12px;background:transparent;color:var(--mut)}
 .chips.fmts .chip[aria-pressed="true"]{background:#fff;color:#14151c;font-weight:700}
@@ -2532,11 +2533,17 @@ function vInfo(){
   A.sort((a,b)=>b.anio-a.anio||b.ult-a.ult||orden(b)-orden(a));
   const nombre=x=>{const n=nombreG(x);return n.includes(x.anio)?n:n+' '+x.anio};
   const item=x=>`<button class="team${copaG(x.nombre)}" data-a="nav" data-k="it" data-v="${x.id}"><div><strong>${esc(nombre(x))}</strong><small>${esc(x.sub)}${x.ult?' · terminó el '+fdate(new Date(x.ult)):''}</small></div></button>`;
-  return`<h2>Información</h2>${reglaOficial()}<p class="muted" style="margin:10px 0">Torneos terminados. El último que se jugó aparece primero.</p>${[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']].map(([f,n])=>{const Y=A.filter(x=>(x.fmt||'F8')===f),ab=S.im===f;
-    return`<button type="button" class="plg" data-a="im" data-v="${f}" aria-expanded="${ab}"><span>⚽ ${n}</span><small>${Y.length} ${Y.length===1?'torneo':'torneos'} ${ab?'▲':'▼'}</small></button>`+(ab?`<div class="plg-l">${Y.map(item).join('')}</div>`:'');
+  /* modalidad → año → temporada */
+  const tempDe=x=>(x.t&&x.t.temp)||(/Clausura/.test(x.nombre)?'Clausura':'Apertura');
+  const pliegue=(a,v,abierto,titulo,n,cls)=>`<button type="button" class="${cls}" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><span>${titulo}</span><small>${n} ${n===1?'torneo':'torneos'} ${abierto?'▲':'▼'}</small></button>`;
+  const porTemp=(Y,k)=>[...new Set(Y.map(tempDe))].map(tp=>{const T=Y.filter(x=>tempDe(x)===tp),v=k+'|'+tp,ab=S.itm===v;
+    return pliegue('itm',v,ab,tp,T.length,'plg sub'+(/^Copa /.test(tp)?' copag':''))+(ab?`<div class="plg-l">${T.map(item).join('')}</div>`:'')}).join('');
+  return`<h2>Información</h2>${reglaOficial()}<p class="muted" style="margin:10px 0">Torneos terminados. El último que se jugó aparece primero.</p>${[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']].map(([f,n])=>{const M=A.filter(x=>(x.fmt||'F8')===f),ab=S.im===f;
+    return pliegue('im',f,ab,'⚽ '+n,M.length,'plg')+(ab?`<div class="plg-l">${[...new Set(M.map(x=>x.anio))].map(y=>{const Y=M.filter(x=>x.anio===y),k=f+'|'+y,ay=S.ian===k;
+      return pliegue('ian',k,ay,'📆 '+y,Y.length,'plg sub')+(ay?`<div class="plg-l">${porTemp(Y,k)}</div>`:'')}).join('')}</div>`:'');
   }).join('')}`;
 }
-document.addEventListener('click',e=>{const x=e.target.closest('[data-a="iy"],[data-a="im"]');if(!x)return;const{a,v}=x.dataset;if(a==='iy'){S.iy=S.iy===+v?null:+v;S.im=null}else S.im=S.im===v?null:v;render()});
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="im"],[data-a="ian"],[data-a="itm"]');if(!x)return;const{a,v}=x.dataset;S[a]=S[a]===v?null:v;render()});
 function vPublico(){
   const sec=S.view==='app'&&S.sec==='news'?'res':S.sec||'res';
   return`<div class="chips secs">${[['res','Resultados'],['tablas','Tablas'],['info','Información']].map(([k,l])=>`<button type="button" class="chip" data-a="nav" data-k="sec" data-v="${k}" aria-pressed="${sec===k}">${l}</button>`).join('')}</div>
