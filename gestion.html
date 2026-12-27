@@ -1510,12 +1510,38 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
    </article>`};
 /* pedidos que llegan desde la app: anotar un equipo o sumarse a uno */
 let SOL=[],PERF={},solOcupado=false;
+let PUESTOS={},BAJ=[];
+const PICO={Arquero:'🧤',Defensor:'🪓',Volante:'🪄',Delantero:'⚽','Comodín':'🃏'},ORDEN_P=Object.keys(PICO);
+const puestoDe=p=>PICO[PUESTOS[p]]?PUESTOS[p]:'Comodín';
+const porPuesto=L=>L.slice().sort((a,b)=>ORDEN_P.indexOf(puestoDe(a))-ORDEN_P.indexOf(puestoDe(b))||PL[a].nombre.localeCompare(PL[b].nombre));
 const solEq=()=>SOL.filter(r=>r.tipo==='equipo'),solPase=()=>SOL.filter(r=>r.tipo==='sumarme');
 function mercado(){
   const L=solPase();
   return`<p><button class="link" data-a="nv" data-v="">‹ Noticias</button></p><h2>Mercado de fichajes</h2><section class="card"><p class="muted" style="margin:0 0 6px">Jugadores que piden sumarse a un plantel.</p>${L.length?`<ul class="list">${L.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),imp=S.imped.find(x=>vigente(x)&&(x.pid===lc||x.dni&&x.dni===p.dni)),cerrado=leerEq()[r.equipo]?.cerrado;
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section>`;
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section><section class="card"><p class="muted" style="margin:0 0 6px">Jugadores que piden irse de un plantel.</p>${BAJ.length?`<ul class="list">${BAJ.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),e=leerEq()[r.equipo]||{};
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere desvincularse de <strong>${esc(r.equipo)}</strong><br>${lc} · DNI ${esc(p.dni||'—')}${e.del===lc?'<br>⚠️ Es el delegado':''}</small></div><div class="row"><button type="button" class="btn" data-a="des-si" data-v="${r.id}">Aprobar salida</button><button type="button" class="btn sec" data-a="des-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay salidas para revisar.</p>'}</section>`;
 }
+let desOcupado=false;
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="des-si"],[data-a="des-no"]');if(!b||desOcupado)return;
+  const r=BAJ.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='des-si',p=r&&PERF[r.user_id];if(!r||!p)return;
+  desOcupado=true;
+  try{
+    if(si)await window.NUBE.traer('equipos')&&aplicarEquipos();
+    const F=await(await NUBE.api('desvinculos?id=eq.'+r.id+'&estado=eq.pendiente',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({estado:si?'aprobada':'rechazada'})})).json();
+    BAJ=BAJ.filter(x=>x.id!==r.id);
+    const E=leerEq(),x=E[r.equipo],lc='LC-'+String(p.numero).padStart(5,'0');
+    if(si&&F.length&&x?.roster?.includes(lc)){
+      const R=x.roster.filter(q=>q!==lc),pl={...x.pl},antes=pl[lc]||{};delete pl[lc];
+      const n={...x,roster:R,pl,bajas:{...x.bajas,[lc]:{f:today.toLocaleDateString('es-AR'),nombre:p.nombre,color:antes.color||'#2f5d8a',imp:antes.imp}}};
+      /* si era el delegado, pasa al siguiente que tenga cuenta */
+      if(x.del===lc){const sig=R.find(q=>q.startsWith('LC-'));if(sig)n.del=sig;else delete n.del}
+      E[r.equipo]=n;localStorage.setItem('equipos',JSON.stringify(E));aplicarEquipos();toast('Salida aprobada.');
+    }else toast(si?'Ese pedido ya estaba resuelto.':'Rechazado');
+    render();
+  }catch(x){toast('No se pudo. Revisá la conexión.')}
+  desOcupado=false;
+});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nv"]');if(x)go(()=>{S.nv=x.dataset.v})});
 function solCard(){
   return`<section class="card"><h3>Inscripciones a aprobar${solEq().length?' · '+solEq().length:''}</h3>${solEq().length?`<ul class="list">${solEq().map(r=>{const p=PERF[r.user_id]||{};
@@ -1567,7 +1593,9 @@ async function traerSolicitudes(){
   try{
     if(!ordenado){const B=await(await NUBE.api('equipos?select=nombre&order=id')).json();ordenarEquipos(B.map(x=>x.nombre));ordenado=true}
     const L=await(await NUBE.api('solicitudes?select=*&estado=eq.pendiente&order=id')).json();
-    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL))return;
+    const D=await(await NUBE.api('desvinculos?select=*&estado=eq.pendiente&order=id')).json(),Q=Object.fromEntries((await(await NUBE.api('rpc/posiciones')).json()).map(x=>[x.lc,x.posicion]));
+    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS))return;
+    BAJ=D;PUESTOS=Q;
     const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
     PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L.filter(r=>r.tipo!=='invitacion');
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
@@ -1586,7 +1614,7 @@ document.addEventListener('click',async e=>{
       const n=r.tipo==='equipo'?propio||titulo(r.equipo)+'\u2060'.repeat(gem.length):todosClubes().find(x=>x===r.equipo)||gem[0]||titulo(r.equipo);
       if(!todosClubes().includes(n))crearClub(n,{nombre:p.nombre,dni:p.dni,pid:id},r.modalidad||'F8');
       const E=leerEq(),x=E[n]||{};
-      E[n]={...x,num:+clubId(n).slice(2),del:x.del||(r.tipo==='equipo'?id:undefined),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
+      E[n]={...x,num:+clubId(n).slice(2),del:x.del||(r.tipo==='equipo'||!(x.roster||[]).length?id:undefined),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
       localStorage.setItem('equipos',JSON.stringify(E));
       toast('Aprobado. Ya está en Equipos.');
       if(r.tipo==='sumarme'){aplicarEquipos();render()}else setTimeout(()=>location.reload(),900);
@@ -2259,7 +2287,7 @@ function vEquiposEd(){
   return`${x.club?ir('x','Volver'):ir('t2',to.nombre)}<section class="card" style="text-align:center">${crest(T,96)}<h2>${esc(T.nombre)}</h2><p class="muted" style="margin:0">ID ${clubId(T.nombre)}</p></section>
   ${avisoRep(T.nombre)}<section class="card"><h3>Escudo${ESC[T.nombre]?' '+punto(1):''}</h3>${ESC[T.nombre]?`<p style="margin:6px 0">El delegado mandó este escudo. Revisalo, descargalo y subí el definitivo.</p><img src="${esc(ESC[T.nombre])}" alt="Escudo enviado por el delegado" style="max-width:200px;max-height:200px;display:block;margin:8px auto;background:#fff;border-radius:12px"><a class="btn sec" style="display:block;text-align:center;text-decoration:none" href="${esc(ESC[T.nombre])}" download="escudo ${esc(claveEq(T.nombre))}.png">⬇ Descargar imagen</a><div class="sp"></div><button type="button" class="btn" data-a="esc-usar">Usar este escudo</button><p><button type="button" class="link" data-a="esc-no">Descartar</button></p>`:''}<label for="ee-img">Subir el escudo (imagen)</label><input id="ee-img" type="file" accept="image/*">${T.img?'<p><button class="link" data-a="ee" data-v="sinimg">Quitar la imagen</button></p>':''}</section>
   <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Plantel ${leerEq()[T.nombre]?.cerrado?'cerrado':'abierto'}</h3><span class="pill ${leerEq()[T.nombre]?.cerrado?'rech':'ok'}">${leerEq()[T.nombre]?.cerrado?'No entra nadie':'El delegado suma'}</span></div><p class="muted" style="margin:6px 0 10px">Cerrado, el delegado no puede sumar jugadores. Sacar, solo se puede desde acá.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrar">${leerEq()[T.nombre]?.cerrado?'🔓 Abrir plantel':'🔒 Cerrar plantel'}</button></section>
-  <section class="card"><h3>Plantel · ${ROSTER[id].length}</h3><ul class="list">${ROSTER[id].map(p=>`<li style="align-items:center">${av(PL[p],40)}<div><strong>${esc(PL[p].nombre)}</strong><small>DNI ${esc(PL[p].dni||'sin cargar')}${S.dels[id]===p?' · Delegado':''}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="p" data-id="${p}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ee" data-v="del" data-id="${p}">Sacar</button></li>`).join('')}</ul><button class="btn sec" data-a="ee" data-v="mas">+ Agregar jugador</button></section>${(()=>{const B=Object.entries((leerEq()[T.nombre]||{}).bajas||{});return B.length?`<section class="card"><h3>Bajas</h3><ul class="list">${B.map(([p,x])=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(x.nombre)}</strong><small>Sacado el ${x.f}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="volver" data-id="${p}">Volver a sumar</button></li>`).join('')}</ul></section>`:''})()}`;
+  <section class="card"><h3>Plantel · ${ROSTER[id].length}</h3><ul class="list">${porPuesto(ROSTER[id]).map(p=>`<li style="align-items:center">${av(PL[p],40)}<div><strong>${esc(PL[p].nombre)}</strong><small>${PICO[puestoDe(p)]} ${puestoDe(p)} · DNI ${esc(PL[p].dni||'sin cargar')}${S.dels[id]===p?' · Delegado':''}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="p" data-id="${p}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ee" data-v="del" data-id="${p}">Sacar</button></li>`).join('')}</ul><button class="btn sec" data-a="ee" data-v="mas">+ Agregar jugador</button></section>${(()=>{const B=Object.entries((leerEq()[T.nombre]||{}).bajas||{});return B.length?`<section class="card"><h3>Bajas</h3><ul class="list">${B.map(([p,x])=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(x.nombre)}</strong><small>Sacado el ${x.f}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="volver" data-id="${p}">Volver a sumar</button></li>`).join('')}</ul></section>`:''})()}`;
 }
 function cerrarPlanteles(nombres,cerrado){const E=leerEq();nombres.forEach(n=>E[n]={...E[n],cerrado});localStorage.setItem('equipos',JSON.stringify(E))}
 function botonCerrar(t){if(!t.equipos.length)return'';const c=t.equipos.every(n=>leerEq()[n]?.cerrado);return`<button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="${t.id}">${c?'🔓 Abrir los planteles de este torneo':'🔒 Cerrar los planteles de este torneo'}</button><p class="hint">Con el plantel cerrado, los delegados no pueden sumar jugadores.</p>`}
@@ -2277,7 +2305,7 @@ document.addEventListener('click',ev=>{
     else if(v==='cerrar'){const n=TEAMS[eqId()].nombre,c=!leerEq()[n]?.cerrado;cerrarPlanteles([n],c);toast(c?'Plantel cerrado.':'Plantel abierto.')}
     else if(v==='cerrart'){const L=id==='*'?todosClubes():torneo(id).equipos,c=!L.every(n=>leerEq()[n]?.cerrado);cerrarPlanteles(L,c);toast(c?'Planteles cerrados.':'Planteles abiertos.')}
     else if(v==='del'){const t=eqId(),p=id||S.ee.p,n=TEAMS[t].nombre,R=ROSTER[t].filter(q=>q!==p),x=PL[p],eraDel=S.dels[t]===p;
-      const bajas={...(leerEq()[n]||{}).bajas,[p]:{f:today.toLocaleDateString('es-AR'),nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color}};
+      const bajas={...(leerEq()[n]||{}).bajas,[p]:{f:today.toLocaleDateString('es-AR'),nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color,imp:leerEq()[n]?.pl?.[p]?.imp}};
       guardarEq({bajas},R);
       Object.keys(TEAMS).forEach(k=>{if(TEAMS[k].nombre===n&&S.dels[k]===p)S.dels[k]=R[0]});delete S.ee.p;
       toast(eraDel&&R[0]?`Baja registrada. ${PL[R[0]].nombre} queda como delegado.`:'Baja registrada.')}
@@ -3026,7 +3054,7 @@ function render(){
   ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
   const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='noticias'?punto(solPase().length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='noticias'?punto(solPase().length+BAJ.length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
   anotarListas();
   window.claude?.hot?.snapshot?.(()=>S);
 }
@@ -3343,8 +3371,8 @@ function vNoticias(){
   <div class="sp"></div><button class="btn" type="submit">${publicando?'Publicando…':'Publicar noticia'}</button></form>
   <p class="hint">Cada noticia se ve durante 4 días.</p>
   ${S.news.map((n,i)=>noticiaVigente(n)?noticiaCard(n,`<button class="link" data-a="nborrar" data-v="${i}">Borrar</button>`):'').join('')}`;
-  const ins=S.inscs.filter(x=>scopeT().some(t=>t.id===x.torneo)),n=solPase().length;
-  return`<h2>Noticias</h2><section class="card"><h3>Avisos · inscripciones nuevas</h3><ul class="list">${ins.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${esc(torneo(x.torneo).nombre)} · ${x.fecha}${x.online?' · por la app':' · dato de ejemplo'}</small></div></li>`).join('')||'<li>No hay inscripciones nuevas.</li>'}</ul></section><button class="team" data-a="nv" data-v="crear"><div><strong>📝 Crear noticia</strong><small>Publicar y borrar noticias</small></div></button><button class="team" data-a="nv" data-v="fich"><div><strong>🔁 Mercado de fichajes</strong><small>${n?`${n} ${n===1?'pase para revisar':'pases para revisar'}`:'Aprobar jugadores que quieren sumarse a un plantel'}</small></div>${punto(n)}</button>`;
+  const ins=S.inscs.filter(x=>scopeT().some(t=>t.id===x.torneo)),n=solPase().length+BAJ.length;
+  return`<h2>Noticias</h2><section class="card"><h3>Avisos · inscripciones nuevas</h3><ul class="list">${ins.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${esc(torneo(x.torneo).nombre)} · ${x.fecha}${x.online?' · por la app':' · dato de ejemplo'}</small></div></li>`).join('')||'<li>No hay inscripciones nuevas.</li>'}</ul></section><button class="team" data-a="nv" data-v="crear"><div><strong>📝 Crear noticia</strong><small>Publicar y borrar noticias</small></div></button><button class="team" data-a="nv" data-v="fich"><div><strong>🔁 Mercado de fichajes</strong><small>${n?`${n} ${n===1?'pedido para revisar':'pedidos para revisar'}`:'Aprobar entradas y salidas de los planteles'}</small></div>${punto(n)}</button>`;
 }
 /* fotos elegidas, todavía sin publicar */
 let FOTOS=[],publicando=false;

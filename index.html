@@ -417,7 +417,8 @@ async function novedades(){
   try{const m=(await pedir('publico?select=clave,actualizado&order=clave')).map(x=>x.clave+x.actualizado).join('|');
     if(m!==marca){const primera=marca===null;marca=m;if(!primera)traer()}}catch(e){}
 }
-traer();novedades();setInterval(novedades,4000);addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
+traer();novedades();setInterval(novedades,4000);
+pedir('rpc/posiciones').then(L=>{const v=JSON.stringify(Object.fromEntries(L.map(x=>[x.lc,x.posicion])));if(v===localStorage.getItem('posiciones'))return;localStorage.setItem('posiciones',v);try{render()}catch(e){}}).catch(()=>{});addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
 /* usuarios todavía no habilitados */
 document.addEventListener('submit',ev=>{const f=ev.target;if(!['ingreso-dni','crear','code','alta-code'].includes(f.dataset.f))return;
   ev.preventDefault();ev.stopImmediatePropagation();
@@ -443,7 +444,7 @@ if(q.get('access_token')||q.get('error_description')){
 poner('cuentaAbierta',null);
 
 const pedir=(ruta,op={})=>fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}});
-const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
 C.refrescar=async()=>{
@@ -454,8 +455,9 @@ C.refrescar=async()=>{
     const[h,f,a,b,c]=await Promise.all([json('pedidos_horario?select=equipo,torneo,fecha,v,tipo,horas,motivo'),json('confirmaciones?select=equipo,torneo,cruce,creado'),json('cuentas_equipo?select=equipo,datos'),json('comprobantes?select=id,equipo,team,monto,medio,op,quien,estado,motivo,creado&order=id'),
       Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/pedidos_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})})]))]);
     const sol=await json('solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),aju=(await json('ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id))[0]||{};
+    const des=await json('desvinculos?select=id,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id);
     const libres=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/jugadores_libres',{method:'POST',body:JSON.stringify({p_equipo:n})})]));
-    const nuevo=[['misPedidos',sol],['misAjustes',aju],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
+    const nuevo=[['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
     if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
     nuevo.forEach(([k,v])=>poner(k,v));
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar();
@@ -474,7 +476,8 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-a="go-tab"],[da
 C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(d)});
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
-  if(!r.ok)throw 0;poner('misAjustes',a)};
+  if(!r.ok)throw 0;poner('misAjustes',a);const P=leer('posiciones')||{};P['LC-'+String(perfil.numero).padStart(5,'0')]=a.posicion==='Comodín'?'':a.posicion;poner('posiciones',P)};
+C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
@@ -1331,7 +1334,7 @@ function vEquipo(){
     +cuentaEquipo(id)+proxCard(id)+EQ.map(([k,n,d])=>`<button class="team" data-a="eq" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')
     +(isDel()?`<section class="card"><strong>Traé un equipo nuevo</strong><p class="muted" style="margin:6px 0 8px">Si se anota un equipo que traen ustedes, los dos tienen 50% de descuento en la inscripción. Pasales su código.</p><div class="row" style="align-items:center;flex-wrap:nowrap"><span class="big" style="flex:1">${esc(refCode(id))}</span><button class="btn sec" style="flex:none;width:auto" data-a="copy-ref">Copiar</button></div></section>`:'')
     +'<p class="hint">¿Dudas con la garantía o las tarjetas? <button class="link" data-a="go-tab" data-v="faq">Mirá el FAQ</button></p>'}
-  const body=S.eq==='horario'?vHz():S.eq==='cuenta'?vPagos():S.eq==='fecha'?(isDel()?waCard()||'<p class="muted">No hay una fecha para confirmar.</p>':'<p class="muted">La fecha la confirma el delegado.</p>'):S.eq==='delegado'?delCard():isDel()?plantelCard()+bolsaCard():`<section class="card"><ul class="list">${ROSTER[id].map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong></div></li>`).join('')}</ul></section>`;
+  const body=S.eq==='horario'?vHz():S.eq==='cuenta'?vPagos():S.eq==='fecha'?(isDel()?waCard()||'<p class="muted">No hay una fecha para confirmar.</p>':'<p class="muted">La fecha la confirma el delegado.</p>'):S.eq==='delegado'?delCard():isDel()?plantelCard()+bolsaCard():`<section class="card"><ul class="list">${porPuesto(ROSTER[id]).map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong></div></li>`).join('')}</ul></section>`;
   return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p>${body}`;
 }
 document.addEventListener('click',e=>{
@@ -1522,8 +1525,8 @@ const jugoT=(p,team,tId)=>(FIX[tId]||[]).some(F=>F.partidos.some((m,mi)=>{if(m.h
 /* Los jugadores cargados desde el reporte no tienen planillas de esos partidos: figuran en los torneos
    de esa temporada en los que estuvo su equipo (con 0 partidos) y suman sus títulos por estar en el plantel. */
 function equiposImp(pid){
-  const E=Object.entries(leerEq()).filter(([n,e])=>(e.roster||[]).includes(pid)&&e.pl?.[pid]?.imp);
-  return E.flatMap(([n,e])=>TORNEOS.concat(NUEVOS).filter(t=>t.temp+' '+t.anio===e.pl[pid].imp&&(!t.nuevo||(t.fmt==='F8'&&/Sábado/.test(t.turno||'')))).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null))).filter(k=>k&&TEAMS[k]);
+  const imp=e=>e.pl?.[pid]?.imp||e.bajas?.[pid]?.imp,E=Object.entries(leerEq()).filter(([n,e])=>((e.roster||[]).includes(pid)||e.bajas?.[pid])&&imp(e));
+  return E.flatMap(([n,e])=>TORNEOS.concat(NUEVOS).filter(t=>t.temp+' '+t.anio===imp(e)&&(!t.nuevo||(t.fmt==='F8'&&/Sábado/.test(t.turno||'')))).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null))).filter(k=>k&&TEAMS[k]);
 }
 const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||jugoT(p,c.team,c.hid)})};
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
@@ -1534,15 +1537,21 @@ const cuentaDe=(pid,team,tId)=>{let pj=0,g=0,a=0,r=0;(FIX[tId]||[]).forEach(F=>F
   const x=S.plan[mk3(tId,F.n,mi)];if(!window.LIMPIA||x&&(x.pres?.[pid]||x.g?.[pid]||x.t?.[pid]||x.fig===pid))pj++;g+=E.g.filter(x=>x.p===pid&&!x.og).length;E.c.forEach(x=>{if(x.p===pid){if(x.c.includes('a'))a+=x.c==='ar'?2:1;if(x.c.includes('r'))r++}})}));return{pj,g,a,r}};
 /* torneo en juego + historial, una fila por equipo y torneo */
 function filasDe(pid){
-  const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),I=equiposImp(pid),EQ=[...new Set((demo?JUGADOR.equipos:(P.teams||[]).filter(t=>!I.length||I.includes(t)).concat(I)).concat(ex))];
+  const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),I=equiposImp(pid),jugados=demo?[]:NUEVOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).filter(k=>TEAMS[k]&&B.some(x=>x.n===TEAMS[k].nombre)&&jugoT(pid,k,TEAMS[k].torneo)),EQ=[...new Set((demo?JUGADOR.equipos:(P.teams||[]).filter(t=>!I.length||I.includes(t)).concat(I)).concat(ex,jugados))];
   const act=EQ.filter(t=>TEAMS[t]).map(t=>{const to=torneo(TEAMS[t].torneo),c=cuentaDe(pid,t,to.id);
     const fin=terminado(to),campeon=fin&&S.champs.some(x=>x.hid===to.id&&x.team===t&&(I.includes(t)||jugoT(pid,t,to.id)));
-    return{anio:to.anio||2026,torneo:fin?'Terminado':'En juego',tit:campeon?'Campeón':undefined,org:to.org,fmt:to.nombre,team:t,eq:TEAMS[t].nombre+(ex.includes(t)?' · baja el '+B.find(x=>x.n===TEAMS[t].nombre).f:''),pj:(demo?JUGADAS:0)+c.pj,g:((demo&&GOLES_ACT[t])||0)+c.g,a:c.a,r:c.r,act:!fin}});
-  return act.concat(demo?FICHA.map(r=>({...r,tit:HIST.some(h=>deFicha(r,h))?'Campeón':undefined})):[]);
+    return{anio:to.anio||2026,torneo:fin?'Terminado':'En juego',tit:campeon?'Campeón':undefined,org:to.org,fmt:to.nombre,team:t,eq:TEAMS[t].nombre+(B.some(x=>x.n===TEAMS[t].nombre)&&!(P.teams||[]).includes(t)?' · baja el '+B.find(x=>x.n===TEAMS[t].nombre).f:''),pj:(demo?JUGADAS:0)+c.pj,g:((demo&&GOLES_ACT[t])||0)+c.g,a:c.a,r:c.r,act:!fin}});
+  /* con datos reales solo aparece lo que jugó (o lo que viene del historial cargado) */
+  return act.filter(r=>demo||!window.LIMPIA||r.pj>0||r.g>0||I.includes(r.team)).concat(demo?FICHA.map(r=>({...r,tit:HIST.some(h=>deFicha(r,h))?'Campeón':undefined})):[]);
 }
 const leerPos=()=>{try{return JSON.parse(localStorage.getItem('posiciones'))||{}}catch(e){return{}}};
 const posDe=pid=>leerPos()[pid]||'';
-const heroJugador=(p,sub,pill)=>{const pos=posDe(p.id||Object.keys(PL).find(k=>PL[k]===p));return`<section class="hero-j">${av(p,112)}<h2>${esc(p.nombre)}</h2><p>${sub}</p>${pos?`<p><span class="pill">${esc(pos)}</span></p>`:''}${pill}</section>`};
+const PICO={Arquero:'🧤',Defensor:'🪓',Volante:'🪄',Delantero:'⚽','Comodín':'🃏'},ORDEN_P=Object.keys(PICO);
+const puestoDe=p=>{const x=posDe(p);return PICO[x]?x:'Comodín'};
+const puesto=p=>PICO[puestoDe(p)]+' '+puestoDe(p);
+/* los planteles se ordenan por puesto: arquero, defensa, volantes, delanteros y comodines */
+const porPuesto=L=>L.slice().sort((a,b)=>ORDEN_P.indexOf(puestoDe(a))-ORDEN_P.indexOf(puestoDe(b))||PL[a].nombre.localeCompare(PL[b].nombre));
+const heroJugador=(p,sub,pill)=>{const pos=posDe(p.id||Object.keys(PL).find(k=>PL[k]===p));return`<section class="hero-j">${av(p,112)}<h2>${esc(p.nombre)}</h2><p>${sub}</p>${pos?`<p><span class="pill">${PICO[pos]||''} ${esc(pos)}</span></p>`:''}${pill}</section>`};
 document.addEventListener('click',e=>{if(!e.target.closest('[data-a="pos-ok"]'))return;
   const v=$('#mi-pos').value;try{localStorage.setItem('posiciones',JSON.stringify({...leerPos(),[JUGADOR.id]:v}))}catch(x){return toast('No se pudo guardar en este celular.')}
   S.miPos=v==='Comodín'?'':v;S.posSel=null;const y=window.scrollY;render();window.scrollTo(0,y);toast('Guardado. Tu posición ya se ve en tu perfil.')});
@@ -2441,7 +2450,7 @@ function vEquipoPub(id){
     ${J.length?`<details><summary>Jugadores del torneo · ${J.length}</summary><ul class="list">${J.map(x=>{const q=(FIRMAS[p.tid]||{})[x]||0;return`<li><div><strong>${jl(x,p.team,p.fin?p.fin.base:p.tid)}</strong><small>${x}${p.fin?'':q?` · ✓ firmó ${q} ${q===1?'partido':'partidos'}`:' · en el plantel'}</small></div></li>`}).join('')}</ul></details>`:''}
     <button type="button" class="link" data-a="copa" data-v="${p.tid}">Ver tabla</button></article>`}).join('')}</details>`}).join('')}
   <section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${C.length} ${C.length===1?'título':'títulos'}</h3>${vitrina(C)}</section>
-  <h3 class="h-tit">Plantel actual · ${ROSTER[id].length}</h3>${ROSTER[id].map(pid=>`<button class="team" data-a="nav" data-k="ij" data-v="${pid}">${av(PL[pid],40)}<div><strong>${esc(PL[pid].nombre)}</strong><small>${impedidoP(pid)?'⛔ Impedido':'Ver estadísticas'}</small></div></button>`).join('')}
+  <h3 class="h-tit">Plantel actual · ${ROSTER[id].length}</h3>${porPuesto(ROSTER[id]).map(pid=>`<button class="team" data-a="nav" data-k="ij" data-v="${pid}">${av(PL[pid],40)}<div><strong>${esc(PL[pid].nombre)}</strong><small>${puesto(pid)} · ${impedidoP(pid)?'⛔ Impedido':'Ver estadísticas'}</small></div></button>`).join('')}
   ${window.LIMPIA?'':'<p class="hint">Los torneos terminados y las fechas de ingreso de este prototipo son de ejemplo.</p>'}`;
 }
 
@@ -3031,8 +3040,8 @@ const nombresEquipos=()=>[...new Set(TORNEOS.concat(NUEVOS).filter(t=>t.org==='l
 const escudoDe=n=>Object.values(TEAMS).find(t=>t.nombre===n)||{nombre:n,color:'#4a5560',img:leerEq()[n]?.img};
 let forma=null,aviso='',mandando=false;
 function misPedidos(){
-  const L=extra('misPedidos',[]).filter(r=>!(r.estado==='rechazada'&&r.resuelto&&Date.now()-Date.parse(r.resuelto)>864e5)),p={pendiente:'<span class="pill rev">En revisión</span>',aprobada:'<span class="pill ok">Aprobada</span>',rechazada:'<span class="pill rech">Rechazada</span>'};
-  return L.length?`<section class="card"><h3>Tus solicitudes</h3><ul class="list">${L.map(r=>r.tipo==='invitacion'&&r.estado==='pendiente'?`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}</strong><small>⚽ Este equipo está interesado en que te unas a su plantel.</small></div><div class="row" style="flex:1 1 100%"><button type="button" class="btn ok" data-a="iv-si" data-v="${r.id}">Aceptar</button><button type="button" class="btn bad" data-a="iv-no" data-v="${r.id}">Rechazar</button></div></li>`:`<li><div><strong>${esc(r.equipo)}</strong><small>${r.tipo==='equipo'?'Anotar equipo nuevo':r.tipo==='invitacion'?'Invitación del equipo':'Sumarme al equipo'}</small></div><div class="amt">${p[r.estado]||''}</div></li>`).join('')}</ul></section>`:'';
+  const L=extra('misPedidos',[]).concat(extra('misBajas',[]).map(r=>({...r,tipo:'baja'}))).filter(r=>!(r.estado==='rechazada'&&r.resuelto&&Date.now()-Date.parse(r.resuelto)>864e5)),p={pendiente:'<span class="pill rev">En revisión</span>',aprobada:'<span class="pill ok">Aprobada</span>',rechazada:'<span class="pill rech">Rechazada</span>'};
+  return L.length?`<section class="card"><h3>Tus solicitudes</h3><ul class="list">${L.map(r=>r.tipo==='invitacion'&&r.estado==='pendiente'?`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}</strong><small>⚽ Este equipo está interesado en que te unas a su plantel.</small></div><div class="row" style="flex:1 1 100%"><button type="button" class="btn ok" data-a="iv-si" data-v="${r.id}">Aceptar</button><button type="button" class="btn bad" data-a="iv-no" data-v="${r.id}">Rechazar</button></div></li>`:`<li><div><strong>${esc(r.equipo)}</strong><small>${r.tipo==='equipo'?'Anotar equipo nuevo':r.tipo==='invitacion'?'Invitación del equipo':r.tipo==='baja'?'Desvincularme del equipo':'Sumarme al equipo'}</small></div><div class="amt">${p[r.estado]||''}</div></li>`).join('')}</ul></section>`:'';
 }
 function libreCard(){
   const si=extra('misAjustes',{}).libre;
@@ -3040,7 +3049,7 @@ function libreCard(){
 }
 function libresDelegado(n){
   const L=(extra('misLibres',{})[n])||[];
-  return`<section class="card"><strong>Jugadores libres</strong><p class="muted" style="margin:6px 0 4px">Esperan equipo. Invitalos: entran al plantel cuando aceptan.</p>${L.length?`<ul class="list">${L.map(x=>`<li style="align-items:center">${av({nombre:x.nombre,color:'#4a5560'},32)}<div style="flex:1"><strong>${esc(x.nombre)}</strong><small>ID LC-${String(x.numero).padStart(5,'0')} · ${esc(x.posicion||'Comodín')}</small></div>${x.invitado?'<span class="pill rev">Invitado</span>':`<button type="button" class="mini" style="flex:none" data-a="lib-inv" data-v="${x.numero}" data-n="${esc(n)}">Invitar</button>`}</li>`).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">Todavía no hay jugadores libres.</p>'}</section>`;
+  return`<section class="card"><strong>Jugadores libres</strong><p class="muted" style="margin:6px 0 4px">Esperan equipo. Invitalos: entran al plantel cuando aceptan.</p>${L.length?`<ul class="list">${L.map(x=>`<li style="align-items:center">${av({nombre:x.nombre,color:'#4a5560'},32)}<div style="flex:1"><strong>${esc(x.nombre)}</strong><small>ID LC-${String(x.numero).padStart(5,'0')} · ${PICO[x.posicion]||'🃏'} ${esc(x.posicion||'Comodín')}</small></div>${x.invitado?'<span class="pill rev">Invitado</span>':`<button type="button" class="mini" style="flex:none" data-a="lib-inv" data-v="${x.numero}" data-n="${esc(n)}">Invitar</button>`}</li>`).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">Todavía no hay jugadores libres.</p>'}</section>`;
 }
 let pasando=false;
 document.addEventListener('click',async e=>{
@@ -3109,13 +3118,14 @@ document.addEventListener('submit',async e=>{
   toast(ef?'Aviso enviado. Se acredita cuando reciban la plata.':'Enviado. Queda en revisión.');
 },true);
 function vPlantelReal(){
-  const id=S.team,n=TEAMS[id].nombre,L=ROSTER[id],req=extra('misReq',{})[n]||[],cerrado=!!leerEq()[n]?.cerrado;
+  const id=S.team,n=TEAMS[id].nombre,yo=JUGADOR.id,del=isDel(),L=porPuesto(ROSTER[id]),req=del?extra('misReq',{})[n]||[]:[],cerrado=!!leerEq()[n]?.cerrado;
   return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Plantel (${L.length})</strong>${cerrado?'<span class="pill rech">Cerrado</span>':req.length?`<span class="pill rev">${req.length} para aceptar</span>`:''}</div>
   ${cerrado?'<div class="alert">La organización cerró el plantel: por ahora no se suman jugadores.</div>':''}
   ${req.length?`<div class="dayh">Piden sumarse</div><ul class="list">${req.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%">${cerrado?'':`<button class="btn ok" data-a="rp-si" data-v="${r.id}">Aceptar</button>`}<button class="btn bad" data-a="rp-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul>`:''}
-  <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong><small>${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div></li>`).join('')}</ul>
-  <p class="hint" style="margin-bottom:0">Para sacar a alguien del plantel, pedíselo a la organización.</p></section>
-  ${cerrado?'':libresDelegado(n)+'<section class="card"><strong>Sumar jugadores</strong><p class="muted" style="margin:6px 0 0">Pediles que se registren con Google y toquen "Sumarme a un equipo". Te aparecen acá para aceptarlos.</p></section>'}`;
+  <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong><small>${puesto(p)} · ${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div></li>`).join('')}</ul>
+  ${del?'<p class="hint" style="margin-bottom:0">Para sacar a alguien del plantel, pedíselo a la organización.</p>':''}</section>
+  ${L.includes(yo)?salida(n,del):''}
+  ${!del||cerrado?'':libresDelegado(n)+'<section class="card"><strong>Sumar jugadores</strong><p class="muted" style="margin:6px 0 0">Pediles que se registren con Google y toquen "Sumarme a un equipo". Te aparecen acá para aceptarlos.</p></section>'}`;
 }
 /* confirmar fecha: el próximo partido del equipo */
 const claveCruce=m=>`${m.id}|${m.d||''}|${m.hora||''}`;
@@ -3136,13 +3146,23 @@ document.addEventListener('click',async e=>{
     toast(a==='rp-si'?'Aceptado':'Rechazado');if(a!=='rp-no')setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
   catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
 });
+function salida(n,del){
+  if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'))return'<section class="card"><strong>Pediste desvincularte</strong><p class="muted" style="margin:6px 0 0">Seguís en el plantel hasta que la organización lo apruebe.</p></section>';
+  const aviso=(del?'Sos el delegado: si te vas, el rol pasa a otro jugador del plantel. ':'')+'Lo tiene que aprobar la organización. Lo que jugaste queda en tu historial.';
+  return`<section class="card">${S.irme===n?`<div class="alert bad">¿Seguro que querés irte de ${esc(n)}?</div><div class="row" style="margin-top:8px"><button type="button" class="btn bad" data-a="irme-si" data-n="${esc(n)}">Sí, pedir la salida</button><button type="button" class="btn sec" data-a="irme-no">Cancelar</button></div>`:`<button type="button" class="btn sec" data-a="irme" data-n="${esc(n)}">Desvincularme del equipo</button>`}<p class="hint" style="margin-bottom:0">${aviso}</p></section>`;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="irme"],[data-a="irme-si"],[data-a="irme-no"]');if(!b)return;const{a,n}=b.dataset,y=window.scrollY;
+  if(a==='irme-si'){if(b.disabled)return;b.disabled=true;try{await window.CUENTA.desvincular(n);toast('Pedido enviado a la organización.')}catch(x){toast('No se pudo. Probá de nuevo.')}}
+  S.irme=a==='irme'?n:null;render();window.scrollTo(0,y);
+});
 function vEquipoCuenta(){
   if(!S.team)return vEquipoReal();
   if(S.eq==='fecha'&&TEAMS[S.team].torneo!=='sin-torneo')return vFechaReal();
   const falta='<div class="alert">Esta parte todavía no llega a la organización: lo que cargues acá no les va a aparecer.</div>';
   const sin=t=>`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><h2>${t}</h2><p class="muted">Tu equipo todavía no está en un torneo.${t==='Economía'?' No hay nada para pagar.':''}</p>`;
   if(TEAMS[S.team].torneo==='sin-torneo'){if(S.eq==='horario')return sin('Horario');if(S.eq==='cuenta')return sin('Economía');if(S.eq==='fecha')return sin('Confirmar fecha')}
-  if(S.eq==='plantel'&&isDel())return vPlantelReal();
+  if(S.eq==='plantel')return vPlantelReal();
   return(S.eq==='delegado'?falta:'')+vEquipo()+(S.eq?'':misPedidos());
 }
 /* horario y confirmación: van a la organización */
@@ -3197,13 +3217,13 @@ function vEquipoReal(){
 function vFichaReal(){
   const p=PL[JUGADOR.id],all=filasDe(p.id),tot=k=>all.reduce((a,r)=>a+r[k],0),aj=extra('misAjustes',{}),figuras=stats(p.id)[2][1];
   const h=historialJuego(all)||'<h3 class="h-tit">Historial de juego</h3><p class="muted">Todavía no tenés historial en el torneo.</p>';
-  return`${heroJugador(p,`ID ${p.id}`,aj.libre?'<span class="pill ok">Libre para jugar en otro equipo</span>':'')}
+  return`${heroJugador(p,`ID ${p.id}<br>${misEquipos().length?'⚽ Parte de <strong>'+misEquipos().map(([n])=>esc(n)).join(', ')+'</strong>':'Sin equipo'}`,aj.libre?'<span class="pill ok">Libre para jugar en otro equipo</span>':'')}
   ${tiles([['Partidos',tot('pj')],['Goles',tot('g')],['⭐ Figura',figuras],['<i class="cy"></i> Amarillas',tot('a')],['<i class="cr"></i> Rojas',tot('r')]])}
   ${titulosCard(p.id)}${h}
   <details class="ajustes"${S.ajAbierto?' open':''}><summary>Ajustes de mi perfil</summary>
   ${tarjetaDni()}
   <section class="card"><strong>Tu foto</strong><p class="muted" style="margin:6px 0 8px">Es la que va a ver el veedor.</p><input id="aj-foto" type="file" accept="image/*"></section>
-  <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option${(aj.posicion||'Comodín')===o?' selected':''}>${o}</option>`).join('')}</select>
+  <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option value="${o}"${(aj.posicion||'Comodín')===o?' selected':''}>${PICO[o]} ${o}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
 /* el documento queda verificado solo si se escaneó su código; escrito a mano, no */
