@@ -239,7 +239,7 @@ Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
-const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del','cerrado'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
+const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del','cerrado'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,['imp']);if(e.bajas)o.bajas=jug(e.bajas,['f','imp']);return[n,o]}))};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);return publico[c]?publico[c](v):v};
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
@@ -289,6 +289,11 @@ function hayChoque(){
   const d=document.getElementById('nube');d.style.cursor='pointer';d.onclick=()=>{localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');location.reload()};
 }
 /* la base hace la carga; después se baja todo de nuevo */
+/* documentos y cuentas: solo los pueden leer los administradores */
+window.datosJugadores=async()=>{
+  const[f,p]=await Promise.all([api('privado?select=datos&clave=eq.fichas'),api('perfiles?select=numero,nombre,dni,escaneado&order=numero')]);
+  return{fichas:(await f.json())[0]?.datos||{},perfiles:await p.json()};
+};
 window.importarPlanteles=async filas=>{
   await sincronizar();choque=true;
   try{const r=await(await api('rpc/importar_planteles',{method:'POST',body:JSON.stringify({p:filas})})).json();localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');return r}
@@ -2121,7 +2126,7 @@ function guardarEq(extra={},roster){
   const id=eqId(),T=TEAMS[id],E=leerEq(),R=(roster||ROSTER[id]).slice();
   const e={c1:T.color,c2:T.c2||'#d9a21b',img:T.img,...E[T.nombre],...extra,roster:R,pl:{}};
   if(e.del&&!R.includes(e.del))e.del=R[0];
-  R.forEach(p=>{const x=PL[p];e.pl[p]={nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color||'#4a5560'}});
+  R.forEach(p=>{const x=PL[p];e.pl[p]={...(e.pl[p]?.imp?{imp:e.pl[p].imp}:{}),nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color||'#4a5560'}});
   E[T.nombre]=e;
   try{localStorage.setItem('equipos',JSON.stringify(E))}catch(err){toast('No hay lugar para más imágenes en este navegador.');return}
   syncT(S.creados);aplicarEquipos();
@@ -2212,7 +2217,7 @@ function vArmarTorneos(){
   if(S.ed&&edT()||S.nt)return crearTorneo();
   return`<h2>Armar torneos</h2><button class="team" data-a="ee" data-v="l"><div><strong>🛡️ Editar equipos</strong><small>Escudos, planteles y cuentas de jugadores</small></div></button>${crearTorneo()}${torneosCargados()}`;
 }
-const MENU=[['torneos','🏆 Torneos','Crear torneos, inscripciones y horarios'],['fixture','📅 Fixture','Cargar cruces y horarios'],['equipos','🛡️ Equipos','Todos los equipos y su ID único'],['dels','👤 Delegados','Ver y cambiar delegados'],['impedidos','🚫 Impedidos','Jugadores que no pueden jugar'],['altas','🔁 Altas y bajas','Jugadores y planteles'],['revision','🧾 Revisión','Comprobantes y pagos para aprobar'],['reglamento','📄 Reglamento oficial','El link que ve la gente en Información']];
+const MENU=[['torneos','🏆 Torneos','Crear torneos, inscripciones y horarios'],['fixture','📅 Fixture','Cargar cruces y horarios'],['equipos','🛡️ Equipos','Todos los equipos y su ID único'],['jugadores','🏃 Jugadores','Todos los jugadores y su ID único'],['dels','👤 Delegados','Ver y cambiar delegados'],['impedidos','🚫 Impedidos','Jugadores que no pueden jugar'],['altas','🔁 Altas y bajas','Jugadores y planteles'],['revision','🧾 Revisión','Comprobantes y pagos para aprobar'],['reglamento','📄 Reglamento oficial','El link que ve la gente en Información']];
 const sinAc=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const todosClubes=()=>[...new Set(TORNEOS.filter(t=>t.org==='lcap').flatMap(t=>t.equipos).concat('Albiceleste',leerClubes().map(c=>c.nombre)))];
 function crearClub(nombre,deleg,mod){
@@ -2226,20 +2231,26 @@ const esS=r=>r.lista.toUpperCase()==='S',elegidas=x=>x.solo==='s'?x.filas.filter
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="impsolo"]');if(b&&IMPO){IMPO.solo=b.dataset.v;render()}});
 function cardImportar(){
   const x=IMPO;
-  return`<section class="card"><strong>Importar planteles</strong><p class="muted" style="margin:6px 0 10px">Subí el Excel del reporte de jugadores. En la app se ve solo el nombre; el documento queda privado y sirve para unir la ficha cuando el jugador entra con Google.</p>
+  return`<section class="card"><strong>Importar planteles</strong><p class="muted" style="margin:6px 0 10px">Subí el Excel del reporte de jugadores. Se cargan los que tienen documento. En la app se ve solo el nombre; el documento queda privado y sirve para unir la ficha cuando el jugador entra con Google.</p>
   ${x?.filas?`${chips('impsolo','',[['s',`Solo lista de buena fe (${x.filas.filter(esS).length})`],['t',`Todos (${x.filas.length})`]],x.solo)}<p style="margin:8px 0"><strong>${elegidas(x).length}</strong> jugadores de <strong>${new Set(elegidas(x).map(r=>r.equipo)).size}</strong> equipos · ${elegidas(x).filter(r=>r.dni.length>=7).length} con documento${x.nuevos.length?`<br>Equipos nuevos que se van a crear: ${x.nuevos.map(esc).join(', ')}`:''}</p><button type="button" class="btn ok" data-a="impok"${x.va?' disabled':''}>${x.va?'Cargando…':'Cargar planteles'}</button><div class="sp"></div><button type="button" class="btn sec" data-a="impno">Cancelar</button>`
   :`<input type="file" id="imp-file" accept=".xls,.xlsx,.csv">`}${x?.err?`<div class="err">${esc(x.err)}</div>`:''}</section>`;
 }
 const leerXLS=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+/* «CLAUSURA - SABADOS TARDE» → «Clausura 2026»: el último año cargado de ese torneo */
+function temporadaDe(txt){
+  const t=['Clausura','Apertura'].find(x=>sinAc(txt||'').includes(sinAc(x))),A=NUEVOS.filter(n=>n.temp===t).map(n=>+n.anio);
+  return t&&A.length?t+' '+Math.max(...A):'';
+}
 async function prepararImport(file){
   try{
     await leerXLS();const W=XLSX.read(await file.arrayBuffer(),{type:'array'}),L=XLSX.utils.sheet_to_json(W.Sheets[W.SheetNames[0]],{defval:'',raw:false});
     const hay=Object.fromEntries(todosClubes().concat(Object.keys(leerEq())).map(n=>[sinAc(n),n]));
     const filas=L.map(r=>{const o=Object.fromEntries(Object.entries(r).map(([k,v])=>[sinAc(k),String(v).trim()])),eq=(o.equipo||'').replace(/\s+/g,' ');
-      return{equipo:hay[sinAc(eq)]||eq,nombre:o['nombre completo']||'',dni:(o['nro documento']||'').replace(/\D/g,''),lista:o['lista de buena fe']||''}}).filter(r=>r.equipo&&r.nombre);
+      return{equipo:hay[sinAc(eq)]||eq,nombre:o['nombre completo']||'',dni:(o['nro documento']||'').replace(/\D/g,''),lista:o['lista de buena fe']||'',imp:temporadaDe(o.torneo)}}).filter(r=>r.equipo&&r.nombre);
     if(!filas.length)throw 0;
     const E=[...new Set(filas.map(r=>r.equipo))];
-    IMPO={filas,solo:filas.some(esS)?'s':'t',nuevos:E.filter(n=>!hay[sinAc(n)])};
+    const con=filas.filter(r=>/^\d{7,9}$/.test(r.dni));
+    IMPO={filas:con,sinDni:filas.length-con.length,solo:'t',nuevos:E.filter(n=>!hay[sinAc(n)])};
   }catch(e){IMPO={err:'No pude leer ese archivo. Tiene que ser el reporte de jugadores, con las columnas «Nombre completo» y «Equipo».'}}
   render();
 }
@@ -2251,6 +2262,37 @@ document.addEventListener('click',async e=>{
   try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
   catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
 });
+let JD=null,jdPide=false,jq='';
+function cargarJD(){
+  if(jdPide||!window.datosJugadores)return;jdPide=true;
+  window.datosJugadores().then(d=>{JD=d;render()}).catch(()=>{JD={fichas:{},perfiles:[],error:true};render()}).finally(()=>setTimeout(()=>jdPide=false,60000));
+}
+function listaJugadores(){
+  const J=new Map(),E=leerEq(),F=JD?.fichas||{};
+  const uno=id=>J.get(id)||J.set(id,{id,nombre:'',equipos:[],dni:'',imp:'',cuenta:false,ok:false}).get(id);
+  Object.entries(E).forEach(([n,e])=>(e.roster||[]).forEach(id=>{const x=uno(id),p=e.pl?.[id]||PL[id]||{};x.nombre=x.nombre||p.nombre||id;x.imp=x.imp||p.imp||'';x.equipos.push(n)}));
+  Object.entries(F).forEach(([id,f])=>{const x=J.get(f.lc||id);if(x)x.dni=f.dni||''});
+  (JD?.perfiles||[]).forEach(p=>{const x=uno('LC-'+String(p.numero).padStart(5,'0'));Object.assign(x,{nombre:p.nombre,dni:p.dni,cuenta:true,ok:p.escaneado})});
+  return[...J.values()].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+}
+function torneosDe(x){
+  if(!x.imp)return[];
+  return NUEVOS.concat(TORNEOS).filter(t=>t.temp+' '+t.anio===x.imp&&t.equipos.some(n=>x.equipos.includes(n))).map(t=>t.nombre);
+}
+function vJugadores(){
+  cargarJD();
+  const L=listaJugadores(),q=sinAc(jq);
+  const fila=x=>{const T=torneosDe(x),busca=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' '));
+    return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}><div><strong>${esc(x.nombre)}</strong>
+    <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}</small>
+    <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small>
+    ${T.length?`<small style="display:block">${esc(T.join(' · '))}</small>`:''}</div></li>`};
+  return`<h2>Jugadores</h2>${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
+  <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>
+  <section class="card"><h3>${L.length} jugadores</h3><ul class="list">${L.map(fila).join('')||'<li>Todavía no hay jugadores.</li>'}</ul></section>`;
+}
+document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;const q=sinAc(jq);
+  document.querySelectorAll('li[data-jq]').forEach(li=>li.style.display=q&&!li.dataset.jq.includes(q)?'none':'')});
 function vEquipos2(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
@@ -2320,7 +2362,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-a="hc"]')){S.hc
 function vArmar(){
   const m=MENU.find(x=>x[0]===S.am);
   if(!m)return`<h2>Armado de torneos</h2>${MENU.filter(x=>x[0]!=='fixture').map(([k,n,d])=>`<button class="team" data-a="am" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}`;
-  const V={torneos:vArmarTorneos,equipos:vEquipos2,fixture:vCruces,dels:vDels,impedidos:vImped,altas:()=>vAltas()+vPlReq(),revision:vStaff,reglamento:reglaUrl};
+  const V={torneos:vArmarTorneos,equipos:vEquipos2,jugadores:vJugadores,fixture:vCruces,dels:vDels,impedidos:vImped,altas:()=>vAltas()+vPlReq(),revision:vStaff,reglamento:reglaUrl};
   return`<p><button class="link" data-a="am" data-v="">‹ Menú</button></p>${S.am==='altas'?'<h2>Altas y bajas</h2>':''}${V[S.am]()}`;
 }
 /* un solo reglamento oficial: se ve en Información */
