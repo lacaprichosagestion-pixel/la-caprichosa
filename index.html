@@ -1412,13 +1412,22 @@ const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
 /* quién publicó: foto (o inicial) y nombre, como en una red social */
 const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours(0,0,0,0)-new Date(n.ts).setHours(0,0,0,0))/864e5);return d<=0?'Hoy':d===1?'Ayer':'Hace '+d+' días'};
 const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
-const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${S.news.some(noticiaVigente)?S.news.filter(noticiaVigente).map(n=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
+/* jornadas avisadas de los torneos favoritos: entran como una noticia más, solo para quien los sigue */
+function jornadasAvisadas(){
+  let G=null;try{G=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
+  if(!G||!G.f)return[];
+  const mios=new Set(favoritos().flatMap(grupoCopa));
+  return G.f.filter(f=>f.aviso&&!f.oculta&&mios.has(f.t)&&(G.c||[]).some(c=>c.f===f.id)).map(f=>({id:'jornada-'+f.id+'-'+f.aviso,ts:f.aviso,t:'📅 Jornada cargada',c:`Ya está ${f.n} de ${(torneo(f.t)||{}).nombre||'tu torneo'}. Mirá día, hora y cancha.`}));
+}
+const noticias=()=>{const J=jornadasAvisadas().filter(noticiaVigente).sort((a,b)=>b.ts-a.ts),L=(S.news||[]).filter(noticiaVigente);
+  J.reverse().forEach(j=>{const i=L.findIndex(n=>!n.ts||n.ts<j.ts);L.splice(i<0?L.length:i,0,j)});return L};
+const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${noticias().length?noticias().map(n=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
 /* el puntito de la campana: solo si hay una noticia que todavía no se vio */
 const claveN=n=>String(n.id??n.f+'|'+n.t);
 function puntito(){
   const punto=document.querySelector('#campana i');if(!punto||!S)return;
-  const hay=(S.news||[]).filter(noticiaVigente).map(claveN);let vistas=[];
+  const hay=noticias().map(claveN);let vistas=[];
   try{vistas=JSON.parse(localStorage.getItem('noticiasVistas'))||[]}catch(e){}
   if(hay.length&&document.querySelector('#app [data-noticias]')){vistas=hay;try{localStorage.setItem('noticiasVistas',JSON.stringify(hay))}catch(e){}}
   punto.style.display=hay.some(k=>!vistas.includes(k))?'':'none';
