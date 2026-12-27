@@ -239,7 +239,7 @@ Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
-const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
+const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del','cerrado'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,[]);if(e.bajas)o.bajas=jug(e.bajas,['f']);return[n,o]}))};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);return publico[c]?publico[c](v):v};
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
@@ -292,7 +292,20 @@ async function sincronizar(){
 addEventListener('load',()=>{sincronizar();setInterval(sincronizar,2000)});
 /* al volver a la pantalla, trae lo que hayan cargado otros */
 addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincronizar()}});
-window.NUBE={api,hay:()=>!!ses,lista:()=>listo};
+/* lo que cambian los delegados en los planteles se trae sin recargar */
+async function traerEquipos(){
+  if(!ses||!listo||ocupado||choque)return false;ocupado=true;
+  try{
+    const F=(await(await api('publico?clave=eq.equipos&select=datos,actualizado')).json())[0];if(!F)return false;
+    const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
+    if(F.actualizado===ver.equipos||canon(local('equipos'))!==ult.equipos)return false;
+    const cambio=canon(F.datos)!==ult.equipos;
+    if(cambio)aplicar('equipos',F.datos);
+    ult.equipos=canon(F.datos);ver.equipos=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
+  }catch(e){return false}
+  finally{ocupado=false}
+}
+window.NUBE={api,hay:()=>!!ses,lista:()=>listo,traerEquipos};
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
@@ -499,6 +512,7 @@ function aplicarEquipos(){
   Object.values(TEAMS).forEach(t=>{const e={...D[t.nombre],...E[t.nombre]};if(e.c1)t.color=e.c1;t.c2=e.c2;t.img=e.img;
     EX[t.id]=Object.keys(e.bajas||{});EX[t.id].forEach(p=>{PL[p]={color:'#4a5560',teams:[],...PL[p],...e.bajas[p],id:p}});
     if(!e.roster)return;ROSTER[t.id]=e.roster.slice();
+    try{if(e.del&&e.roster.includes(e.del))S.dels[t.id]=e.del}catch(x){}
     e.roster.forEach(p=>{PL[p]={color:'#4a5560',teams:[t.id],...PL[p],...e.pl[p],id:p}});
   });
 }
@@ -1362,7 +1376,7 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
 let SOL=[],PERF={},solOcupado=false;
 function solCard(){
   return`<section class="card"><h3>Inscripciones a aprobar${SOL.length?' · '+SOL.length:''}</h3>${SOL.length?`<ul class="list">${SOL.map(r=>{const p=PERF[r.user_id]||{};
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}${r.modalidad?' · '+esc(r.modalidad):''}</strong><small>${r.tipo==='equipo'?'Equipo nuevo, lo anota':'Quiere sumarse'}: ${esc(p.nombre||'—')} · LC-${String(p.numero||0).padStart(5,'0')} · DNI ${esc(p.dni||'—')}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">No hay solicitudes de la app.</p>'}</section>`;
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}${r.modalidad?' · '+esc(r.modalidad):''}</strong><small>${leerEq()[r.equipo]?.cerrado?'🔒 Plantel cerrado · ':''}${r.tipo==='equipo'?'Equipo nuevo, lo anota':'Quiere sumarse'}: ${esc(p.nombre||'—')} · LC-${String(p.numero||0).padStart(5,'0')} · DNI ${esc(p.dni||'—')}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">No hay solicitudes de la app.</p>'}</section>`;
 }
 /* cada equipo queda en la base con su ID, y el ID viaja a la app */
 function ordenarEquipos(extra=[]){
@@ -1404,7 +1418,7 @@ document.addEventListener('click',async e=>{
   solOcupado=false;
 });
 /* cuenta de cada equipo para su plantel, y los comprobantes que mandan los delegados */
-let ENVIADO={},sincCuentas=false;
+let ENVIADO={},sincCuentas=false,NPED=[],NCONF=[];
 async function cuentasNube(){
   if(!window.NUBE?.hay()||!window.NUBE.lista()||!ordenado||sincCuentas)return;sincCuentas=true;
   try{
@@ -1416,6 +1430,9 @@ async function cuentasNube(){
     if(cambios.length){await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});
       cambios.forEach(([n,d])=>ENVIADO[n]=JSON.stringify(d))}
     const L=await(await NUBE.api('comprobantes?select=*&estado=eq.rev&order=id')).json();let nuevo=false;
+    if(await NUBE.traerEquipos()){aplicarEquipos();nuevo=true}
+    const[H,K]=await Promise.all(['pedidos_horario?select=*&order=creado','confirmaciones?select=*'].map(async q=>(await NUBE.api(q)).json()));
+    if(JSON.stringify([H,K])!==JSON.stringify([NPED,NCONF])){NPED=H;NCONF=K;nuevo=true}
     for(const r of L){
       if(TEAMS[r.team]?.nombre!==r.equipo)continue;
       const id='app-'+r.id,c=S.comps.find(x=>x.id===id);
@@ -1896,12 +1913,12 @@ function formEquipos(e,libres){
   const Z=zonas(e),ab=Z&&Z.ab,out=e.out||{};
   const boton=(a,v,t)=>`<button type="button" class="mini" style="flex:none" data-a="${a}" data-v="${esc(String(v))}">${t}</button>`;
   const fila=(n,i)=>{const o=out[n],entro=Object.values(out).some(x=>x.por===n),jugo=jugoEq(e,i);
-    return`<li style="align-items:center;flex-wrap:wrap;row-gap:8px">${crest(TEAMS[tid(e,i)]&&TEAMS[tid(e,i)].nombre===n?TEAMS[tid(e,i)]:TEAMS[baseDe(n)]||Object.values(TEAMS).find(x=>x.nombre===n)||{nombre:n,color:'#4a5560'},32)}<div style="flex:1 1 130px"><strong>${esc(n)}</strong>${o?`<small>${o.por?`Reemplazado por ${esc(o.por)}`:'⚠️ Dado de baja'} desde la ${esc(o.desde)}</small>`:jugo?'<small>Ya tiene partidos cargados</small>':''}</div><div style="display:flex;gap:6px;margin-left:auto">${o?boton('xalta',n,'Dar de alta'):''}${o?.por?'':`${!jugo&&!o&&!entro&&!(e.base&&i<ORIG[e.id])?boton('ntquit',i,'✕ Quitar'):''}${boton('xrep',n,'Reemplazar')}${(jugo||e.base)&&!o?boton('xbaja',n,'Dar de baja'):''}`}</div></li>`};
+    return`<li style="align-items:center;flex-wrap:wrap;row-gap:8px">${crest(TEAMS[tid(e,i)]&&TEAMS[tid(e,i)].nombre===n?TEAMS[tid(e,i)]:TEAMS[baseDe(n)]||Object.values(TEAMS).find(x=>x.nombre===n)||{nombre:n,color:'#4a5560'},32)}<div style="flex:1 1 130px"><strong>${esc(n)}</strong>${o?`<small>${o.por?`Reemplazado por ${esc(o.por)}`:'⚠️ Dado de baja'} desde la ${esc(o.desde)}</small>`:jugo?'<small>Ya tiene partidos cargados</small>':''}</div><div style="display:flex;gap:6px;margin-left:auto"><button type="button" class="mini" style="flex:none" data-a="ee" data-v="club" data-id="${esc(n)}">Plantel</button>${o?boton('xalta',n,'Dar de alta'):''}${o?.por?'':`${!jugo&&!o&&!entro&&!(e.base&&i<ORIG[e.id])?boton('ntquit',i,'✕ Quitar'):''}${boton('xrep',n,'Reemplazar')}${(jugo||e.base)&&!o?boton('xbaja',n,'Dar de baja'):''}`}</div></li>`};
   const bloque=(z,filtro)=>{const L=e.equipos.map((n,i)=>[n,i]).filter(([n])=>filtro(n));
     return`<label>En el torneo (${L.filter(([n])=>!out[n]).length})</label><ul class="list">${L.map(([n,i])=>fila(n,i)).join('')||'<li>Todavía no sumaste equipos.</li>'}</ul><label>Inscriptos para sumar</label>${libres.length?chips('ntadd',z,libres.map(n=>[n,'+ '+n]),''):'<p class="muted">No quedan equipos inscriptos.</p>'}`};
   const cartel=cartelEquipo(e,libres);
-  if(!ab)return bloque('A',()=>true)+cartel;
-  return['A','B'].map(z=>{const es=n=>Z.b.includes(n)===(z==='B'),abierto=S.ez===z;
+  if(!ab)return botonCerrar(e)+bloque('A',()=>true)+cartel;
+  return botonCerrar(e)+['A','B'].map(z=>{const es=n=>Z.b.includes(n)===(z==='B'),abierto=S.ez===z;
     return`<button type="button" class="team" data-a="ez" data-v="${z}" aria-expanded="${abierto}"><div style="flex:1"><strong>Equipos ${nombreDiv(z)}</strong><small>${e.equipos.filter(n=>es(n)&&!out[n]).length} equipos</small></div><span aria-hidden="true">${abierto?'▲':'▼'}</span></button>${abierto?bloque(z,es):''}`}).join('')+cartel;
 }
 document.addEventListener('click',ev=>{const x=ev.target.closest('[data-a="ez"]');if(x){S.ez=S.ez===x.dataset.v?null:x.dataset.v;render()}});
@@ -2018,6 +2035,7 @@ const eqId=()=>{if(S.ee.club)return idClub(S.ee.n);const t=torneo(S.ee.t),i=t.eq
 function guardarEq(extra={},roster){
   const id=eqId(),T=TEAMS[id],E=leerEq(),R=(roster||ROSTER[id]).slice();
   const e={c1:T.color,c2:T.c2||'#d9a21b',img:T.img,...E[T.nombre],...extra,roster:R,pl:{}};
+  if(e.del&&!R.includes(e.del))e.del=R[0];
   R.forEach(p=>{const x=PL[p];e.pl[p]={nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color||'#4a5560'}});
   E[T.nombre]=e;
   try{localStorage.setItem('equipos',JSON.stringify(E))}catch(err){toast('No hay lugar para más imágenes en este navegador.');return}
@@ -2027,7 +2045,7 @@ function vEquiposEd(){
   const x=S.ee,ir=(v,t)=>`<p><button class="link" data-a="ee" data-v="${v}">‹ ${esc(t)}</button></p>`;
   if(!x.club&&!x.t)return`${ir('x','Armar torneos')}<h2>Editar equipos</h2>${eqTorneos().map(t=>`<button class="team" data-a="ee" data-v="t" data-id="${t.id}"><div><strong>${esc(t.nombre)}</strong><small>${t.equipos.length} equipos</small></div></button>`).join('')}`;
   const to=x.club?null:torneo(x.t);
-  if(!x.n)return`${ir('l','Torneos')}<h2>${esc(to.nombre)}</h2>${to.equipos.map((n,i)=>`<button class="team" data-a="ee" data-v="n" data-id="${i}">${crest(TEAMS[tid(to,i)])}<div><strong>${esc(n)}</strong><small>${ROSTER[tid(to,i)].length} jugadores</small></div></button>`).join('')||'<div class="card">Este torneo todavía no tiene equipos.</div>'}`;
+  if(!x.n)return`${ir('l','Torneos')}<h2>${esc(to.nombre)}</h2>${botonCerrar(to)}${to.equipos.map((n,i)=>`<button class="team" data-a="ee" data-v="n" data-id="${i}">${crest(TEAMS[tid(to,i)])}<div><strong>${esc(n)}</strong><small>${ROSTER[tid(to,i)].length} jugadores${leerEq()[n]?.cerrado?' · 🔒 Cerrado':''}</small></div></button>`).join('')||'<div class="card">Este torneo todavía no tiene equipos.</div>'}`;
   const id=eqId(),T=TEAMS[id],d=S.draft,err=S.err?`<div class="err">${esc(S.err)}</div>`:'';
   if(x.p){const p=PL[x.p];return`${ir('e',x.n)}<form class="card" data-f="eepl"><div style="display:flex;gap:12px;align-items:center">${av(p,72)}<div><h3>${esc(p.nombre)}</h3><small class="muted">ID ${x.p}</small></div></div>
     <label for="ee-n">Nombre y apellido</label><input id="ee-n" value="${esc(d['ee-n']??p.nombre)}">
@@ -2035,10 +2053,13 @@ function vEquiposEd(){
     <label for="ee-foto">Foto</label><input id="ee-foto" type="file" accept="image/*">
     <p class="hint">Cuenta: entra con su DNI. La contraseña de prueba es 1234 hasta que cree la suya.</p>${err}
     <button class="btn" type="submit">Guardar jugador</button><div class="sp"></div><button type="button" class="btn bad" data-a="ee" data-v="del">Sacar del plantel</button></form>`}
-  return`${x.club?ir('x','Equipos'):ir('t2',to.nombre)}<section class="card" style="text-align:center">${crest(T,96)}<h2>${esc(T.nombre)}</h2><p class="muted" style="margin:0">ID ${clubId(T.nombre)}</p></section>
+  return`${x.club?ir('x','Volver'):ir('t2',to.nombre)}<section class="card" style="text-align:center">${crest(T,96)}<h2>${esc(T.nombre)}</h2><p class="muted" style="margin:0">ID ${clubId(T.nombre)}</p></section>
   <section class="card"><h3>Escudo</h3><label for="ee-img">Subir el escudo (imagen)</label><input id="ee-img" type="file" accept="image/*">${T.img?'<p><button class="link" data-a="ee" data-v="sinimg">Quitar la imagen</button></p>':''}</section>
-  <section class="card"><h3>Plantel · ${ROSTER[id].length}</h3><ul class="list">${ROSTER[id].map(p=>`<li style="align-items:center">${av(PL[p],40)}<div><strong>${esc(PL[p].nombre)}</strong><small>DNI ${esc(PL[p].dni||'sin cargar')}${S.dels[id]===p?' · Delegado':''}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="p" data-id="${p}">Editar</button></li>`).join('')}</ul><button class="btn sec" data-a="ee" data-v="mas">+ Agregar jugador</button></section>${(()=>{const B=Object.entries((leerEq()[T.nombre]||{}).bajas||{});return B.length?`<section class="card"><h3>Bajas</h3><ul class="list">${B.map(([p,x])=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(x.nombre)}</strong><small>Sacado el ${x.f}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="volver" data-id="${p}">Volver a sumar</button></li>`).join('')}</ul></section>`:''})()}`;
+  <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Plantel ${leerEq()[T.nombre]?.cerrado?'cerrado':'abierto'}</h3><span class="pill ${leerEq()[T.nombre]?.cerrado?'rech':'ok'}">${leerEq()[T.nombre]?.cerrado?'No entra nadie':'El delegado suma'}</span></div><p class="muted" style="margin:6px 0 10px">Cerrado, el delegado no puede sumar jugadores. Sacar, solo se puede desde acá.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrar">${leerEq()[T.nombre]?.cerrado?'🔓 Abrir plantel':'🔒 Cerrar plantel'}</button></section>
+  <section class="card"><h3>Plantel · ${ROSTER[id].length}</h3><ul class="list">${ROSTER[id].map(p=>`<li style="align-items:center">${av(PL[p],40)}<div><strong>${esc(PL[p].nombre)}</strong><small>DNI ${esc(PL[p].dni||'sin cargar')}${S.dels[id]===p?' · Delegado':''}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="p" data-id="${p}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ee" data-v="del" data-id="${p}">Sacar</button></li>`).join('')}</ul><button class="btn sec" data-a="ee" data-v="mas">+ Agregar jugador</button></section>${(()=>{const B=Object.entries((leerEq()[T.nombre]||{}).bajas||{});return B.length?`<section class="card"><h3>Bajas</h3><ul class="list">${B.map(([p,x])=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(x.nombre)}</strong><small>Sacado el ${x.f}</small></div><button class="mini" style="flex:none" data-a="ee" data-v="volver" data-id="${p}">Volver a sumar</button></li>`).join('')}</ul></section>`:''})()}`;
 }
+function cerrarPlanteles(nombres,cerrado){const E=leerEq();nombres.forEach(n=>E[n]={...E[n],cerrado});localStorage.setItem('equipos',JSON.stringify(E))}
+function botonCerrar(t){if(!t.equipos.length)return'';const c=t.equipos.every(n=>leerEq()[n]?.cerrado);return`<button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="${t.id}">${c?'🔓 Abrir los planteles de este torneo':'🔒 Cerrar los planteles de este torneo'}</button><p class="hint">Con el plantel cerrado, los delegados no pueden sumar jugadores.</p>`}
 const limpiarEE=()=>{delete S.draft['ee-n'];delete S.draft['ee-d']};
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a="ee"]'),nav=ev.target.closest('[data-a="go-tab"],[data-a="am"]');
@@ -2049,7 +2070,10 @@ document.addEventListener('click',ev=>{
     else if(v==='n')S.ee={t:S.ee.t,n:torneo(S.ee.t).equipos[+id]};else if(v==='e')delete S.ee.p;else if(v==='p')S.ee.p=id;
     else if(v==='sinimg')guardarEq({img:null});
     else if(v==='mas'){const p='J-'+String(Date.now()).slice(-7);PL[p]={id:p,nombre:'Jugador nuevo',dni:'',teams:[eqId()],color:'#4a5560'};guardarEq({},ROSTER[eqId()].concat(p));S.ee.p=p}
-    else if(v==='del'){const t=eqId(),p=S.ee.p,n=TEAMS[t].nombre,R=ROSTER[t].filter(q=>q!==p),x=PL[p],eraDel=S.dels[t]===p;
+    else if(v==='club')S.ee={club:true,n:id};
+    else if(v==='cerrar'){const n=TEAMS[eqId()].nombre,c=!leerEq()[n]?.cerrado;cerrarPlanteles([n],c);toast(c?'Plantel cerrado.':'Plantel abierto.')}
+    else if(v==='cerrart'){const L=id==='*'?todosClubes():torneo(id).equipos,c=!L.every(n=>leerEq()[n]?.cerrado);cerrarPlanteles(L,c);toast(c?'Planteles cerrados.':'Planteles abiertos.')}
+    else if(v==='del'){const t=eqId(),p=id||S.ee.p,n=TEAMS[t].nombre,R=ROSTER[t].filter(q=>q!==p),x=PL[p],eraDel=S.dels[t]===p;
       const bajas={...(leerEq()[n]||{}).bajas,[p]:{f:today.toLocaleDateString('es-AR'),nombre:x.nombre,dni:x.dni||'',foto:x.foto,color:x.color}};
       guardarEq({bajas},R);
       Object.keys(TEAMS).forEach(k=>{if(TEAMS[k].nombre===n&&S.dels[k]===p)S.dels[k]=R[0]});delete S.ee.p;
@@ -2099,8 +2123,8 @@ function vArmarTorneos(){
   const d=S.draft,L=scopeT();
   const refOpts=L.flatMap(t=>t.equipos.map((_,i)=>TEAMS[tid(t,i)]));
   const ins=S.inscs.filter(x=>L.some(t=>t.id===x.torneo));
-  if(S.ed&&edT()||S.nt)return crearTorneo();
   if(S.ee)return vEquiposEd();
+  if(S.ed&&edT()||S.nt)return crearTorneo();
   return`<h2>Armar torneos</h2><button class="team" data-a="ee" data-v="l"><div><strong>🛡️ Editar equipos</strong><small>Escudos, planteles y cuentas de jugadores</small></div></button>${crearTorneo()}${torneosCargados()}`;
 }
 const MENU=[['torneos','🏆 Torneos','Crear torneos, inscripciones y horarios'],['fixture','📅 Fixture','Cargar cruces y horarios'],['equipos','🛡️ Equipos','Todos los equipos y su ID único'],['dels','👤 Delegados','Ver y cambiar delegados'],['impedidos','🚫 Impedidos','Jugadores que no pueden jugar'],['altas','🔁 Altas y bajas','Jugadores y planteles'],['revision','🧾 Revisión','Comprobantes y pagos para aprobar'],['reglamento','📄 Reglamento oficial','El link que ve la gente en Información']];
@@ -2115,7 +2139,7 @@ function vEquipos2(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
   const fila=n=>{const k=NUEVOS.concat(TORNEOS).filter(t=>t.equipos.includes(n)),t=Object.values(TEAMS).find(x=>x.nombre===n),c=clubDe(n),g=leerEq()[n]||{};
-    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong><small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
+    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong><small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
   return`<h2>Equipos</h2>
   ${S.nq?`<form class="card" data-f="nuevoeq"><h3>Crear equipo</h3>
     <label>Modalidad</label>${chips('nemod','',[['F8','Fútbol 8'],['F11','Fútbol 11']],S.draft['ne-mod']||'F8')}<label for="ne-nom">Nombre del equipo</label><input id="ne-nom" maxlength="40" value="${esc(S.draft['ne-nom']||'')}">
@@ -2124,6 +2148,7 @@ function vEquipos2(){
     <p class="hint">El ID único se crea solo al guardar.</p>${S.err?`<div class="err">${esc(S.err)}</div>`:''}
     <div class="sp"></div><button class="btn" type="submit">Crear equipo</button><div class="sp"></div><button class="btn sec" type="button" data-a="eq-nq">Cancelar</button></form>`
   :'<button class="btn" data-a="eq-nq">+ Crear equipo</button><div class="sp"></div>'}
+  <section class="card"><strong>Planteles</strong><p class="muted" style="margin:6px 0 10px">Con el plantel cerrado, el delegado no puede sumar jugadores. Sacarlos, se puede solo desde Gestión.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="*">${nombres.every(n=>leerEq()[n]?.cerrado)?'🔓 Abrir todos los planteles':'🔒 Cerrar todos los planteles'}</button></section>
   <section class="card"><h3>${nombres.length} equipos</h3><ul class="list">${nombres.map(fila).join('')}</ul></section>`;
 }
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="eq-ed"]');if(x)go(()=>{S.err='';S.ee={club:true,n:x.dataset.v}})});
@@ -2212,13 +2237,14 @@ const esCopa=id=>(torneo(id)||{}).tipo==='Copa de liga';
 const idPed=p=>(p.torneo&&Object.keys(TEAMS).find(k=>TEAMS[k].torneo===p.torneo&&TEAMS[k].nombre===p.nombre))||baseDe(p.nombre);
 const baseDe=nom=>TORNEOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).find(id=>TEAMS[id].nombre===nom);
 function vGrillaFx(t){
-  const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]),del=e=>{const b=baseDe(e.nombre),p=b&&S.dels[b];return p?PL[p].nombre:'sin delegado cargado'};
+  const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]),del=e=>{const q=leerEq()[e.nombre];if(q?.del&&q.pl?.[q.del])return q.pl[q.del].nombre;const b=baseDe(e.nombre),p=b&&S.dels[b];return p?PL[p].nombre:'sin delegado cargado'};
   const F=S.fechas.filter(f=>f.t===t.id),ult=F[F.length-1],C=ult?S.cruces.filter(c=>c.f===ult.id):[];
-  const filas=eq.map(e=>({e,p:S.pedidos.filter(p=>TEAMS[p.team]&&TEAMS[p.team].nombre===e.nombre&&(!p.torneo||p.torneo===t.id)).pop()}));
+  const filas=eq.map(e=>({e,p:NPED.filter(p=>p.equipo===e.nombre&&p.torneo===t.id&&Date.now()-new Date(p.creado)<8*864e5).pop()||S.pedidos.filter(p=>TEAMS[p.team]&&TEAMS[p.team].nombre===e.nombre&&(!p.torneo||p.torneo===t.id)).pop()}));
+  const conf=(c,n)=>NCONF.find(r=>r.equipo===n&&r.torneo===t.id&&r.cruce===`${c.id}|${c.d||''}|${c.h||''}`);
   const con=filas.filter(x=>x.p),sin=filas.filter(x=>!x.p);
   return`<p><button class="link" data-a="gxno">‹ ${esc(t.nombre)}</button></p><h2>Grilla y avisos</h2>
   <section class="card"><h3>Pidieron horario (${con.length})</h3><ul class="list">${con.map(({e,p})=>`<li>${crest(e,28)}<div><strong>${esc(e.nombre)}</strong><small>Delegado: ${esc(del(e))}</small><small>${p.tipo==='no'?'No pueden':'Prefieren'} a las ${esc(p.horas.join(' o las '))}${p.motivo?' · '+esc(p.motivo):''}</small></div></li>`).join('')||'<li>Ningún delegado pidió horario.</li>'}</ul>${sin.length?`<p class="hint">Sin pedido: ${esc(sin.map(x=>x.e.nombre).join(', '))}.</p>`:''}</section>
-  <section class="card"><h3>Aviso a delegados</h3>${C.length?`<p class="muted">${esc(ult.n)} · ${fdia(ult.d)}</p><ul class="list">${C.flatMap(c=>[c.home,c.away].map(id=>{const k=c.id+id,h=S.avisados[k];return`<li style="align-items:center"><div><strong>${esc(del(TEAMS[id]))}</strong><small>${esc(TEAMS[id].nombre)} · ${c.h} · ${esc(c.c||'cancha a definir')}</small></div>${h?'<span class="pill ok">Avisado</span>':`<button class="link" data-a="gxav" data-v="${k}">Avisar</button>`}</li>`})).join('')}</ul><p class="hint">El envío está simulado en el prototipo.</p>`:'<p class="muted">Cargá la fecha y sus partidos para poder avisar.</p>'}</section>`;
+  <section class="card"><h3>Aviso a delegados</h3>${C.length?`<p class="muted">${esc(ult.n)} · ${fdia(ult.d)}</p><ul class="list">${C.flatMap(c=>[c.home,c.away].map(id=>{const k=c.id+id,h=S.avisados[k];return`<li style="align-items:center"><div><strong>${esc(del(TEAMS[id]))}</strong><small>${esc(TEAMS[id].nombre)} · ${c.h} · ${esc(c.c||'cancha a definir')}</small></div>${conf(c,TEAMS[id].nombre)?`<span class="pill ok">Confirmó ${fshort(new Date(conf(c,TEAMS[id].nombre).creado))}</span>`:h?'<span class="pill ok">Avisado</span>':`<button class="link" data-a="gxav" data-v="${k}">Avisar</button>`}</li>`})).join('')}</ul><p class="hint">El envío está simulado en el prototipo.</p>`:'<p class="muted">Cargá la fecha y sus partidos para poder avisar.</p>'}</section>`;
 }
 document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a^="gx"],[data-a="vunsel"],[data-a="vfx"],[data-a="go-tab"]');if(!x)return;
