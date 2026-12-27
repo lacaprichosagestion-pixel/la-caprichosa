@@ -326,6 +326,8 @@ addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincro
 async function traer(c){
   if(!ses||!listo||ocupado||choque)return false;ocupado=true;
   try{
+    /* primero solo la hora del último cambio: el fixture pesa y no hace falta bajarlo si nadie lo tocó */
+    const h=(await(await api('publico?clave=eq.'+c+'&select=actualizado')).json())[0];if(!h||h.actualizado===lee('nubeVer',{})[c])return false;
     const F=(await(await api('publico?clave=eq.'+c+'&select=datos,actualizado')).json())[0];if(!F)return false;
     const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
     if(F.actualizado===ver[c]||(canon(local(c))!==ult[c]&&!(esVeedor()&&c!=='fixture')))return false;
@@ -474,7 +476,7 @@ function syncT(list){
   list.forEach(c=>{
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
-    const f8=c.mod==='Fútbol 8',n=`${f8?'F8':'F11'} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+(c.copa==='oro'?'Oro':'Plata'):''):''}${c.ej?' · Ejemplo':''}`;
+    const f8=c.mod==='Fútbol 8',n=`${f8?'F8':'F11'} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+(c.copa==='oro'?'Oro':'Plata'):''):''}${c.ej?' · Ejemplo':''}${c.turno?' · '+c.turno:''}`;
     const t={id:c.id,org:'lcap',fmt:f8?'F8':'F11',nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.ng||2,gr:c.gr||{},zn:c.zn,out:c.out,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
