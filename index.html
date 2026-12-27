@@ -460,7 +460,14 @@ if(q.get('access_token')||q.get('error_description')){
 }else if(leer('cuentaAbierta')){C.volvio=true}
 poner('cuentaAbierta',null);
 
-const pedir=(ruta,op={})=>fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}});
+let renovando=null;
+const renovar=()=>renovando||(renovando=(async()=>{
+  const r=await fetch(B+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ses.r})});
+  if(r.status>=400&&r.status<500){salir();repintar();return}
+  if(!r.ok)throw 0;
+  const j=await r.json();if(ses){ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses)}
+})().finally(()=>renovando=null));
+const pedir=async(ruta,op={})=>{if(ses&&Date.now()>ses.x-60000)await renovar().catch(()=>{});return fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}})};
 const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
@@ -503,12 +510,7 @@ C.corregirNombre=async nombre=>{await listo();const r=await pedir('/rest/v1/rpc/
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 async function cargar(){
   try{
-    if(Date.now()>ses.x-60000){
-      const r=await fetch(B+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ses.r})});
-      if(r.status>=400&&r.status<500){salir();return repintar()}
-      if(!r.ok)throw 0;
-      const j=await r.json();ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses);
-    }
+    if(Date.now()>ses.x-60000){await renovar();if(!ses)return}
     const u=await pedir('/auth/v1/user');
     if(u.status===401||u.status===403){salir();return repintar()}
     if(!u.ok)throw 0;
@@ -2190,7 +2192,27 @@ const favActivo=id=>+(esFav(id)&&sinTerminar(id));
 const estrella=(id,pos)=>{const f=esFav(id);return`<button type="button" data-fav="${claveFav(id)}" aria-pressed="${f}" aria-label="${f?'Quitar de favoritos':'Marcar como favorito'}" style="all:unset;box-sizing:border-box;cursor:pointer;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1;color:${f?'#ffcc00':'#ffffffb0'};${pos}">${f?'★':'☆'}</button>`};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;const v=b.dataset.fav,L=favoritos(),esta=L.includes(v);
   try{localStorage.setItem('favoritos',JSON.stringify(esta?L.filter(x=>x!==v):L.concat(v)))}catch(x){}
-  const y=scrollY;render();scrollTo(0,y);toast(esta?'Se sacó de favoritos.':'Agregado a favoritos: te va a aparecer arriba.')});
+  const y=scrollY;render();scrollTo(0,y);
+  if(esta){toast('Se sacó de favoritos.');avisoCel(false);return}
+  toast('Agregado a favoritos: te va a aparecer arriba.');
+  avisoCel(true).then(r=>{if(r==='ok')toast('Listo: te avisamos cuando salga la fecha.');
+    else if(r==='denegado')toast('Para que te avisemos, permití las notificaciones de la app.');
+    else if(r==='no'&&/iphone|ipad|ipod/i.test(navigator.userAgent))toast('Para recibir avisos en iPhone, agregá la app a la pantalla de inicio.')})});
+/* aviso al celular cuando sale la fecha de un favorito */
+async function avisoCel(preguntar){
+  try{
+    if(!('serviceWorker' in navigator)||!window.PushManager||!window.Notification)return'no';
+    if(Notification.permission==='default'&&preguntar)await Notification.requestPermission();
+    if(Notification.permission!=='granted')return'denegado';
+    const llamar=async d=>{const r=await fetch('https://xkgcvuidcfdhopidakdz.supabase.co/functions/v1/avisos',{method:'POST',headers:{apikey:'sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL','Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;return r.json()};
+    const reg=await navigator.serviceWorker.ready,torneos=favoritos().flatMap(grupoCopa);
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub){if(!torneos.length)return'';const k=(await llamar({accion:'clave'})).clave;
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))})}
+    await llamar({accion:'suscribir',sub:sub.toJSON(),torneos});return'ok';
+  }catch(x){return'error'}
+}
+addEventListener('load',()=>{if(favoritos().length)avisoCel(false)});
 function vMarcador(){
   const f=S.mfil||'todos',L=[];
   TORNEOS.concat(NUEVOS).filter(verT).forEach(t=>FIX[t.id].filter(F=>F.nombre).forEach(F=>F.partidos.forEach((m,mi)=>{
