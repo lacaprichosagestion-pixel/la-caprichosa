@@ -225,7 +225,7 @@ const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catc
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 
 window.LIMPIA=true;
-window.titulo=s=>String(s??'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[^\s\/.\-('’]+/g,w=>w.replace(/\p{L}/u,c=>c.toUpperCase()));
+window.titulo=s=>['FC','TS','BTS','EPA','EPArtanos','LDM','LPM','LTA','ATR','FyC','MyM','TyC'].reduce((t,a)=>t.replace(new RegExp('(^|[ /.(-])'+a+'(?=$|[ /.)-])','gi'),'$1'+a),String(s??'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[^\s\/.\-('’]+/g,w=>w.replace(/\p{L}/u,c=>c.toUpperCase())));
 /* gestion arranca sin montos ni datos de ejemplo */
 window.enCero=S=>{['comps','cajas','movs','otros','inscs','altas','pedidos','hist','champs','staff','videos','libres','imped','plReq','news'].forEach(k=>S[k]=[]);S.garantias={};S.votos={};S.amar={};S.avisos={};return S};
 if(!localStorage.getItem('ceroV1')){
@@ -854,7 +854,7 @@ document.addEventListener('input',e=>{const x=e.target,n=x.dataset?.cel;if(!n)re
 function vEco(){
   const TT=(S.role==='encargado'?LT():tabT()).filter(t=>t.equipos.length&&(!/Ejemplo/.test(t.nombre)||t.equipos.some((_,i)=>S.movs.some(m=>m.team===tid(t,i))))),Y=[...new Set(TT.map(anioT))].sort((a,b)=>b-a),y=Y.includes(S.ecoY)?S.ecoY:Y.includes(today.getFullYear())?today.getFullYear():Y[0],T=TT.filter(t=>anioT(t)===y);
   const otros=TT.filter(t=>anioT(t)!==y).map(t=>({y:anioT(t),d:t.equipos.reduce((a,_,i)=>a+debeE(tid(t,i)),0)})).filter(x=>x.d);
-  const ids=t=>t.equipos.map((_,i)=>tid(t,i)),pago=k=>S.movs.filter(m=>m.team===k&&m.monto>0).reduce((a,m)=>a+m.monto,0),sum=(L,f)=>L.reduce((a,k)=>a+f(k),0),all=T.flatMap(ids);
+  const ids=t=>t.equipos.map((_,i)=>tid(t,i)),pago=k=>S.movs.filter(m=>m.team===k&&m.monto>0&&!m.traspaso).reduce((a,m)=>a+m.monto,0),sum=(L,f)=>L.reduce((a,k)=>a+f(k),0),all=T.flatMap(ids);
   const equipo=k=>{const d=debeE(k),s=saldo(k),ab=S.ecoE===k,L=S.movs.filter(m=>m.team===k);
     return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong><small>Pagó ${money(pago(k))}</small></div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div></li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
   return`${volverC('','Caja')}<h2>💰 Economía de equipos</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats"><div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div><div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
@@ -916,7 +916,48 @@ const amarKey=(pid,tId)=>pid+'|'+tId;
 const impedido=dni=>dni?S.imped.find(x=>x.dni===dni):undefined;
 const unAnio=d=>{const f=new Date(d);f.setFullYear(f.getFullYear()+1);return f.toISOString().slice(0,10)};
 const hastaDe=x=>x.hasta||'2027-12-26';
-const vigente=x=>new Date(hastaDe(x)+'T23:59:59')>=new Date();
+const vigente=x=>x.monto>0||new Date(hastaDe(x)+'T23:59:59')>=new Date();
+/* ---------- deuda que se lleva el jugador excluido ---------- */
+const pctDeuda=()=>{const p=+(S.cfg||{}).pctDeuda;return p>0&&p<=100?p:15};
+const idsEq=n=>Object.keys(TEAMS).filter(k=>TEAMS[k].nombre===n);
+const deudaEq=n=>Math.max(0,-idsEq(n).reduce((a,k)=>a+saldo(k),0));
+const claveImp=x=>(x.pid||x.id||x.dni)+'|'+x.desde;
+function acreditarImp(x,monto){
+  let falta=Math.min(monto,deudaEq(x.origen)),n=0;
+  idsEq(x.origen).forEach(k=>{const u=Math.min(falta,debeE(k));if(u>0){S.movs.push({id:'dc-'+claveImp(x)+'-'+(n++),team:k,fecha:fshort(today),concepto:'Pago de deuda de '+x.nombre,monto:u,medio:'Deuda de jugador',traspaso:1});falta-=u}});
+  S.imped=S.imped.filter(y=>y!==x);
+}
+function saldarImpedidos(){
+  const antes=JSON.stringify([S.imped,S.movs]),E=leerEq();
+  S.imped.slice().forEach(x=>{
+    if(x.motivo!=='Deuda')return;
+    if(x.monto===undefined){
+      const o=String(x.eq||'').split(', ').sort((a,b)=>deudaEq(b)-deudaEq(a))[0],d=o?deudaEq(o):0;
+      if(!d)return;x.origen=o;x.pct=pctDeuda();x.monto=Math.round(d*x.pct/100);
+    }
+    const k=claveImp(x),cargo=S.movs.find(m=>m.dp===k),pid=x.pid||x.id,juega=n=>(E[n]?.roster||[]).includes(pid);
+    if(!cargo){
+      const n=Object.keys(E).find(n=>n!==x.origen&&juega(n));if(!n)return;
+      const m=Math.min(x.monto,deudaEq(x.origen));
+      if(!m){S.imped=S.imped.filter(y=>y!==x);return}/* el equipo anterior ya pagó todo */
+      S.movs.push({id:'dp-'+k,dp:k,team:idClub(n),fecha:fshort(today),concepto:`Deuda de ${x.nombre} (viene de ${x.origen})`,monto:-m});
+    }else{
+      const c=deudas(cargo.team).find(c=>c.dp===k);
+      if(c&&c.falta<=0)acreditarImp(x,-cargo.monto);
+      else if(c&&c.falta===-cargo.monto&&!juega(TEAMS[cargo.team]?.nombre))S.movs=S.movs.filter(m=>m!==cargo);
+    }
+  });
+  /* si se quitó de impedidos sin pagar, se borra el cargo que había quedado */
+  const vivos=new Set(S.imped.map(claveImp));
+  S.movs=S.movs.filter(m=>!m.dp||vivos.has(m.dp)||S.movs.some(c=>String(c.id||'').startsWith('dc-'+m.dp+'-')));
+  if(JSON.stringify([S.imped,S.movs])===antes)return false;
+  guardarI();guardarSt();return true;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="imp-pago"]');if(!b)return;
+  const x=S.imped.find(y=>claveImp(y)===b.dataset.v);if(!x)return;
+  if(S.impPago!==b.dataset.v){S.impPago=b.dataset.v;render();return}
+  S.impPago=null;const m=x.monto;S.movs=S.movs.filter(c=>c.dp!==claveImp(x));acreditarImp(x,m);guardarI();guardarSt();render();toast(`Pagado. ${x.nombre} ya puede jugar.`)});
+document.addEventListener('change',e=>{if(e.target.id!=='imp-pct')return;const p=Math.round(+e.target.value);if(!(p>0&&p<=100)){toast('Poné un porcentaje entre 1 y 100.');return}S.cfg={...S.cfg,pctDeuda:p};guardarSt();render();toast(`Listo: cada jugador excluido por deuda carga el ${p}%.`)});
 const impedidoP=pid=>S.imped.find(x=>vigente(x)&&(x.pid===pid||(PL[pid]&&PL[pid].dni&&x.dni===PL[pid].dni)));
 const guardarI=()=>{try{localStorage.setItem('impedidos',JSON.stringify(S.imped))}catch(e){}};
 /* videos del canal: título fijo "F8 Sábado · Fecha 3 · Local vs Visitante" */
@@ -1546,6 +1587,7 @@ async function cuentasNube(){
   if(!window.NUBE?.hay()||!window.NUBE.lista()||!ordenado||sincCuentas)return;sincCuentas=true;
   try{
     let PL2={};try{PL2=JSON.parse(localStorage.getItem('planes'))||{}}catch(e){}
+    if(S.role==='dueno'&&saldarImpedidos()&&!document.activeElement?.matches?.('input,select,textarea'))render();
     const C=Object.fromEntries([...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos)))].map(n=>[n,{m:[],g:{},p:PL2[n]||null}]));
     S.movs.forEach(m=>{if(m.cx&&S.fechas.find(f=>f.id===S.cruces.find(x=>x.id===m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob})});
     Object.entries(S.garantias||{}).forEach(([k,v])=>{const c=C[TEAMS[k]?.nombre];if(c&&v)c.g[k]=v});
@@ -2607,7 +2649,7 @@ function reglasRow(t){
 function chequeos(r){
   const out=[];const P=r.pid?PL[r.pid]:Object.values(PL).find(p=>p.dni===r.dni);const t=torneo(TEAMS[r.team].torneo);
   if(r.tipo==='baja'){if(S.dels[r.team]===r.pid)out.push(['bad','Es el delegado: primero hay que asignar otro.']);return out}
-  const imp=impedido(r.dni);if(imp)out.push(['bad',`Está impedido por ${imp.motivo.toLowerCase()} desde ${imp.desde}. Lo reconoce por su ID único aunque venga con otro equipo.`]);
+  const imp=impedido(r.dni);if(imp)out.push(['bad',imp.monto>0?`Debe ${money(imp.monto)} de ${imp.origen}. Puede anotarse (la deuda pasa al equipo), pero no juega hasta pagarla.`:`Está impedido por ${imp.motivo.toLowerCase()} desde ${imp.desde}. Lo reconoce por su ID único aunque venga con otro equipo.`]);
   if(P&&P.teams.some(x=>x!==r.team&&TEAMS[x]&&TEAMS[x].torneo===t.id))out.push(['bad',`Está duplicado: ya juega en ${TEAMS[P.teams.find(x=>x!==r.team&&TEAMS[x].torneo===t.id)].nombre}, en este mismo torneo.`]);
   if(r.dni&&r.dni.startsWith('45'))out.push(['bad','Tiene 16 años: no cumple la edad mínima del torneo (18, de ejemplo).']);
   if(!out.length)out.push(['good',P?'Está habilitado y no juega en otro equipo de este torneo.':'Se registró con su DNI y está habilitado.']);
@@ -2622,8 +2664,8 @@ function vPlReq(){
 function vImped(){
   const L=scopeT(),T=S.impTeam;
   return`<section class="card"><h3>Lista de impedidos</h3><p class="muted" style="margin:6px 0 4px">Jugadores que no pueden jugar en ningún equipo, por deuda o conflicto. La sanción dura 1 año. Como cada uno tiene un ID único, si se anota con otro equipo la app lo frena igual.</p>
-  <ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.dni?'DNI '+fdni(x.dni):'sin DNI'} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}</small></div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
-  ${T?`<form data-f="impteam" data-id="${T}" style="margin-top:10px"><div class="dayh">Impedir jugadores de ${esc(TEAMS[T].nombre)}</div><p class="hint">Están todos marcados. Destildá a los que no quieras impedir.</p>
+  ${S.role==='dueno'?`<label for="imp-pct">Porcentaje de la deuda que carga cada jugador excluido</label><input id="imp-pct" type="number" min="1" max="100" value="${pctDeuda()}">`:''}<ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.dni?'DNI '+fdni(x.dni):'sin DNI'} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>${x.monto>0?`<strong>Tiene que pagar ${money(x.monto)}</strong> (${x.pct}% de la deuda de ${esc(x.origen)}). No juega hasta pagarlo.${S.movs.some(m=>m.dp===claveImp(x))?' Ya está cargado a '+esc(TEAMS[S.movs.find(m=>m.dp===claveImp(x)).team]?.nombre||'su equipo')+'.':''}`:`Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}`}</small>${x.monto>0&&S.role==='dueno'?`<p style="margin:4px 0 0"><button type="button" class="link" data-a="imp-pago" data-v="${esc(claveImp(x))}">${S.impPago===claveImp(x)?'Tocá de nuevo para confirmar el pago':'Marcar como pagado'}</button></p>`:''}</div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
+  ${T?`<form data-f="impteam" data-id="${T}" style="margin-top:10px"><div class="dayh">Impedir jugadores de ${esc(TEAMS[T].nombre)}</div><p class="hint">Están todos marcados. Destildá a los que no quieras impedir.</p>${deudaEq(TEAMS[T].nombre)?`<div class="alert bad">El equipo debe ${money(deudaEq(TEAMS[T].nombre))}. Si el motivo es Deuda, cada jugador carga el ${pctDeuda()}%: ${money(deudaEq(TEAMS[T].nombre)*pctDeuda()/100)}.</div>`:'<p class="hint">El equipo no registra deuda.</p>'}
     ${ROSTER[T].map(p=>`<label class="chk"><input type="checkbox" class="imp-p" value="${p}" checked>${esc(PL[p].nombre)}</label>`).join('')}
     <label for="im-mot">Motivo</label><select id="im-mot"><option>Deuda</option><option>Conflicto</option></select>
     <div class="sp"></div><div class="row"><button class="btn bad" type="submit">Impedir a los marcados</button><button class="btn sec" type="button" data-a="imp-x">Cancelar</button></div></form>`
@@ -3252,7 +3294,7 @@ document.addEventListener('submit',e=>{
   if(f==='impteam'){const T=e.target.dataset.id,ps=[...document.querySelectorAll('.imp-p:checked')].map(x=>x.value),mot=$('#im-mot').value;
     if(!ps.length){toast('Marcá al menos un jugador.');return}
     ps.forEach(p=>{if(!S.imped.some(x=>x.pid===p))S.imped.push({id:p,pid:p,nombre:PL[p].nombre,dni:PL[p].dni||'',motivo:mot,desde:fdate(today),hasta:unAnio(today),eq:TEAMS[T].nombre})});
-    S.impTeam=null;guardarI();render();toast(`Impediste a ${ps.length} ${ps.length===1?'jugador':'jugadores'} de ${TEAMS[T].nombre}. Si se anotan con otro equipo, la app los frena.`);return}
+    S.impTeam=null;saldarImpedidos();guardarI();render();toast(`Impediste a ${ps.length} ${ps.length===1?'jugador':'jugadores'} de ${TEAMS[T].nombre}. Si se anotan con otro equipo, la app los frena.`);return}
   if(f==='newt'){const n=(S.draft['t-nombre']||'').trim(),eq=parseInt(S.draft['t-equipos']||'8',10);
     if(!n){S.err='Ponele un nombre al torneo.';render();return}
     if(!(eq>=4&&eq<=20)){S.err='Poné entre 4 y 20 equipos.';render();return}
