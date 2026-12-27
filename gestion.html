@@ -3696,11 +3696,15 @@ function faltan(pid,c){
 /* avisos al celular: partidos que recién arrancaron o recién terminaron (lo llama la subida del fixture) */
 window.avisarPartidos=async(antes,ahora)=>{try{
   const items=[];
-  Object.entries(ahora.r||{}).forEach(([id,r])=>{const a=(antes.r||{})[id]||{},tipo=r.ok&&!a.ok?'fin':r.vivo&&!r.ok&&!a.vivo?'vivo':'';if(!tipo)return;
+  Object.entries(ahora.r||{}).forEach(([id,r])=>{const a=(antes.r||{})[id]||{};let tipo=r.ok&&!a.ok?'fin':r.vivo&&!r.ok&&!a.vivo?'vivo':'';
+    /* gol: con el partido en vivo, subió el marcador de alguno */
+    let gol=-1;if(!tipo&&r.vivo&&!r.ok&&a.vivo){const k=(ahora.c||[]).find(x=>x.id===id);if(k&&TEAMS[k.home]&&TEAMS[k.away]){const n=marcadorDe(k,r),v=marcadorDe(k,a);gol=n[0]>v[0]?0:n[1]>v[1]?1:-1;if(gol>=0)tipo='gol'}}
+    if(!tipo)return;
     const c=(ahora.c||[]).find(x=>x.id===id);if(!c||!TEAMS[c.home]||!TEAMS[c.away])return;
     const h=TEAMS[c.home].nombre,v=TEAMS[c.away].nombre,t=(torneo(c.t)||{}).nombre||'';let texto=`${h} vs ${v}`;
     if(tipo==='fin'){const[x,y]=marcadorDe(c,r),p=x===y&&r.ps?` (penales ${r.ps[c.home]}-${r.ps[c.away]})`:'';texto=`${h} ${x} - ${y} ${v}${p}`}
-    items.push({id,tipo,texto:t?`${texto} · ${t}`:texto})});
+    const extra={};if(tipo==='gol'){const[x,y]=marcadorDe(c,r);texto=`${h} ${x} - ${y} ${v}`;extra.equipo=gol?v:h;extra.marca=x+'-'+y}
+    items.push({id,tipo,...extra,texto:t?`${texto} · ${t}`:texto})});
   if(items.length)await fetch(NUBE.url+'/functions/v1/avisos',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({accion:'partidos',items})});
 }catch(e){}};
 const marcador=c=>marcadorDe(c,S.res[c.id]);

@@ -2222,13 +2222,19 @@ async function avisoCel(preguntar){
     if(Notification.permission!=='granted')return'denegado';
     const llamar=async d=>{const r=await fetch('https://xkgcvuidcfdhopidakdz.supabase.co/functions/v1/avisos',{method:'POST',headers:{apikey:'sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL','Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;return r.json()};
     const reg=await navigator.serviceWorker.ready,torneos=favoritos().flatMap(grupoCopa);
+    const crear=async()=>{const k=(await llamar({accion:'clave'})).clave;
+      return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))})};
     let sub=await reg.pushManager.getSubscription();
-    if(!sub){if(!torneos.length)return'';const k=(await llamar({accion:'clave'})).clave;
-      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))})}
-    await llamar({accion:'suscribir',sub:sub.toJSON(),torneos});return'ok';
+    if(!sub){if(!torneos.length)return'';sub=await crear()}
+    let r=await llamar({accion:'suscribir',sub:sub.toJSON(),torneos});
+    /* el registro del celular venció: se arma uno nuevo */
+    if(r.renovar){await sub.unsubscribe();sub=await crear();r=await llamar({accion:'suscribir',sub:sub.toJSON(),torneos})}
+    return r.ok?'ok':'error';
   }catch(x){return'error'}
 }
+/* al abrir la app o volver a ella, se confirma que el celular siga anotado */
 addEventListener('load',()=>{if(favoritos().length)avisoCel(false)});
+addEventListener('visibilitychange',()=>{if(!document.hidden&&favoritos().length)avisoCel(false)});
 function vMarcador(){
   const f=S.mfil||'todos',L=[];
   TORNEOS.concat(NUEVOS).filter(verT).forEach(t=>FIX[t.id].filter(F=>F.nombre).forEach(F=>F.partidos.forEach((m,mi)=>{
