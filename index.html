@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-192.png"><meta name="theme-color" content="#0f1015">
+<head><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-192.png"><meta name="theme-color" content="#0f1015"><script>if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La Caprichosa</title>
@@ -498,7 +498,7 @@ C.boton=()=>`<button type="button" class="ing-b fuerte" data-g="google">Iniciar 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-g]');if(!b)return;
   const g=b.dataset.g;
-  if(g==='google')location.href=B+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname);
+  if(g==='google')location.href=B+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname.replace(/index\.html$/,''));
   if(g==='salir'){C.cerrar();error='';repintar()}
   if(g==='reintentar'){estado='cargando';repintar();cargar()}
 });
