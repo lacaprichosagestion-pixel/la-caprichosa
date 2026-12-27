@@ -490,9 +490,9 @@ C.vista=()=>{
   if(perfil)return caja(`<h2>Hola, ${h(perfil.nombre)}</h2><p>Tu cuenta está creada.</p><p>Número de jugador<br><strong style="font-size:26px">LC-${String(perfil.numero).padStart(5,'0')}</strong></p><p class="ing-nota">${h(user.email)}</p>${resultados}${link('salir','Cerrar sesión')}`);
   return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
     <button type="button" class="ing-b" data-g="dni">${borrador.leido?'Volver a escanear':'Escanear mi DNI'}</button>
-    <p class="ing-nota">${borrador.leido&&borrador.leido===borrador.dni?'Datos leídos de tu DNI. Revisá que estén bien.':'Con la cámara se completan solos. Si no lee, escribilos.'}</p>
+    <p class="ing-nota">${borrador.leido&&borrador.leido===borrador.dni?'Datos leídos de tu DNI. Revisá que estén bien.':'Es obligatorio: el documento se toma del código de tu DNI.'}</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
-    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Sin puntos" maxlength="11" value="${h(borrador.dni)}">
+    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Se completa al escanear" readonly value="${h(borrador.dni)}">
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>
     ${error?`<div class="err">${h(error)}</div>`:''}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button>${link('salir','Cancelar')}</form>`;
 };
@@ -514,7 +514,7 @@ document.addEventListener('submit',async e=>{
   const nombre=borrador.nombre.trim().replace(/\s+/g,' '),dni=borrador.dni.replace(/[.\s]/g,'');
   const falla=t=>{error=t;repintar()};
   if(nombre.length<5||!nombre.includes(' '))return falla('Escribí tu nombre y apellido.');
-  if(!/^\d{7,9}$/.test(dni))return falla('Escribí tu documento, sin puntos.');
+  if(!/^\d{7,9}$/.test(dni)||borrador.leido!==dni)return falla('Tenés que escanear tu DNI.');
   if(!borrador.ok)return falla('Tenés que aceptar para crear la cuenta.');
   enviando=true;
   try{
@@ -748,7 +748,7 @@ const AJENO=addP('f11s-3');
 TORNEOS.forEach(t=>t.equipos.forEach((_,i)=>{const id=tid(t,i);if(ROSTER[id])return;ROSTER[id]=JUGADOR.equipos.includes(id)?[JUGADOR.id]:[];while(ROSTER[id].length<9)ROSTER[id].push(addP(id))}));
 JUGADOR.equipos.filter(id=>id!=='f8s-0').forEach(id=>{ROSTER[id]=ROSTER[id].map(p=>p===JUGADOR.id?addP(id):p)});
 JUGADOR.equipos=['f8s-0'];PL[JUGADOR.id].teams=['f8s-0'];
-TEAMS['alb-0']={id:'alb-0',nombre:'Albiceleste',torneo:'f8s',color:'#4a9fe0',c2:'#ffffff'};ROSTER['alb-0']=Array.from({length:9},()=>addP('alb-0'));
+if(!window.LIMPIA){TEAMS['alb-0']={id:'alb-0',nombre:'Albiceleste',torneo:'f8s',color:'#4a9fe0',c2:'#ffffff'};ROSTER['alb-0']=Array.from({length:9},()=>addP('alb-0'));}
 const HX=['Sporting Tablón','Los Galácticos','Deportivo Asado','La Banda del Sur','Defensores del Asado','Atlético Baldosa','Barrio Norte FC','Racing de Lugano'].map((n,i)=>{const id='hx-'+i;TEAMS[id]={id,nombre:n,torneo:'f8s',color:['#2f8f4e','#7b3fc4','#2f6fd6','#c8432b','#b98a12'][i%5]};ROSTER[id]=Array.from({length:9},()=>addP(id));return id});
 /* escudos, planteles y cuentas que se editan en Gestión */
 function leerEq(){try{return JSON.parse(localStorage.getItem('equipos'))||{}}catch(e){return{}}}
@@ -2157,7 +2157,8 @@ const HIST_=[{id:'h-f8-ap26',base:'f8s',anio:2026,nombre:'F8 Sábado · Apertura
 ...[['h-f8m-ap25','f8m',2025,'F8 Semanal · Apertura'],['h-f8m-cl25','f8m',2025,'F8 Semanal · Clausura'],['h-f8m-ap26','f8m',2026,'F8 Semanal · Apertura'],['h-f8d-ap26','f8s',2026,'F8 Domingo · Apertura']].map(([i,b,y,n])=>[i,b,y,n,'alb-0',['alb-0',...[0,1,2,3,4].map(k=>b+'-'+k)]])]
 .map(([id,base,anio,nombre,champ,eq])=>({id,base,anio,nombre,champ,eq,nueva:true})).concat(
 [['h-f8-co24',2024,'F8 Sábado · Copa de Oro','oro'],['h-f8-cp25',2025,'F8 Sábado · Copa de Plata','plata'],['h-f8-b23',2023,'F8 Sábado · Apertura','asc']].map(([id,anio,nombre,k])=>({id,base:'f8s',anio,nombre,champ:'f8s-0',k,nueva:true}))));
-const HIST=HIST_.filter(h=>['f8s-0','alb-0'].includes(h.champ));
+/* con datos reales no hay historial de ejemplo: los títulos salen solo de torneos cargados y terminados */
+const HIST=window.LIMPIA?[]:HIST_.filter(h=>['f8s-0','alb-0'].includes(h.champ));
 /* torneos terminados de ejemplo. Liga: Primera y Segunda, todos contra todos. Copa: grupos y eliminación. */
 const S8=[0,1,2,3,4,5].map(i=>'f8s-'+i),M8=[0,1,2,3,4,5].map(i=>'f8m-'+i);
 const esCopaHist=h=>h.k==='oro'||h.k==='plata'||h.k==='desafio';
@@ -2380,13 +2381,13 @@ function vEquipoPub(id){
   ${tab!=='his'?'':anios.map(y=>`<div class="h-anio"><strong>${y}</strong></div>${P.filter(p=>p.anio===y).map(p=>{const r=fila(p),camp=C.some(c=>c.hid===p.tid),J=jugaron(p),pos=p.tabla.findIndex(x=>x.id===p.team)+1;
     return`<article class="h-card${camp?' win':p.fin||p.baja?'':' on'}"><header>${crest(t,38)}<div><strong>${esc(p.nombre)}${p.div?' · '+nombreDiv(p.div):''}</strong><small>${p.ingreso?'Ingresó en '.replace('en ',/^\d/.test(p.ingreso)?'el ':'en ')+esc(p.ingreso):'Sin fecha de ingreso registrada'}</small></div></header>
     ${p.baja?`<div class="alert"><span>${p.baja.por?`🔁 Salió del torneo desde la ${esc(p.baja.desde)}. Lo reemplazó ${esc(p.baja.por)}.`:`⚠️ <strong>Dado de baja</strong> de este torneo desde la ${esc(p.baja.desde)}.`}</span></div>`:p.entro?`<div class="alert"><span>🔁 Entró en reemplazo de ${esc(p.entro.por)} desde la ${esc(p.entro.desde)}.</span></div>`:''}
-    ${p.baja?'':camp?'<span class="h-camp">🏆 Campeón</span>':p.fin?`<span class="h-camp">Terminó ${pos}°</span>`:enJuego+(r.pj&&p.tipo!=='Copa de liga'?` <span class="h-camp">Va ${pos}°</span>`:'')}
+    ${p.baja?'':camp?'<span class="h-camp">🏆 Campeón</span>':p.fin||torneo(p.tid)&&terminado(torneo(p.tid))?`<span class="h-camp">${p.tipo==='Copa de liga'?'Terminado':'Terminó '+pos+'°'}</span>`:enJuego+(r.pj&&p.tipo!=='Copa de liga'?` <span class="h-camp">Va ${pos}°</span>`:'')}
     <div class="h-num seis">${n(r.pj,'PJ')}${n(r.g,'G')}${n(r.e,'E')}${n(r.p,'P')}${n(r.fija?'—':r.gf,'GF')}${n(r.fija?'—':r.gc,'GC')}</div>
     ${J.length?`<details><summary>Jugadores del torneo · ${J.length}</summary><ul class="list">${J.map(x=>{const q=(FIRMAS[p.tid]||{})[x]||0;return`<li><div><strong>${jl(x,p.team,p.fin?p.fin.base:p.tid)}</strong><small>${x}${p.fin?'':q?` · ✓ firmó ${q} ${q===1?'partido':'partidos'}`:' · en el plantel'}</small></div></li>`}).join('')}</ul></details>`:''}
     <button type="button" class="link" data-a="copa" data-v="${p.tid}">Ver tabla</button></article>`}).join('')}`).join('')}
   <section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${C.length} ${C.length===1?'título':'títulos'}</h3>${vitrina(C)}</section>
   <h3 class="h-tit">Plantel actual · ${ROSTER[id].length}</h3>${ROSTER[id].map(pid=>`<button class="team" data-a="nav" data-k="ij" data-v="${pid}">${av(PL[pid],40)}<div><strong>${esc(PL[pid].nombre)}</strong><small>${impedidoP(pid)?'⛔ Impedido':'Ver estadísticas'}</small></div></button>`).join('')}
-  <p class="hint">Los torneos terminados y las fechas de ingreso de este prototipo son de ejemplo.</p>`;
+  ${window.LIMPIA?'':'<p class="hint">Los torneos terminados y las fechas de ingreso de este prototipo son de ejemplo.</p>'}`;
 }
 
 /* ---------- buscador ---------- */

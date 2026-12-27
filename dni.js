@@ -31,7 +31,7 @@ window.LEER_DNI=listo=>{
     <video playsinline muted style="width:100%;max-height:55vh;object-fit:contain;background:#000;border-radius:12px"></video>
     <p data-aviso style="margin:0;font-size:14px;color:#ffb27a" aria-live="polite">Abriendo la cámara…</p>
     <label class="ing-b" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin:0">Sacar una foto del código<input type="file" accept="image/*" capture="environment" hidden></label>
-    <button type="button" class="ing-b" data-cerrar>Completar a mano</button>`;
+    <button type="button" class="ing-b" data-cerrar>Cancelar</button>`;
   document.body.append(d);
   const v=d.querySelector('video'),aviso=t=>d.querySelector('[data-aviso]').textContent=t;
   let flujo=null,fin=false;
@@ -39,7 +39,7 @@ window.LEER_DNI=listo=>{
   const probar=R=>{
     if(fin)return true;
     for(const r of R){const p=datos(r.text);if(p){cerrar();listo(p);return true}}
-    if(R.length)aviso('Leí un código pero no es el formato que conozco. Probá con el otro lado o completá a mano.');
+    if(R.length)aviso('Leí un código pero no es el formato que conozco. Probá con el otro lado del DNI.');
     return false;
   };
   d.querySelector('[data-cerrar]').onclick=cerrar;
@@ -48,12 +48,12 @@ window.LEER_DNI=listo=>{
     aviso('Leyendo la foto…');
     try{await cargar();const img=await createImageBitmap(f);const R=await leer(img,img.width,img.height);
       if(!probar(R)&&!R.length)aviso('No pude leer esa foto. Que el código se vea entero, con luz y sin reflejos.')}
-    catch(x){aviso('No se pudo leer. Completá tus datos a mano.')}
+    catch(x){aviso('No se pudo leer. Probá de nuevo.')}
   };
   (async()=>{
-    try{await cargar()}catch(e){return aviso('No se pudo cargar el lector. Completá a mano.')}
+    try{await cargar()}catch(e){return aviso('No se pudo cargar el lector. Revisá la conexión y probá de nuevo.')}
     try{flujo=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false})}
-    catch(e){return aviso('No se pudo abrir la cámara. Sacá una foto o completá a mano.')}
+    catch(e){return aviso('No se pudo abrir la cámara. Dale permiso o sacá una foto del código.')}
     if(fin)return flujo.getTracks().forEach(t=>t.stop());
     v.srcObject=flujo;v.play().catch(()=>{});aviso('Buscando el código…');
     const vuelta=async()=>{
