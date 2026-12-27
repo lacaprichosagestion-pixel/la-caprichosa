@@ -3,7 +3,7 @@
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return;
   const gestion=/gestion/.test(location.pathname),nombre=gestion?'La Caprichosa · Gestión':'La Caprichosa';
-  const icono=gestion?'icono-gestion-192.png':'icono-192.png';
+  const icono=gestion?'icono-gestion-192.png?v=2':'icono-192.png?v=2';
   const iphone=/iphone|ipad|ipod/i.test(navigator.userAgent);
   let pedido=null,caja=null,cerrado=false;
   const sacar=()=>{caja&&caja.remove();caja=null};
