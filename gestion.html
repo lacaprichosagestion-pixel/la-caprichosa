@@ -117,6 +117,11 @@ details p{color:var(--mut);padding-bottom:6px}
 .alert.good{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
 .receipt{background:var(--bg);border:1.5px dashed var(--line);border-radius:12px;padding:12px;font-size:14px;margin:10px 0}
 .receipt img{max-width:100%;max-height:260px;display:block;margin:0 auto;border-radius:8px}
+.ver-comp{display:block;width:100%;border:0;background:none;padding:0;cursor:zoom-in;color:var(--mut);font:inherit;margin-bottom:8px}
+#visor{position:fixed;inset:0;z-index:2147483100;background:#000;overflow:auto;display:flex;align-items:flex-start}
+#visor img{width:100%;margin:auto;display:block;cursor:zoom-in;pointer-events:auto!important}
+#visor.zoom img{width:260%;max-width:none;margin:0;cursor:zoom-out}
+#visor button{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;border:0;border-radius:999px;background:#fff;color:#111;font:700 15px system-ui,sans-serif;padding:10px 16px;cursor:pointer}
 .receipt .rk{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .receipt .rk span{color:var(--mut)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
@@ -1510,7 +1515,7 @@ function alerts(c){
 const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team].torneo),A=alerts(c),t=ins?{nombre:c.nombre,color:'#555'}:TEAMS[c.team];
    return`<article class="card"><div class="row" style="flex-wrap:nowrap;align-items:center">${crest(t)}<div style="flex:1"><strong>${esc(t.nombre)}</strong><div class="muted" style="font-size:14px">${esc(to.nombre)} · ${ins?'inscripción online'+(c.ref?`, la trajo ${esc(TEAMS[c.ref].nombre)} (50% a los dos)`:''):'debe '+money(Math.min(saldo(c.team),0))}</div></div><span class="pill ${ins?'or':'rev'}">${ins?'Inscripción':'En revisión'}</span></div>
    ${A.map(([k,x])=>`<div class="alert ${k}">${esc(x)}</div>`).join('')}
-   <div class="receipt">${IMGS[c.id]?.startsWith('data:application/pdf')?`<a class="link" href="${IMGS[c.id]}" download="comprobante.pdf">Descargar comprobante (PDF)</a>`:IMGS[c.id]?`<img src="${IMGS[c.id]}" alt="Comprobante subido">`:c.archivo?`<p class="muted">Archivo adjunto: ${esc(c.archivo)}</p>`:''}
+   <div class="receipt">${IMGS[c.id]?.startsWith('data:application/pdf')?`<a class="link" href="${IMGS[c.id]}" download="comprobante.pdf">Descargar comprobante (PDF)</a>`:IMGS[c.id]?`<button type="button" class="ver-comp" data-ver="${esc(c.id)}"><img src="${IMGS[c.id]}" alt="Comprobante subido">Tocá la imagen para verla grande</button>`:c.archivo?`<p class="muted">Archivo adjunto: ${esc(c.archivo)}</p>`:''}
     ${ins&&c.deleg?`<div class="rk"><span>Delegado</span><span style="color:inherit">${esc(c.deleg.nombre)}</span></div><div class="rk"><span>DNI</span><span style="color:inherit">${esc(fdni(c.deleg.dni))}</span></div>`:''}<div class="rk"><span>Monto</span><strong>${money(c.monto)}</strong></div><div class="rk"><span>Medio</span><span style="color:inherit">${esc(c.medio)}</span></div>${c.op?`<div class="rk"><span>N° de operación</span><span style="color:inherit">${esc(c.op)}</span></div>`:''}<div class="rk"><span>Cargó</span><span style="color:inherit">${esc(c.quien)} · ${c.fecha}</span></div></div>
    ${S.rechazo===c.id?`<form data-f="rech" data-id="${c.id}"><label for="motivo">Motivo del rechazo (lo ve el equipo)</label>
      <div class="chips">${['No entró la plata','Operación repetida','Monto distinto','No se lee'].map(x=>`<button type="button" class="chip" data-a="motivo" data-v="${x}" aria-pressed="${(S.draft.motivo||'')===x}">${x}</button>`).join('')}</div>
@@ -1653,7 +1658,7 @@ async function cuentasNube(){
     for(const r of L){
       if(TEAMS[r.team]?.nombre!==r.equipo)continue;
       const id='app-'+r.id,c=S.comps.find(x=>x.id===id);
-      if(r.img&&!IMGS[id]){IMGS[id]=r.img;nuevo=true}
+      if(r.img&&!IMGS[id]&&c?.estado!=='ok'){IMGS[id]=r.img;nuevo=true}
       if(!c){S.comps.push({id,team:r.team,monto:r.monto,medio:r.medio,op:r.op||'',fecha:fshort(new Date(r.creado)),quien:r.quien||'',estado:'rev',archivo:r.archivo||'',nube:r.id});nuevo=true}
       else if(c.estado!=='rev')await NUBE.api('comprobantes?id=eq.'+r.id+'&estado=eq.rev',{method:'PATCH',body:JSON.stringify({estado:c.estado==='ok'?'ok':'rech',motivo:String(c.motivo||'').slice(0,120)||null})});
     }
@@ -1662,6 +1667,11 @@ async function cuentasNube(){
   finally{sincCuentas=false}
 }
 setTimeout(cuentasNube,5000);setInterval(cuentasNube,7000);
+/* el comprobante a pantalla completa: un toque en la imagen acerca o aleja */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-ver]');
+  if(b&&IMGS[b.dataset.ver]){const v=document.createElement('div');v.id='visor';v.innerHTML='<img alt="Comprobante"><button type="button">Cerrar ✕</button>';v.querySelector('img').src=IMGS[b.dataset.ver];document.body.appendChild(v);return}
+  const v=e.target.closest('#visor');if(!v)return;if(e.target.closest('button'))v.remove();else if(e.target.tagName==='IMG')v.classList.toggle('zoom')});
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="ir-pagos"]'))go(()=>{S.tab='caja';S.cs='pagos'})});
 function vStaff(){
   const enCaja=S.role==='dueno',P=S.comps.filter(c=>c.estado==='rev'&&compScope(c)&&(S.role!=='encargado'||c.medio==='Efectivo')&&!(enCaja&&c.kind==='insc')),hoy=fshort(today),nI=enCaja?inscPend().length:0;
@@ -3179,7 +3189,7 @@ document.addEventListener('click',e=>{
   if(a==='del-assign'){const nu=$('#dl-to').value,old=S.dels[v];S.dels[v]=nu;delete S.trans[v];S.delEdit=null;render();toast(`${PL[nu].nombre} es el nuevo delegado de ${TEAMS[v].nombre}. ${PL[old].nombre} dejó de serlo.`)}
   /* comprobantes */
   if(a==='aprobar'&&S.role==='encargado'&&S.comps.find(x=>x.id===v)?.medio!=='Efectivo')return toast('Las transferencias las aprueba el dueño.');
-  if(a==='aprobar')go(()=>{const c=S.comps.find(x=>x.id===v);c.estado='ok';anotarComp(c);if(c.kind==='insc'&&!todosClubes().includes(c.nombre))crearClub(c.nombre,c.deleg||null,c.mod);
+  if(a==='aprobar')go(()=>{const c=S.comps.find(x=>x.id===v);c.estado='ok';delete IMGS[v];anotarComp(c);if(c.kind==='insc'&&!todosClubes().includes(c.nombre))crearClub(c.nombre,c.deleg||null,c.mod);
     if(c.kind==='insc'){S.inscs.push({nombre:c.nombre,torneo:c.torneo,ref:c.ref,fecha:fshort(today),online:true});anotarEnTorneo();movsInsc();const falta=(+torneo(c.torneo)?.insc||0)-c.monto;toast(`Inscripción aprobada. ${c.nombre} quedó en ${torneo(c.torneo)?.nombre}${falta>0?' y debe '+money(falta):''}.`);return}
     S.movs.push({team:c.team,fecha:fshort(today),concepto:'Comprobante aprobado',monto:c.monto,medio:c.medio,op:c.op,aprob:1});const s=saldo(c.team);toast(`Acreditado. ${TEAMS[c.team].nombre} ${s<0?'debe '+money(s):'quedó al día'}.`)});
   if(a==='rechazar'){S.rechazo=v;S.draft.motivo='';render()}
