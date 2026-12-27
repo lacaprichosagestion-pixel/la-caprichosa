@@ -3068,7 +3068,7 @@ document.addEventListener('click',e=>{
 });
 
 /* las noticias duran 4 días */
-const vigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
+const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
 function vNoticias(){
   const ins=S.inscs.filter(x=>scopeT().some(t=>t.id===x.torneo));
   return`<section class="card"><h3>Avisos · inscripciones nuevas</h3><ul class="list">${ins.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${esc(torneo(x.torneo).nombre)} · ${x.fecha}${x.online?' · por la app':' · dato de ejemplo'}</small></div></li>`).join('')||'<li>No hay inscripciones nuevas.</li>'}</ul></section><h2>Noticias</h2><form data-f="noticia" class="card"><label for="nt">Título</label><input id="nt" maxlength="80" value="${esc(S.draft.nt||'')}">${emojis('nt')}<label for="nc">Texto</label><textarea id="nc" rows="4">${esc(S.draft.nc||'')}</textarea>${emojis('nc')}
@@ -3076,7 +3076,7 @@ function vNoticias(){
   ${FOTOS.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${FOTOS.map((f,i)=>`<div style="position:relative"><img src="${f.url}" alt="Foto ${i+1}" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block"><button type="button" class="mini" data-a="n-quitar" data-v="${i}" aria-label="Sacar foto" style="position:absolute;top:2px;right:2px">×</button></div>`).join('')}</div>`:''}
   <div class="sp"></div><button class="btn" type="submit">${publicando?'Publicando…':'Publicar noticia'}</button></form>
   <p class="hint">Cada noticia se ve durante 4 días.</p>
-  ${S.news.map((n,i)=>vigente(n)?noticiaCard(n,`<button class="link" data-a="nborrar" data-v="${i}">Borrar</button>`):'').join('')}`;
+  ${S.news.map((n,i)=>noticiaVigente(n)?noticiaCard(n,`<button class="link" data-a="nborrar" data-v="${i}">Borrar</button>`):'').join('')}`;
 }
 /* fotos elegidas, todavía sin publicar */
 let FOTOS=[],publicando=false;
@@ -3115,7 +3115,7 @@ document.addEventListener('submit',async e=>{
   try{
     const i=[];for(const f of FOTOS)i.push(await subirFoto(f.blob));
     delete S.draft.nt;delete S.draft.nc;FOTOS=[];publicando=false;
-    go(()=>{S.news=S.news.filter(vigente);S.news.unshift({t,c,f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
+    go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
   }catch(x){publicando=false;quieto(()=>{});toast('No se pudieron subir las fotos. Revisá la conexión y tocá Publicar de nuevo.')}
 });
 document.addEventListener('click',e=>{
