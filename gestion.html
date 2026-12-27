@@ -414,15 +414,25 @@ function campeon(ids,J,des){
 }
 /* Copa de la Liga: grupos y eliminación directa desde cuartos */
 const FASES={g:'Fase de grupos','4':'Cuartos de final','2':'Semifinal','1':'Final'};
+/* con 3 grupos pasan los 2 primeros de cada uno y los 2 mejores terceros; el mejor juega con el último
+   clasificado y se evita que se crucen dos del mismo grupo */
+function cuartosDe3(tablas){
+  const mejor=(a,b)=>b.pts-a.pts||b.dg-a.dg||b.gf-a.gf;
+  const puesto=n=>tablas.map((T,g)=>T[n]&&{...T[n],grupo:g}).filter(Boolean).sort(mejor);
+  const S=puesto(0).concat(puesto(1),puesto(2).slice(0,2)),altos=[S[0],S[3],S[1],S[2]],bajos=[S[7],S[4],S[6],S[5]];
+  const perms=L=>L.length<2?[L]:L.flatMap((x,i)=>perms(L.filter((_,j)=>j!==i)).map(r=>[x,...r]));
+  const orden=perms(bajos).find(P=>P.every((x,i)=>x.grupo!==altos[i].grupo))||bajos;
+  return altos.map((x,i)=>[x.id,orden[i].id]);
+}
 function copaInfo(t,M){
-  const ng=t.ng||2,ids=t.equipos.map((_,i)=>tid(t,i)),grupo=i=>{const v=(t.gr||{})[TEAMS[i].nombre];return v!=null&&v<ng?v:ids.indexOf(i)%ng},q=8/ng;
+  const ng=t.ng||2,ids=t.equipos.map((_,i)=>tid(t,i)),grupo=i=>{const v=(t.gr||{})[TEAMS[i].nombre];return v!=null&&v<ng?v:ids.indexOf(i)%ng},q=ng===3?2:8/ng;
   const G=Array.from({length:ng},(_,g)=>ids.filter(i=>grupo(i)===g)),P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   const tablas=G.map(L=>{const T=Object.fromEntries(L.map(i=>[i,{id:i,pj:0,pts:0,dg:0,gf:0,gc:0,vs:{}}]));P.forEach(m=>{if(!T[m.h]||!T[m.a])return;[[m.h,m.x,m.y],[m.a,m.y,m.x]].forEach(([i,f,c])=>{const o=i===m.h?m.a:m.h,g=f>c?3:f===c?1:0;T[i].pj++;T[i].pts+=g;T[i].dg+=f-c;T[i].gf+=f;T[i].gc+=c;T[i].vs[o]=(T[i].vs[o]||0)+g})});return ordenar(Object.values(T),t.reg?.des||'h2h')});
-  const completo=G.every(L=>L.length>=q&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
+  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
   const gan=(f,p)=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0])));return!m?null:m.x>m.y?m.h:m.y>m.x?m.a:m.pen||null};
   const ll={4:[],2:[],1:[]};let campeon=null;
   if(completo){const p=(g,n)=>tablas[g][n-1].id;
-    ll[4]=ng===2?[[p(0,1),p(1,4)],[p(1,2),p(0,3)],[p(1,1),p(0,4)],[p(0,2),p(1,3)]]:[[p(0,1),p(1,2)],[p(2,1),p(3,2)],[p(1,1),p(0,2)],[p(3,1),p(2,2)]];
+    ll[4]=ng===3?cuartosDe3(tablas):ng===2?[[p(0,1),p(1,4)],[p(1,2),p(0,3)],[p(1,1),p(0,4)],[p(0,2),p(1,3)]]:[[p(0,1),p(1,2)],[p(2,1),p(3,2)],[p(1,1),p(0,2)],[p(3,1),p(2,2)]];
     const w4=ll[4].map(x=>gan('4',x));[[0,1],[2,3]].forEach(([a,b])=>{if(w4[a]&&w4[b])ll[2].push([w4[a],w4[b]])});
     const w2=ll[2].map(x=>gan('2',x));if(ll[2].length===2&&w2[0]&&w2[1])ll[1].push([w2[0],w2[1]]);
     if(ll[1].length)campeon=gan('1',ll[1][0]);
@@ -2021,8 +2031,9 @@ function crearCopas(){
   if(S.creados.some(y=>y.de===o.id&&y.copa&&!y.ej)){S.err='Las copas de ese torneo ya están creadas.';return}
   const P=posiciones(torneo(o.id)),base=Date.now();
   ['oro','plata'].forEach((k,j)=>{const[a,b]=[P[0][k],P[1][k]],equipos=[],gr={};
-    for(let i=0;i<Math.max(a.length,b.length);i++)[a[i],b[i]].forEach((x,d)=>{if(x){equipos.push(x);gr[x]=(i+d)%2}});
-    S.creados.push({mod:n.mod,temp:n.temp,tipo:'Copa de liga',anio:o.anio,id:'n'+(base+j),copa:k,de:o.id,turno:o.turno,equipos,gr,ng:2,sede:n.sede||o.sede,dow:n.dow??o.dow,precio:o.precio,insc:o.insc,garantia:o.garantia,reg:o.reg})});
+    for(let i=0;i<Math.max(a.length,b.length);i++)[a[i],b[i]].forEach((x,d)=>{if(x){equipos.push(x)}});
+    const ng=equipos.length>8?3:2;equipos.forEach((x,j)=>{gr[x]=ng===3?(j%6<3?j%3:2-j%3):(Math.floor(j/2)+j)%2});
+    S.creados.push({mod:n.mod,temp:n.temp,tipo:'Copa de liga',anio:o.anio,id:'n'+(base+j),copa:k,de:o.id,turno:o.turno,equipos,gr,ng,sede:n.sede||o.sede,dow:n.dow??o.dow,precio:o.precio,insc:o.insc,garantia:o.garantia,reg:o.reg})});
   S.nt=null;guardarTor();toast('Copa de Oro y Copa de Plata creadas con sus equipos.');
 }
 function crearTorneo(){
@@ -2032,7 +2043,7 @@ function crearTorneo(){
     const num=(k,l)=>`<label for="nt-${k}">${l}</label><input id="nt-${k}" data-t="${k}" inputmode="numeric" value="${esc(e[k]||'')}" placeholder="$">`;
     const rg=reglas(e),fmt=e.mod==='Fútbol 8'?'F8':'F11',usado=S.cruces.some(c=>c.t===e.id),libres=inscriptos(fmt).filter(n=>!e.equipos.includes(n));
     const ng=e.ng||2,grupoDe=(n,i)=>(e.gr||{})[n]!=null&&e.gr[n]<ng?e.gr[n]:i%ng;
-    const body=S.tm==='zonas'?formZonas(e):S.tm==='copa'?`<label>Cantidad de grupos</label>${chips('ntng','',[[2,'2 grupos'],[4,'4 grupos']],ng)}<p class="hint">Clasifican ${8/ng} por grupo (8 en total) a cuartos, semifinal y final.</p>${e.equipos.length<8?'<div class="alert">Hacen falta al menos 8 equipos. Sumalos en Equipos.</div>':''}${e.equipos.map((n,i)=>`<label>${esc(n)}</label>${chips('ntgr',n,Array.from({length:ng},(_,k)=>[k,'Grupo '+'ABCD'[k]]),grupoDe(n,i))}`).join('')}`:S.tm==='datos'?formDatos(e,'nted'):S.tm==='eq'?formEquipos(e,libres)
+    const body=S.tm==='zonas'?formZonas(e):S.tm==='copa'?`<label>Cantidad de grupos</label>${chips('ntng','',[[2,'2 grupos'],[3,'3 grupos'],[4,'4 grupos']],ng)}<p class="hint">${ng===3?'Clasifican los 2 primeros de cada grupo y los 2 mejores terceros':`Clasifican ${8/ng} por grupo`} (8 en total) a cuartos, semifinal y final.</p>${e.equipos.length<8?'<div class="alert">Hacen falta al menos 8 equipos. Sumalos en Equipos.</div>':''}${e.equipos.map((n,i)=>`<label>${esc(n)}</label>${chips('ntgr',n,Array.from({length:ng},(_,k)=>[k,'Grupo '+'ABCD'[k]]),grupoDe(n,i))}`).join('')}`:S.tm==='datos'?formDatos(e,'nted'):S.tm==='eq'?formEquipos(e,libres)
     :S.tm==='ar'?num('precio','Valor del partido')+num('insc','Valor de la inscripción')+num('garantia','Valor de la garantía')
     :`<label>Doble amarilla: fechas de suspensión</label>${chips('ntreg','ar',[1,2,3].map(v=>[v,String(v)]),rg.ar)}<label>Roja directa: fechas de suspensión</label>${chips('ntreg','r',[1,2,3,4].map(v=>[v,String(v)]),rg.r)}<label>Si empatan en puntos, define primero</label>${chips('ntreg','des',[['dg','Diferencia de gol'],['h2h','Partido entre ellos']],rg.des)}<p class="hint">Victoria 3 puntos, empate 1. Si sigue el empate: diferencia de gol y goles a favor.</p><label for="nt-url">Link al reglamento oficial</label><input id="nt-url" data-t="url" type="url" inputmode="url" placeholder="https://..." value="${esc(rg.url||'')}"><p class="hint">En la app aparece el ítem «Reglamento oficial», que abre este link.</p>`;
     return`<p><button class="link" data-a="ntsec" data-v="">‹ ${esc(nomT(e))}</button></p><section class="card"><h3>${(SECC.find(x=>x[0]===S.tm)||[0,S.tm==='zonas'?'Zonas y clasificación':'Grupos y eliminación'])[1]}</h3>${body}${err}</section>`;

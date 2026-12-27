@@ -586,15 +586,25 @@ function campeon(ids,J,des){
 }
 /* Copa de la Liga: grupos y eliminación directa desde cuartos */
 const FASES={g:'Fase de grupos','4':'Cuartos de final','2':'Semifinal','1':'Final'};
+/* con 3 grupos pasan los 2 primeros de cada uno y los 2 mejores terceros; el mejor juega con el último
+   clasificado y se evita que se crucen dos del mismo grupo */
+function cuartosDe3(tablas){
+  const mejor=(a,b)=>b.pts-a.pts||b.dg-a.dg||b.gf-a.gf;
+  const puesto=n=>tablas.map((T,g)=>T[n]&&{...T[n],grupo:g}).filter(Boolean).sort(mejor);
+  const S=puesto(0).concat(puesto(1),puesto(2).slice(0,2)),altos=[S[0],S[3],S[1],S[2]],bajos=[S[7],S[4],S[6],S[5]];
+  const perms=L=>L.length<2?[L]:L.flatMap((x,i)=>perms(L.filter((_,j)=>j!==i)).map(r=>[x,...r]));
+  const orden=perms(bajos).find(P=>P.every((x,i)=>x.grupo!==altos[i].grupo))||bajos;
+  return altos.map((x,i)=>[x.id,orden[i].id]);
+}
 function copaInfo(t,M){
-  const ng=t.ng||2,ids=t.equipos.map((_,i)=>tid(t,i)),grupo=i=>{const v=(t.gr||{})[TEAMS[i].nombre];return v!=null&&v<ng?v:ids.indexOf(i)%ng},q=8/ng;
+  const ng=t.ng||2,ids=t.equipos.map((_,i)=>tid(t,i)),grupo=i=>{const v=(t.gr||{})[TEAMS[i].nombre];return v!=null&&v<ng?v:ids.indexOf(i)%ng},q=ng===3?2:8/ng;
   const G=Array.from({length:ng},(_,g)=>ids.filter(i=>grupo(i)===g)),P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   const tablas=G.map(L=>{const T=Object.fromEntries(L.map(i=>[i,{id:i,pj:0,pts:0,dg:0,gf:0,gc:0,vs:{}}]));P.forEach(m=>{if(!T[m.h]||!T[m.a])return;[[m.h,m.x,m.y],[m.a,m.y,m.x]].forEach(([i,f,c])=>{const o=i===m.h?m.a:m.h,g=f>c?3:f===c?1:0;T[i].pj++;T[i].pts+=g;T[i].dg+=f-c;T[i].gf+=f;T[i].gc+=c;T[i].vs[o]=(T[i].vs[o]||0)+g})});return ordenar(Object.values(T),t.reg?.des||'h2h')});
-  const completo=G.every(L=>L.length>=q&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
+  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
   const gan=(f,p)=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0])));return!m?null:m.x>m.y?m.h:m.y>m.x?m.a:m.pen||null};
   const ll={4:[],2:[],1:[]};let campeon=null;
   if(completo){const p=(g,n)=>tablas[g][n-1].id;
-    ll[4]=ng===2?[[p(0,1),p(1,4)],[p(1,2),p(0,3)],[p(1,1),p(0,4)],[p(0,2),p(1,3)]]:[[p(0,1),p(1,2)],[p(2,1),p(3,2)],[p(1,1),p(0,2)],[p(3,1),p(2,2)]];
+    ll[4]=ng===3?cuartosDe3(tablas):ng===2?[[p(0,1),p(1,4)],[p(1,2),p(0,3)],[p(1,1),p(0,4)],[p(0,2),p(1,3)]]:[[p(0,1),p(1,2)],[p(2,1),p(3,2)],[p(1,1),p(0,2)],[p(3,1),p(2,2)]];
     const w4=ll[4].map(x=>gan('4',x));[[0,1],[2,3]].forEach(([a,b])=>{if(w4[a]&&w4[b])ll[2].push([w4[a],w4[b]])});
     const w2=ll[2].map(x=>gan('2',x));if(ll[2].length===2&&w2[0]&&w2[1])ll[1].push([w2[0],w2[1]]);
     if(ll[1].length)campeon=gan('1',ll[1][0]);
@@ -616,7 +626,7 @@ function copaHTML(t,M){
   const c=copaInfo(t,M),L='ABCD',P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   /* grupos: la misma tabla de puntajes que las ligas */
   const fila=r=>{const o={id:r.id,pj:r.pj,pts:r.pts,gf:r.gf,gc:r.gc,g:0,e:0,p:0};P.forEach(m=>{if(!((m.h===r.id&&c.G.some(G=>G.includes(m.a)&&G.includes(r.id)))||(m.a===r.id&&c.G.some(G=>G.includes(m.h)&&G.includes(r.id)))))return;const d=m.h===r.id?m.x-m.y:m.y-m.x;o[d>0?'g':d<0?'p':'e']++});return o};
-  return c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
+  return(c.G.length===3?'<p class="muted">Pasan a cuartos los 2 primeros de cada grupo y los 2 mejores terceros.</p>':'')+c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
   +['4','2','1'].map(f=>{const F=(FIX[t.id]||[]).filter(F=>F.fase===f),dia=F[0]?fdate(F[0].fecha)+' · ':'';
     const filas=c.ll[f].map(p=>{let m,key='';F.forEach(G=>G.partidos.forEach((x,i)=>{if((x.h===p[0]&&x.a===p[1])||(x.h===p[1]&&x.a===p[0])){m=x;key=mk3(t.id,G.n,i)}}));
       const inv=m&&m.h!==p[0],j=m&&m.gl!=null;return cruce(p[0],p[1],j?(inv?m.gv:m.gl):null,j?(inv?m.gl:m.gv):null,key,(m&&m.hora)||'—',m&&m.cancha)}).join('');
