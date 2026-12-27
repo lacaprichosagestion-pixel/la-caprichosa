@@ -2116,7 +2116,8 @@ function vMarcador(){
   const dia0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
   const reciente=x=>x.est==='fin'?Math.round((dia0(today)-dia0(x.m.at?new Date(x.m.at):x.F.fecha))/864e5)<=1:(today-x.F.fecha)/864e5<=4;
   const clave=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
-  const filtrados=L.filter(x=>f==='todos'?reciente(x):x.est===f);
+  /* los terminados duran dos días (el de la carga y el siguiente); después quedan en Tablas e Información */
+  const filtrados=L.filter(x=>f==='todos'?reciente(x):x.est===f&&(f!=='fin'||reciente(x)));
   const porJugar=new Set(filtrados.filter(x=>x.est!=='fin').map(x=>clave(x.F.fecha)));
   const orden=TORNEOS.concat(NUEVOS);
   const V=filtrados.sort((a,b)=>{
