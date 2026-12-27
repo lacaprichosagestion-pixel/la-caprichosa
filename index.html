@@ -626,7 +626,7 @@ function copaHTML(t,M){
   const c=copaInfo(t,M),L='ABCD',P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   /* grupos: la misma tabla de puntajes que las ligas */
   const fila=r=>{const o={id:r.id,pj:r.pj,pts:r.pts,gf:r.gf,gc:r.gc,g:0,e:0,p:0};P.forEach(m=>{if(!((m.h===r.id&&c.G.some(G=>G.includes(m.a)&&G.includes(r.id)))||(m.a===r.id&&c.G.some(G=>G.includes(m.h)&&G.includes(r.id)))))return;const d=m.h===r.id?m.x-m.y:m.y-m.x;o[d>0?'g':d<0?'p':'e']++});return o};
-  return avisosCamb(t)+(c.G.length===3?'<p class="muted">Pasan a cuartos los 2 primeros de cada grupo y los 2 mejores terceros.</p>':'')+c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
+  return(c.G.length===3?'<p class="muted">Pasan a cuartos los 2 primeros de cada grupo y los 2 mejores terceros.</p>':'')+c.tablas.map((T,g)=>`<h3 style="margin:14px 0 8px">Grupo ${L[g]} · clasifican ${c.q}</h3>${tablaHTML(T.map(fila))}`).join('')
   +['4','2','1'].map(f=>{const F=(FIX[t.id]||[]).filter(F=>F.fase===f),dia=F[0]?fdate(F[0].fecha)+' · ':'';
     const filas=c.ll[f].map(p=>{let m,key='';F.forEach(G=>G.partidos.forEach((x,i)=>{if((x.h===p[0]&&x.a===p[1])||(x.h===p[1]&&x.a===p[0])){m=x;key=mk3(t.id,G.n,i)}}));
       const inv=m&&m.h!==p[0],j=m&&m.gl!=null;return cruce(p[0],p[1],j?(inv?m.gv:m.gl):null,j?(inv?m.gl:m.gv):null,key,(m&&m.hora)||'—',m&&m.cancha)}).join('');
@@ -2417,14 +2417,20 @@ function vTablas(solo){
   const id=solo||(listaTorneos().some(t=>t.id===S.tt)?S.tt:(listaTorneos().find(t=>(FIX[t.id]||[]).some(F=>F.pil))||listaTorneos()[0]).id),h=HIST.find(x=>x.id===id),volver=S.volver?'<p><button class="link" data-a="volver">‹ Volver</button></p>':'';
   const x=solo&&listaTorneos().find(t=>t.id===id),cab=solo?`<p><button class="link" data-a="nav" data-k="it" data-v="">‹ Torneos</button></p><h2>${esc(nombreG(x))}${nombreG(x).includes(x.anio)?'':' '+x.anio}</h2>${chipsCopa(id).replaceAll('data-a="vert"','data-a="nav" data-k="it"')}`:volver+'<h2>Tablas</h2>'+selTorneo(id)+chipsCopa(id);
   if(h)return cab+vHist(h);
-  if((torneo(id)||{}).tipo==='Copa de liga')return cab+porFecha(id,fechasDe(torneo(id)),torneo(id).fmt)+copaHTML(torneo(id),partidosDe(id));
+  if((torneo(id)||{}).tipo==='Copa de liga')return cab+porFecha(id,fechasDe(torneo(id)),torneo(id).fmt)+copaHTML(torneo(id),partidosDe(id))+cardReemplazos(torneo(id));
   const T0=torneo(id),Z=zonas(T0),des=T0.reg?.des||'h2h',campeon1=campeonDe(id);
   const tablas=divisiones(T0).map(([d,ids])=>{
     const F=ordenar(ajustar(T0,tabla(id,true)).filter(r=>ids.includes(r.id)),des),jugando=F.some(r=>r.vivo),vivos=F.filter(r=>!bajaDe(T0,r.id));
     const camp=jugando?null:d==='B'?(campeon1&&vivos.length>1&&vivos.every(r=>r.pj>=vivos.length-1)?vivos[0].id:null):campeon1;
     const bajan=!jugando&&campeon1&&Z&&Z.nd&&d!=='B'?F.filter((r,i)=>marcaFila(F,i,d,Z).baja).map(r=>TEAMS[r.id].nombre):[];
-    return`${d?`<h3 style="margin:14px 0 8px">${nombreDiv(d)}</h3>`:''}${avisosBaja(T0,ids)}${jugando?'<p class="hint">🔴 Tabla en vivo: cambia con los goles y queda firme cuando terminan los partidos.</p>':''}${tablaHTML(F,Z,d)}${resumenDiv(vivos,{camp,asciende:d==='B',bajan,des})}`}).join('');
-  return`${cab}${porFecha(id,fechasDe(T0),T0.fmt)}${tablas}${ranking(id,'Goleadores',['gol','goles'],E=>E.g.filter(x=>!x.og).map(x=>x.p))}${ranking(id,'Máximas figuras',['vez','veces'],E=>E.fig?[E.fig]:[])}`;
+    return`${d?`<h3 style="margin:14px 0 8px">${nombreDiv(d)}</h3>`:''}${jugando?'<p class="hint">🔴 Tabla en vivo: cambia con los goles y queda firme cuando terminan los partidos.</p>':''}${tablaHTML(F,Z,d)}${resumenDiv(vivos,{camp,asciende:d==='B',bajan,des})}`}).join('');
+  return`${cab}${porFecha(id,fechasDe(T0),T0.fmt)}${tablas}${ranking(id,'Goleadores',['gol','goles'],E=>E.g.filter(x=>!x.og).map(x=>x.p))}${ranking(id,'Máximas figuras',['vez','veces'],E=>E.fig?[E.fig]:[])}${cardReemplazos(T0)}`;
+}
+/* reemplazos del torneo: al fondo, cerrados hasta que se tocan */
+function cardReemplazos(t){
+  const L=avisosBaja(t,t.equipos.map((_,i)=>tid(t,i)));if(!L)return'';
+  const k='op|reemp',abierto=leerPlegados().includes(k),n=(t.camb||[]).length+Object.keys(t.out||{}).length;
+  return`<section class="card"><button type="button" class="rk-h" data-a="plegar" data-v="${k}" aria-expanded="${abierto}"${abierto?'':' style="margin:0"'}><h3>Reemplazos</h3><span>${n} ${n===1?'cambio':'cambios'} ${abierto?'▾':'▸'}</span></button>${abierto?L:''}</section>`;
 }
 document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a="copa"],[data-a="volver"],[data-a="selt"],[data-a="vert"],[data-a="perfil"]');if(!x)return;
