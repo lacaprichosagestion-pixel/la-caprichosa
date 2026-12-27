@@ -280,6 +280,7 @@ async function subirFixture(ult,ver){
     const F=await(await api('publico?clave=eq.fixture&actualizado=eq.'+encodeURIComponent(F0.actualizado),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({clave:'fixture',datos:M,actualizado:new Date().toISOString()})})).json();
     if(!F.length)return true;/* alguien guardó justo antes: se junta de nuevo en la próxima vuelta */
     F0.actualizado=F[0].actualizado;
+    window.avisarPartidos?.(F0.datos,M);
   }
   const ahora=local('fixture'),fin=mezclar(v,ahora,M);/* por si tocaron algo mientras subía */
   if(canon(fin)!==canon(ahora)){aplicar('fixture',fin);window.refrescarFix?.()}
@@ -3692,7 +3693,18 @@ function faltan(pid,c){
   }
   return 0;
 }
-const marcador=c=>{const r=S.res[c.id]||{g:{}};if(r.np)return r.np===c.home?[0,3]:[3,0];const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};return[suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0),suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0)]};
+/* avisos al celular: partidos que recién arrancaron o recién terminaron (lo llama la subida del fixture) */
+window.avisarPartidos=async(antes,ahora)=>{try{
+  const items=[];
+  Object.entries(ahora.r||{}).forEach(([id,r])=>{const a=(antes.r||{})[id]||{},tipo=r.ok&&!a.ok?'fin':r.vivo&&!r.ok&&!a.vivo?'vivo':'';if(!tipo)return;
+    const c=(ahora.c||[]).find(x=>x.id===id);if(!c||!TEAMS[c.home]||!TEAMS[c.away])return;
+    const h=TEAMS[c.home].nombre,v=TEAMS[c.away].nombre,t=(torneo(c.t)||{}).nombre||'';let texto=`${h} vs ${v}`;
+    if(tipo==='fin'){const[x,y]=marcadorDe(c,r),p=x===y&&r.ps?` (penales ${r.ps[c.home]}-${r.ps[c.away]})`:'';texto=`${h} ${x} - ${y} ${v}${p}`}
+    items.push({id,tipo,texto:t?`${texto} · ${t}`:texto})});
+  if(items.length)await fetch(NUBE.url+'/functions/v1/avisos',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({accion:'partidos',items})});
+}catch(e){}};
+const marcador=c=>marcadorDe(c,S.res[c.id]);
+const marcadorDe=(c,res)=>{const r=res||{g:{}};if(r.np)return r.np===c.home?[0,3]:[3,0];const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+((r.g||{})[p]||0),0);const sg=r.sg||{};return[suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0),suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0)]};
 document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a^="v"],[data-a="go-tab"][data-v="fixture"]');if(!x)return;
   const{a,v}=x.dataset;
