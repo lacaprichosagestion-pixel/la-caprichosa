@@ -491,9 +491,9 @@ function syncT(list){
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
-      const base=TORNEOS.flatMap(x=>x.equipos.map((_,j)=>tid(x,j))).find(x=>TEAMS[x].nombre===nom);
       const prev=c.de&&Object.keys(TEAMS).find(k=>TEAMS[k].torneo===c.de&&TEAMS[k].nombre===nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
-      ROSTER[id]=base?ROSTER[base]:prev?ROSTER[prev]:clubDe(nom)?.deleg?plantelClub(clubDe(nom)):Array.from({length:9},(_,k)=>{const p=`J-${id}-${k+1}`;PL[p]=PL[p]||{nombre:`Jugador ${k+1} ${nom}`,dni:''};return p});
+      /* sin jugadores inventados: el plantel son los registrados */
+      ROSTER[id]=prev?ROSTER[prev].slice():clubDe(nom)?.deleg?plantelClub(clubDe(nom)):[];
     });
   });
   aplicarEquipos();
@@ -1119,7 +1119,7 @@ function vPagos(){
   const lista=comps.length?`<section class="card"><h3>Comprobantes enviados</h3><ul class="list">${comps.map(c=>`<li><div><strong>${c.medio} · op ${esc(c.op)}</strong><small>${c.fecha} · cargó ${esc(c.quien)}${c.motivo?` · ${esc(c.motivo)}`:''}</small></div><div class="amt">${money(c.monto)}<br>${c.estado==='rev'?'<span class="pill rev">En revisión</span>':'<span class="pill rech">Rechazado</span>'}</div></li>`).join('')}</ul></section>`:'';
   if(!del)return`<h2>Pagos</h2><p class="muted" style="margin:6px 0 14px">${esc(t.nombre)} · ${esc(to.nombre)}</p>
   <section class="card ${s<0?'due':'clear'}"><strong>Cuenta del equipo</strong><div class="money">${s<0?money(s):'$0'}</div>
-  <p class="muted" style="margin:0">Solo el delegado sube los comprobantes de pago, ${esc(PL[S.dels[id]].nombre)}${S.dels[id]===JUGADOR.id?' (vos, cuando entrás como delegado)':''}. El detalle de lo que pagaron y lo que deben lo ve todo el plantel.</p></section>${lista}${encCard}${detalle}`;
+  <p class="muted" style="margin:0">Solo el delegado sube los comprobantes de pago, ${esc(PL[S.dels[id]]?.nombre||'sin delegado todavía')}${S.dels[id]===JUGADOR.id?' (vos, cuando entrás como delegado)':''}. El detalle de lo que pagaron y lo que deben lo ve todo el plantel.</p></section>${lista}${encCard}${detalle}`;
   return`
   <h2>Pagos</h2><p class="muted" style="margin:6px 0 14px">${esc(t.nombre)} · ${esc(to.nombre)}</p>
   <form class="card" data-f="pago">
@@ -2591,7 +2591,7 @@ function vHorarios(){
   const form=g?'':mio?`<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3>Pedido del equipo</h3><span class="pill rev">Enviado</span></div>
      <p style="margin:8px 0 4px"><strong>${mio.tipo==='no'?'No podemos':'Preferimos'}</strong> a las ${mio.horas.join(' o las ')}.</p>${mio.motivo?`<p class="muted">${esc(mio.motivo)}</p>`:''}
      ${del?'<button class="btn sec" data-a="cancel-ped">Cancelar el pedido</button>':''}</section>`
-   :!del?`<section class="card"><strong>Pedir horario</strong><p class="muted" style="margin:6px 0 0">El horario lo pide solo el delegado del equipo, ${esc(PL[S.dels[id]].nombre)}.</p></section>`
+   :!del?`<section class="card"><strong>Pedir horario</strong><p class="muted" style="margin:6px 0 0">El horario lo pide solo el delegado del equipo, ${esc(PL[S.dels[id]]?.nombre||'sin delegado todavía')}.</p></section>`
    :`<form class="card" data-f="pedido"><h3>Pedir horario</h3>
      <div class="seg" role="group" aria-label="Tipo de pedido"><button type="button" data-a="ptipo" data-v="pref" aria-pressed="${tipo==='pref'}">Preferimos</button><button type="button" data-a="ptipo" data-v="no" aria-pressed="${tipo==='no'}">No podemos</button></div>
      <label id="lh">${tipo==='no'?'¿A qué hora no pueden?':'¿Qué horarios les quedan mejor?'}</label>
@@ -2612,7 +2612,7 @@ function avisoPanel(tId){
   return`<section class="card"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><h3>Aviso de la fecha ${n} por WhatsApp</h3><span class="pill ${c===ids.length?'ok':'rev'}">${c} de ${ids.length}</span></div>
   <p class="muted" style="margin:6px 0 4px">Salió solo al publicar la fecha, a un delegado por equipo, con rival, día, hora y cancha.</p>
   <div class="qbar" style="margin:8px 0"><i style="width:${c/ids.length*100}%"></i></div>
-  <ul class="list">${ids.map(id=>`<li><div><strong>${esc(TEAMS[id].nombre)}</strong><small>${esc(PL[S.dels[id]].nombre)}</small></div><div class="amt">${a.conf[id]?`<span class="pill ok">Confirmó ${a.conf[id]}</span>`:'<span class="pill">Sin respuesta</span>'}</div></li>`).join('')}</ul>
+  <ul class="list">${ids.map(id=>`<li><div><strong>${esc(TEAMS[id].nombre)}</strong><small>${esc(PL[S.dels[id]]?.nombre||'sin delegado todavía')}</small></div><div class="amt">${a.conf[id]?`<span class="pill ok">Confirmó ${a.conf[id]}</span>`:'<span class="pill">Sin respuesta</span>'}</div></li>`).join('')}</ul>
   <p class="hint">Cada aviso cuesta unos $37,68 (mensaje de utilidad de Meta). Las respuestas no se cobran.</p></section>`;
 }
 function vGrilla(){
