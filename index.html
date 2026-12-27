@@ -1042,7 +1042,7 @@ function rolebar(){
   const T={
    jugador:'Ve su próxima fecha, si el equipo debe, fixture, sancionados y su ficha. Muestra su QR para firmar.',
    delegado:'Uno por equipo. Es el único que sube comprobantes y pide horarios, acepta a los que piden sumarse, da de baja y puede pasarle el rol.',
-   veedor:'Solo los partidos que le tocan. Firma con QR o a mano y carga resultado, goles y tarjetas.',
+   veedor:'Solo los partidos que le tocan. Firma con QR y carga resultado, goles y tarjetas.',
    encargado:'Sus torneos (acá, F8 Sábado y F8 Semanal): pagos, partidos, delegados y la caja de sus jornadas. No ve el resultado ni las cuentas entre socios.',
    dueno:''};
   if(S.role!=='dueno')return`<strong>${esc(rolN(S.role))}</strong> · ${esc(T[S.role])}`;
@@ -1629,8 +1629,8 @@ const FAQ=[
   ['¿Cuánta tolerancia hay para presentarse?','Diez minutos desde el horario de la grilla. Pasado eso, el partido se da por perdido.']]],
  ['Firma',[
   ['¿Cómo firmo la planilla?','Mostrás tu QR de la app al veedor y le decís tu número de camiseta. Listo, quedás firmado.'],
-  ['¿Y si no tengo el celular?','El veedor te busca por nombre o DNI y te firma a mano, chequeando tu foto.'],
-  ['¿Puedo jugar sin bajarme la app?','Sí. El veedor o el encargado te dan de alta con tu nombre, DNI y una foto, y te firman a mano. Si después te bajás la app, quedás con el mismo ID y tu historial.']]],
+  ['¿Y si no tengo el celular?','Sin el celular no podés firmar. La firma es solo escaneando tu QR: si no firmás, no jugás.'],
+  ['¿Puedo jugar sin bajarme la app?','No. Para jugar necesitás la app y la cuenta verificada con tu DNI. Sin eso no se puede firmar.']]],
  ['Delegado',[
   ['¿Quién es el delegado?','Uno por equipo. Es el único que sube los comprobantes de pago y pide los horarios.'],
   ['¿Cómo se cambia el delegado?','El delegado le ofrece el rol a otro jugador y ese jugador lo acepta. Si el delegado se fue del equipo, lo cambia el organizador.'],

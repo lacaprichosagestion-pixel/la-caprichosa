@@ -878,7 +878,7 @@ function rolebar(){
   const T={
    jugador:'Ve su próxima fecha, si el equipo debe, fixture, sancionados y su ficha. Muestra su QR para firmar.',
    delegado:'Uno por equipo. Es el único que sube comprobantes y pide horarios, acepta a los que piden sumarse, da de baja y puede pasarle el rol.',
-   veedor:'Solo los partidos que le tocan. Firma con QR o a mano y carga resultado, goles y tarjetas.',
+   veedor:'Solo los partidos que le tocan. Firma con QR y carga resultado, goles y tarjetas.',
    encargado:'Sus torneos (acá, F8 Sábado y F8 Semanal): pagos, partidos, delegados y la caja de sus jornadas. No ve el resultado ni las cuentas entre socios.',
    dueno:''};
   if(S.role!=='dueno')return`<strong>${esc(USERS[S.user].n)} · ${esc(rolN(S.role))}</strong> · ${esc(T[S.role])}`;
@@ -1329,8 +1329,8 @@ const FAQ=[
   ['¿Cuánta tolerancia hay para presentarse?','Diez minutos desde el horario de la grilla. Pasado eso, el partido se da por perdido.']]],
  ['Firma',[
   ['¿Cómo firmo la planilla?','Mostrás tu QR de la app al veedor y le decís tu número de camiseta. Listo, quedás firmado.'],
-  ['¿Y si no tengo el celular?','El veedor te busca por nombre o DNI y te firma a mano, chequeando tu foto.'],
-  ['¿Puedo jugar sin bajarme la app?','Sí. El veedor o el encargado te dan de alta con tu nombre, DNI y una foto, y te firman a mano. Si después te bajás la app, quedás con el mismo ID y tu historial.']]],
+  ['¿Y si no tengo el celular?','Sin el celular no podés firmar. La firma es solo escaneando tu QR: si no firmás, no jugás.'],
+  ['¿Puedo jugar sin bajarme la app?','No. Para jugar necesitás la app y la cuenta verificada con tu DNI. Sin eso no se puede firmar.']]],
  ['Delegado',[
   ['¿Quién es el delegado?','Uno por equipo. Es el único que sube los comprobantes de pago y pide los horarios.'],
   ['¿Cómo se cambia el delegado?','El delegado le ofrece el rol a otro jugador y ese jugador lo acepta. Si el delegado se fue del equipo, lo cambia el organizador.'],
@@ -3515,11 +3515,11 @@ function fichaQR(p,c){
   if(!t)return qrAjeno(p,c);
   const fila=(k,v)=>`<li><div><small>${k}</small><strong>${v}</strong></div></li>`;
   return`<p><button class="link" data-a="vqno">‹ Volver</button></p><h2>QR leído</h2>
-  <section class="card" style="text-align:center"><div style="display:flex;justify-content:center">${av(P,132)}</div><h3 style="margin:10px 0 4px">${esc(P.nombre)}</h3>${im?`<span class="pill rech">Impedido · ${esc(im.motivo)}</span>`:f?`<span class="pill rech">Suspendido · faltan ${f}</span>`:'<span class="pill ok">Habilitado</span>'}</section>
-  <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}</ul></section>
+  <section class="card" style="text-align:center"><div style="display:flex;justify-content:center">${av(P,132)}</div><h3 style="margin:10px 0 4px">${esc(P.nombre)}</h3>${im?`<span class="pill rech">Impedido · ${esc(im.motivo)}</span>`:f?`<span class="pill rech">Suspendido · faltan ${f}</span>`:P.verif===false?'<span class="pill rech">Sin verificar</span>':'<span class="pill ok">Habilitado</span>'}</section>
+  <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}${fila('Cuenta',P.verif===false?'Sin verificar':'Verificada')}</ul></section>
   ${P.foto?'<p class="hint">Compará la cara con la foto y el DNI antes de confirmar.</p>':`<button type="button" class="btn sec" data-foto="${p}">📸 Sacarle una foto ahora</button><p class="hint">Todavía no tiene foto. Queda guardada en su perfil.</p>`}
-  ${im||f?'':`<section class="card"><label for="ficha-num">¿Con qué número de camiseta juega?</label><input id="ficha-num" inputmode="numeric" maxlength="3" value="${esc(S.fichaNum?.p===p?S.fichaNum.n:dato(c.id).num?.[p]??'')}" data-ficha="${p}" placeholder="Si no sabe, dejalo vacío" style="text-align:center;font-size:24px;font-weight:800"><p class="hint">Lo podés cargar o cambiar después desde la planilla.</p></section>`}
-  ${im||f?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':'Está suspendido.'}</div>`:'<button class="btn" data-a="vqok">Confirmar presencia</button><div class="sp"></div>'}<button class="btn sec" data-a="vqno">${im||f?'Volver':'No es esta persona'}</button>`;
+  ${im||f||P.verif===false?'':`<section class="card"><label for="ficha-num">¿Con qué número de camiseta juega?</label><input id="ficha-num" inputmode="numeric" maxlength="3" value="${esc(S.fichaNum?.p===p?S.fichaNum.n:dato(c.id).num?.[p]??'')}" data-ficha="${p}" placeholder="Si no sabe, dejalo vacío" style="text-align:center;font-size:24px;font-weight:800"><p class="hint">Lo podés cargar o cambiar después desde la planilla.</p></section>`}
+  ${im||f||P.verif===false?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':f?'Está suspendido.':'Su cuenta no está verificada: tiene que escanear su DNI desde su perfil en la app y volver a mostrar el QR.'}</div>`:'<button class="btn" data-a="vqok">Confirmar presencia</button><div class="sp"></div>'}<button class="btn sec" data-a="vqno">${im||f||P.verif===false?'Volver':'No es esta persona'}</button>`;
 }
 function qrAjeno(p,c){
   const P=PL[p],eq=[...new Set(Object.values(TEAMS).filter(t=>todos(t.id).includes(p)).map(t=>t.nombre))];
@@ -3536,9 +3536,9 @@ let QRSEC={};
 async function cargarJugadores(){
   if(!window.NUBE?.hay())return;
   try{
-    const[P,Q,A]=await Promise.all(['perfiles?select=user_id,numero,nombre,dni','qr_secretos?select=user_id,secreto','ajustes_perfil?select=user_id,foto'].map(async q=>(await NUBE.api(q)).json()));
+    const[P,Q,A]=await Promise.all(['perfiles?select=user_id,numero,nombre,dni,escaneado','qr_secretos?select=user_id,secreto','ajustes_perfil?select=user_id,foto'].map(async q=>(await NUBE.api(q)).json()));
     P.forEach(p=>{const lc='LC-'+String(p.numero).padStart(5,'0'),f=A.find(a=>a.user_id===p.user_id)?.foto,q=Q.find(a=>a.user_id===p.user_id);
-      PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:p.nombre,dni:p.dni,...(f&&/^data:image\//.test(f)?{foto:f}:{})};
+      PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:p.nombre,dni:p.dni,verif:p.escaneado===true,...(f&&/^data:image\//.test(f)?{foto:f}:{})};
       if(q)QRSEC[lc]=q.secreto});
     const O=await(await NUBE.api('fotos_jugador?select=id,foto')).json();
     O.forEach(o=>{if(/^data:image\/jpeg;base64,/.test(o.foto))PL[o.id]={color:'#4a5560',teams:[],nombre:o.id,...PL[o.id],id:o.id,foto:o.foto}});
@@ -3551,7 +3551,7 @@ async function firmaQR(secreto,texto){
 async function leerCodigo(texto){
   const m=texto.match(/^LC1\|(LC-\d{5,})\|(\d+)\|([0-9a-f]{16})$/);if(!m)return toast('Ese QR no es de La Caprichosa.');
   const[,lc,slot,mac]=m;
-  if(!QRSEC[lc]||!PL[lc])await cargarJugadores();
+  if(!QRSEC[lc]||!PL[lc]||PL[lc].verif!==true)await cargarJugadores();
   if(!QRSEC[lc]||await firmaQR(QRSEC[lc],lc+'|'+slot)!==mac)return toast('Ese código no es válido.');
   if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
   if(S.qrcam)go(()=>{S.qrcam=false;S.qrck=lc});
