@@ -340,7 +340,7 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 <nav class="tabs" id="nav" aria-label="Secciones"></nav>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script>(()=>{
+<script src="qr-crear.js"></script><script>(()=>{
 /* la app publica guarda aparte, para no pisar los datos de Gestion */
 const P_=Storage.prototype,gi=P_.getItem,si=P_.setItem,ri=P_.removeItem;
 P_.getItem=function(k){return gi.call(this,'pub_'+k)};P_.setItem=function(k,v){return si.call(this,'pub_'+k,v)};P_.removeItem=function(k){return ri.call(this,'pub_'+k)};
@@ -395,7 +395,7 @@ if(q.get('access_token')||q.get('error_description')){
 poner('cuentaAbierta',null);
 
 const pedir=(ruta,op={})=>fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}});
-const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
 C.refrescar=async()=>{
@@ -423,6 +423,8 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a)};
+C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
+C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return(await r.json())[0]?.datos};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 async function cargar(){
   try{
@@ -463,7 +465,7 @@ C.vista=()=>{
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>
     ${error?`<div class="err">${h(error)}</div>`:''}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button>${link('salir','Cancelar')}</form>`;
 };
-C.boton=()=>google?`<button type="button" class="ing-b" data-g="google">Registrarme con Google</button>${error?`<div class="err">${h(error)}</div>`:''}`:'';
+C.boton=()=>`<button type="button" class="ing-b fuerte" data-g="google">Iniciar sesión con Google</button>${error?`<div class="err">${h(error)}</div>`:''}`;
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-g]');if(!b)return;
@@ -966,19 +968,9 @@ function vLogin(){
   const ir=(v,t,c)=>`<button type="button" class="ing-b ${c||''}" data-a="login-mode" data-v="${v}">${t}</button>`;
   let h;const cu=window.CUENTA&&window.CUENTA.vista();
   if(cu)h=cu;
-  else if(!m||m==='reg')h=`${ir('ini','Iniciar sesión','fuerte')}${ir('crear','Crear cuenta')}${window.CUENTA?window.CUENTA.boton():''}
+  else h=`${window.CUENTA?window.CUENTA.boton():''}
     <p><button type="button" class="link" data-a="marcador">Ver resultados sin ingresar</button></p>`;
-  else h=`<form data-f="${m==='crear'?'crear':'ingreso-dni'}" class="ing-form" novalidate>
-    <h2>${m==='crear'?'Crear cuenta':'Iniciar sesión'}</h2>
-    <label for="ing-dni">Número de documento</label><input id="ing-dni" inputmode="numeric" autocomplete="username" placeholder="Sin puntos" value="${esc(S.dni||'')}">
-    <label for="ing-pass">Contraseña</label><input id="ing-pass" type="password" autocomplete="${m==='crear'?'new-password':'current-password'}" ${m==='crear'?'placeholder="4 caracteres o más"':''}>
-    ${m==='crear'?'<label for="ing-pass2">Repetí la contraseña</label><input id="ing-pass2" type="password" autocomplete="new-password">':''}
-    ${err}<button type="submit" class="ing-b fuerte">${m==='crear'?'Crear mi cuenta':'Entrar'}</button>
-    ${m==='crear'?'':''}
-    ${S.sinPlantel?'<button type="button" class="ing-b" data-a="go" data-v="alta">Registrarme como jugador nuevo</button>':''}
-    <p><button type="button" class="link" data-a="login-mode" data-v="${m==='crear'?'ini':'crear'}">${m==='crear'?'Ya tengo cuenta':'No tengo cuenta'}</button> · <button type="button" class="link" data-a="login-mode" data-v="">Volver</button></p>
-  </form>`;
-  return`<section class="ingreso"><div class="ing-logo" role="img" aria-label="La Caprichosa"></div>${!m||m==='reg'?'<p class="ing-lema">Instinto<br>amateur</p>':''}${h}</section>`;
+  return`<section class="ingreso"><div class="ing-logo" role="img" aria-label="La Caprichosa"></div>${cu?'':'<p class="ing-lema">Instinto<br>amateur</p>'}${h}</section>`;
 }
 document.addEventListener('submit',e=>{
   const f=e.target.dataset.f;if(f!=='ingreso-dni'&&f!=='crear')return;
@@ -2446,8 +2438,14 @@ document.addEventListener('click',e=>{
   go(()=>{if(v&&(k==='ij'||k==='ie'||k==='pm'))apilar();S[k]=v||null;if(k==='sec'){S.it=S.ie=S.ij=S.pm=S.volver=null;S.busc=false}});
 });
 
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a="pub-tab"]');if(!b)return;const v=b.dataset.v;
+  if(v==='pentrar'&&window.CUENTA&&window.CUENTA.jugador())return window.entrarCuenta(window.CUENTA.jugador());
+  go(()=>{S.it=S.ie=S.ij=S.pm=S.volver=null;S.busc=false;
+    if(v==='pentrar'){S.view='login';S.loginMode=null;S.err=''}else{S.view='marcador';S.sec=v==='pinicio'?'news':'res'}});
+});
 function tabs(){
-  if(S.view==='marcador'||S.view==='guest')return[];
+  if(S.view==='marcador'||S.view==='guest')return[['pinicio','Inicio'],['pres','Resultados'],['pentrar',window.CUENTA&&window.CUENTA.jugador()?'Mi cuenta':'Ingresar']];
   if(S.orgOpen)return[];
   if(isStaff()&&S.org!=='lcap')return[];
   if(S.role==='veedor')return[['veedor','Mis partidos'],['faq','FAQ']];
@@ -2518,8 +2516,9 @@ function render(){
   $('#app').innerHTML=html;
   ICON.partidos=ICON.torneo;ICON.horario=ICON.faq;ICON.equipo='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2-7 2-8 0z"/></svg>';
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
-  const cur=S.tab==='grilla'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}</button>`).join('');
+  const fuera=S.view==='marcador'||S.view==='guest',cur=fuera?(S.sec==='news'?'pinicio':'pres'):S.tab==='grilla'?'armar':S.tab;
+  ICON.pinicio=ICON.home;ICON.pres=ICON.torneo;ICON.pentrar=ICON.ficha;
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="${fuera?'pub-tab':'go-tab'}" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}</button>`).join('');
   window.claude?.hot?.snapshot?.(()=>S);
 }
 /* atrás del celular (gesto de iPhone o botón de Android): cada pantalla queda en el historial */
@@ -3059,7 +3058,45 @@ document.addEventListener('submit',async e=>{
   catch(x){falla(x==='repetida'?'Ya mandaste esa solicitud.':'No se pudo mandar. Probá de nuevo.')}
   mandando=false;
 },true);
-function vQRReal(){const p=PL[JUGADOR.id];return`<h2>Mi QR</h2><p class="muted" style="margin:6px 0 14px">Todavía no sirve para firmar la planilla.</p><section class="card"><strong>${esc(p.nombre)}</strong><p class="muted" style="margin:6px 0 0">Número de jugador ${p.id}</p></section>`}
+/* QR para firmar: cambia cada 10 segundos y va firmado con la clave de cada jugador */
+let qrPidiendo=false,qrDibujado='',qrFix=null,qrFixPedido=0;
+async function codigoQR(secreto,lc,slot){
+  const t=new TextEncoder(),k=await crypto.subtle.importKey('raw',t.encode(secreto),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const m=new Uint8Array(await crypto.subtle.sign('HMAC',k,t.encode(lc+'|'+slot)));
+  return`LC1|${lc}|${slot}|${[...m.slice(0,8)].map(x=>x.toString(16).padStart(2,'0')).join('')}`;
+}
+function svgQR(texto){
+  const q=qrcode(0,'M');q.addData(texto);q.make();const n=q.getModuleCount();let d='';
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))d+=`M${c} ${r}h1v1h-1z`;
+  return`<svg viewBox="-3 -3 ${n+6} ${n+6}" role="img" aria-label="Tu código QR" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${n+6}" height="${n+6}" fill="#fff"/><path d="${d}" fill="#111"/></svg>`;
+}
+function misFirmas(){
+  const G=qrFix||extra('fixture',null);if(!G||!G.c)return[];const desde=Date.now()-4*864e5;
+  return G.c.filter(c=>G.r?.[c.id]?.pres?.[JUGADOR.id]&&+new Date(c.d+'T12:00:00')>desde&&TEAMS[c.home]&&TEAMS[c.away]);
+}
+function vQRReal(){
+  const p=PL[JUGADOR.id],n=S.team&&TEAMS[S.team]?.nombre,x=n&&proximos(n)[0];qrDibujado='';
+  return`<h2>Mi QR</h2><p class="muted" style="margin:6px 0 14px">Mostráselo a la organización para firmar la planilla. Es el mismo en todos tus equipos y torneos.</p>
+  <section class="qrcard" aria-label="Tu QR para firmar">
+    <div class="row" style="flex-wrap:nowrap;align-items:center">${av(p,48)}<div style="flex:1"><strong>${esc(p.nombre)}</strong><div class="muted" style="font-size:14px">ID ${p.id}</div></div></div>
+    <div class="qr" id="qrreal"><p class="muted">Cargando tu código…</p></div>
+    <div style="font-size:14px;font-weight:600;text-align:center">Cambia en <span id="qrrleft">10</span> s</div>
+    <div class="qbar"><i id="qrrbar" style="width:100%"></i></div>
+    <p class="muted" style="font-size:14px;margin:10px 0 0">Cambia cada 10 segundos, así una captura de pantalla no le sirve a otro para firmar.</p>
+  </section>
+  ${misFirmas().map(c=>`<div class="alert good">Firmaste en ${esc(TEAMS[c.home].nombre)} vs ${esc(TEAMS[c.away].nombre)}, ${esc(c.d.split('-').reverse().join('/'))}.</div>`).join('')}
+  ${x?`<section class="card"><strong>Tu próximo partido con ${esc(n)}</strong><p class="muted" style="margin:6px 0 0">${esc(x.F.nombre)} · ${fdate(x.F.fecha)} a las ${esc(x.m.hora||'a confirmar')} contra ${esc(TEAMS[TEAMS[x.m.h].nombre===n?x.m.a:x.m.h].nombre)}, en ${esc(x.t.sede)}.</p></section>`:''}`;
+}
+async function tickQR(){
+  const box=$('#qrreal');if(!box||!esReal())return;
+  const sec=extra('qrSecreto',null);
+  if(!sec){if(qrPidiendo)return;qrPidiendo=true;try{await window.CUENTA.secretoQR()}catch(e){box.innerHTML='<p class="muted">No se pudo cargar tu código. Revisá la señal.</p>'}setTimeout(()=>qrPidiendo=false,4000);return}
+  const slot=Math.floor(Date.now()/10000),left=10-Math.floor(Date.now()/1000)%10;
+  $('#qrrleft').textContent=left;$('#qrrbar').style.width=(left*10)+'%';
+  if(qrDibujado!==JUGADOR.id+slot){qrDibujado=JUGADOR.id+slot;const c=await codigoQR(sec,JUGADOR.id,slot);const b=$('#qrreal');if(b)b.innerHTML=svgQR(c)}
+  if(Date.now()-qrFixPedido>8000){qrFixPedido=Date.now();try{const G=await window.CUENTA.fixture(),antes=misFirmas().length;if(G){qrFix=G;if(misFirmas().length!==antes)render()}}catch(e){}}
+}
+setInterval(tickQR,500);
 const start=d=>{try{aplicarAj()}catch(e){}const b=seed();S=d&&d.v===2?{...b,...d}:b;cargarPiloto();
   const base={...S};try{const M=JSON.parse(localStorage.getItem('sesionApp2'));if(M)Object.assign(S,M)}catch(e){}{const p=porDni(S.dni);if(p){usar(p);if(S.view==='app'&&!JUGADOR.equipos.includes(S.team))Object.assign(S,{view:'equipos',tab:'home',team:null,torneo:'f11s'})}}
   if(window.CUENTA&&window.CUENTA.jugador())ponerCuenta(window.CUENTA.jugador());

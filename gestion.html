@@ -215,7 +215,7 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 <nav class="tabs" id="nav" aria-label="Secciones"></nav>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script>(()=>{
+<script src="qr-leer.js"></script><script>(()=>{
 const URL_BASE='https://xkgcvuidcfdhopidakdz.supabase.co',CLAVE='sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL';
 const lee=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
@@ -3001,12 +3001,54 @@ function qrAjeno(p,c){
   <button class="btn" data-a="vqr">Escanear otro QR</button><div class="sp"></div><button class="btn sec" data-a="vqno">Volver a la planilla</button>`;
 }
 const qrCam=c=>`<p><button class="link" data-a="vqr-x">‹ Planilla</button></p><h2>Escanear QR</h2>
-  <section class="card"><div class="cam" aria-hidden="true"><i></i><p>Apuntá al QR del jugador</p></div>
-  <button class="btn" data-a="vqr-sim" data-v="propio">Simular escaneo</button>
-  <p class="hint">La cámara está simulada: lee el QR de un jugador del partido que todavía no firmó.</p>
-  <details><summary>Probar con un ID</summary><label for="qr-id">ID del jugador</label><input id="qr-id" autocomplete="off" placeholder="Ej.: J-000123"><button class="btn sec" style="margin-top:8px" data-a="vqr-sim" data-v="id">Leer ese ID</button></details></section>`;
+  <section class="card"><div class="cam"><video id="qrvideo" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><i></i><p id="qraviso">Apuntá al QR del jugador</p></div>
+  <p class="hint">El jugador abre la app y toca «Mi QR».</p>
+  <details><summary>¿No lee el QR? Cargalo por ID</summary><label for="qr-id">ID del jugador</label><input id="qr-id" autocomplete="off" placeholder="Ej.: LC-00001"><button class="btn sec" style="margin-top:8px" data-a="vqr-sim" data-v="id">Leer ese ID</button></details></section>`;
+/* jugadores registrados: nombre, DNI, foto y la clave con la que se comprueba su QR */
+let QRSEC={};
+async function cargarJugadores(){
+  if(!window.NUBE?.hay())return;
+  try{
+    const[P,Q,A]=await Promise.all(['perfiles?select=user_id,numero,nombre,dni','qr_secretos?select=user_id,secreto','ajustes_perfil?select=user_id,foto'].map(async q=>(await NUBE.api(q)).json()));
+    P.forEach(p=>{const lc='LC-'+String(p.numero).padStart(5,'0'),f=A.find(a=>a.user_id===p.user_id)?.foto,q=Q.find(a=>a.user_id===p.user_id);
+      PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:p.nombre,dni:p.dni,...(f&&/^data:image\//.test(f)?{foto:f}:{})};
+      if(q)QRSEC[lc]=q.secreto});
+  }catch(e){}
+}
+async function firmaQR(secreto,texto){
+  const t=new TextEncoder(),k=await crypto.subtle.importKey('raw',t.encode(secreto),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return[...new Uint8Array(await crypto.subtle.sign('HMAC',k,t.encode(texto))).slice(0,8)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function leerCodigo(texto){
+  const m=texto.match(/^LC1\|(LC-\d{5,})\|(\d+)\|([0-9a-f]{16})$/);if(!m)return toast('Ese QR no es de La Caprichosa.');
+  const[,lc,slot,mac]=m;
+  if(!QRSEC[lc]||!PL[lc])await cargarJugadores();
+  if(!QRSEC[lc]||await firmaQR(QRSEC[lc],lc+'|'+slot)!==mac)return toast('Ese código no es válido.');
+  if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
+  if(S.qrcam)go(()=>{S.qrcam=false;S.qrck=lc});
+}
+let camara=null,abriendo=false,leyendo=false,ultimo='';
+const lienzo=document.createElement('canvas');
+const apagarCamara=()=>{camara?.getTracks().forEach(t=>t.stop());camara=null;ultimo=''};
+setInterval(async()=>{
+  const v=document.getElementById('qrvideo');
+  if(!v){if(camara)apagarCamara();return}
+  if(!camara){
+    if(abriendo)return;abriendo=true;
+    try{camara=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
+    catch(e){const a=document.getElementById('qraviso');if(a)a.textContent='No se pudo abrir la cámara. Dale permiso o cargalo por ID.';return setTimeout(()=>abriendo=false,5000)}
+    abriendo=false;return;
+  }
+  if(v.srcObject!==camara){v.srcObject=camara;v.play().catch(()=>{})}
+  if(leyendo||v.readyState<2||!v.videoWidth)return;
+  const k=Math.min(1,640/v.videoWidth);lienzo.width=v.videoWidth*k;lienzo.height=v.videoHeight*k;
+  const x=lienzo.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,lienzo.width,lienzo.height);
+  const q=jsQR(x.getImageData(0,0,lienzo.width,lienzo.height).data,lienzo.width,lienzo.height,{inversionAttempts:'dontInvert'});
+  if(!q||!q.data||q.data===ultimo)return;
+  ultimo=q.data;leyendo=true;try{await leerCodigo(q.data)}finally{leyendo=false}
+},250);
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="vqr"],[data-a="vqr-x"],[data-a="vqr-sim"],[data-a="vvolver"],[data-a="vplan"],[data-a="vres"]');if(!x)return;const{a,v}=x.dataset;
-  if(a==='vqr'){go(()=>{S.qrck=null;S.qrcam=true});return}
+  if(a==='vqr'){ultimo='';cargarJugadores();go(()=>{S.qrck=null;S.qrcam=true});return}
   if(a==='vqr-x'){go(()=>S.qrcam=false);return}
   if(a!=='vqr-sim'){S.qrcam=false;return}
   const c=S.cruces.find(y=>y.id===S.vc);if(!c)return;const r=dato(c.id),mios=[c.home,c.away].flatMap(t=>todos(t));let p;
@@ -3062,7 +3104,7 @@ document.addEventListener('click',e=>{
   if(a==='vsel'){go(()=>{S.ct=v;S.sel=true;S.cf=null;S.nf=false;S.err=''});return}
   if(a==='vunsel'){go(()=>{S.sel=false;S.err=''});return}
   if(a==='vfx'){S.sel=false;S.ab=null;go(()=>{S.fxm=v||null;S.vc=null;S.err='';S.aviso=''});return}
-  if(a==='vplan'||a==='vres'){go(()=>{S.qrck=null;S.vc=v;S.vmodo=a==='vplan'?'plan':'res'});return}
+  if(a==='vplan'||a==='vres'){go(()=>{S.qrck=null;S.vc=v;S.vmodo=a==='vplan'?'plan':'res'});cargarJugadores().then(()=>render());return}
   if(a==='vvolver'){go(()=>{S.vc=null;S.qrck=null});return}
   if(!['vqok','vqno','vpres','vmas','vmenos','vam','vro','vfig','voc','vocm','vpen','vnp','vguardar'].includes(a)||!S.vc)return;
   const r=dato(S.vc);
