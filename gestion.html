@@ -2294,8 +2294,8 @@ function torneosDe(x){
 let JE=null;
 const caraJ=(x,n)=>av({nombre:x.nombre,color:'#4a5560',foto:/^data:image\/jpeg;base64,/.test(x.foto)?x.foto:undefined},n);
 function vJugadorEd(x){
-  const imp=impedidoP(x.id),dueno=S.role==='dueno';
-  if(!dueno)return`<p><button class="link" data-a="jg-volver">‹ Jugadores</button></p><section class="card"><h3>${esc(x.nombre)}</h3><p class="muted" style="margin:6px 0 0">Editar, excluir o borrar un jugador lo hace solo el dueño.</p></section>`;
+  const imp=impedidoP(x.id),puede=S.role==='dueno'||S.role==='encargado';
+  if(!puede)return`<p><button class="link" data-a="jg-volver">‹ Jugadores</button></p><section class="card"><h3>${esc(x.nombre)}</h3><p class="muted" style="margin:6px 0 0">Editar, excluir o borrar un jugador lo hacen el dueño o el encargado.</p></section>`;
   return`<p><button class="link" data-a="jg-volver">‹ Jugadores</button></p><h2>Editar jugador</h2>
   <section class="card"><div style="display:flex;gap:12px;align-items:center">${caraJ({...x,foto:JE.foto||x.foto},72)}<div><strong>${esc(x.nombre)}</strong><small style="display:block">ID ${esc(x.id)}${x.equipos.length?' · '+esc(x.equipos.join(' · ')):' · sin equipo'}</small></div></div>
     <label for="jg-foto">Cambiar la foto</label><input type="file" id="jg-foto" accept="image/*">
