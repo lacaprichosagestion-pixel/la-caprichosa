@@ -921,6 +921,9 @@ const vigente=x=>x.monto>0||new Date(hastaDe(x)+'T23:59:59')>=new Date();
 const pctDeuda=()=>{const p=+(S.cfg||{}).pctDeuda;return p>0&&p<=100?p:15};
 const idsEq=n=>Object.keys(TEAMS).filter(k=>TEAMS[k].nombre===n);
 const deudaEq=n=>Math.max(0,-idsEq(n).reduce((a,k)=>a+saldo(k),0));
+/* la deuda con la que se sancionó al primero queda fija para todos, aunque después se vaya pagando */
+const baseDeuda=n=>Math.max(((S.cfg||{}).deudaBase||{})[n]||0,deudaEq(n));
+function fijarBase(n,v){const B={...(S.cfg||{}).deudaBase};if(v)B[n]=v;else delete B[n];S.cfg={...S.cfg,deudaBase:B}}
 const claveImp=x=>(x.pid||x.id||x.dni)+'|'+x.desde;
 function acreditarImp(x,monto){
   let falta=Math.min(monto,deudaEq(x.origen)),n=0;
@@ -933,7 +936,7 @@ function saldarImpedidos(){
     if(x.motivo!=='Deuda')return;
     if(x.monto===undefined){
       const o=String(x.eq||'').split(', ').sort((a,b)=>deudaEq(b)-deudaEq(a))[0],d=o?deudaEq(o):0;
-      if(!d)return;x.origen=o;x.pct=pctDeuda();x.monto=Math.round(d*x.pct/100);
+      if(!d)return;x.origen=o;x.pct=pctDeuda();x.base=baseDeuda(o);x.monto=Math.round(x.base*x.pct/100);fijarBase(o,x.base);
     }
     const k=claveImp(x),cargo=S.movs.find(m=>m.dp===k),pid=x.pid||x.id,juega=n=>(E[n]?.roster||[]).includes(pid);
     if(!cargo){
@@ -947,6 +950,8 @@ function saldarImpedidos(){
       else if(c&&c.falta===-cargo.monto&&!juega(TEAMS[cargo.team]?.nombre))S.movs=S.movs.filter(m=>m!==cargo);
     }
   });
+  /* saldada toda la deuda, la próxima vez se calcula de nuevo */
+  Object.keys((S.cfg||{}).deudaBase||{}).forEach(n=>{if(!deudaEq(n)&&idsEq(n).some(k=>S.movs.some(m=>m.team===k)))fijarBase(n,0)});
   /* si se quitó de impedidos sin pagar, se borra el cargo que había quedado */
   const vivos=new Set(S.imped.map(claveImp));
   S.movs=S.movs.filter(m=>!m.dp||vivos.has(m.dp)||S.movs.some(c=>String(c.id||'').startsWith('dc-'+m.dp+'-')));
@@ -2664,8 +2669,8 @@ function vPlReq(){
 function vImped(){
   const L=scopeT(),T=S.impTeam;
   return`<section class="card"><h3>Lista de impedidos</h3><p class="muted" style="margin:6px 0 4px">Jugadores que no pueden jugar en ningún equipo, por deuda o conflicto. La sanción dura 1 año. Como cada uno tiene un ID único, si se anota con otro equipo la app lo frena igual.</p>
-  ${S.role==='dueno'?`<label for="imp-pct">Porcentaje de la deuda que carga cada jugador excluido</label><input id="imp-pct" type="number" min="1" max="100" value="${pctDeuda()}">`:''}<ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.dni?'DNI '+fdni(x.dni):'sin DNI'} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>${x.monto>0?`<strong>Tiene que pagar ${money(x.monto)}</strong> (${x.pct}% de la deuda de ${esc(x.origen)}). No juega hasta pagarlo.${S.movs.some(m=>m.dp===claveImp(x))?' Ya está cargado a '+esc(TEAMS[S.movs.find(m=>m.dp===claveImp(x)).team]?.nombre||'su equipo')+'.':''}`:`Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}`}</small>${x.monto>0&&S.role==='dueno'?`<p style="margin:4px 0 0"><button type="button" class="link" data-a="imp-pago" data-v="${esc(claveImp(x))}">${S.impPago===claveImp(x)?'Tocá de nuevo para confirmar el pago':'Marcar como pagado'}</button></p>`:''}</div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
-  ${T?`<form data-f="impteam" data-id="${T}" style="margin-top:10px"><div class="dayh">Impedir jugadores de ${esc(TEAMS[T].nombre)}</div><p class="hint">Están todos marcados. Destildá a los que no quieras impedir.</p>${deudaEq(TEAMS[T].nombre)?`<div class="alert bad">El equipo debe ${money(deudaEq(TEAMS[T].nombre))}. Si el motivo es Deuda, cada jugador carga el ${pctDeuda()}%: ${money(deudaEq(TEAMS[T].nombre)*pctDeuda()/100)}.</div>`:'<p class="hint">El equipo no registra deuda.</p>'}
+  ${S.role==='dueno'?`<label for="imp-pct">Porcentaje de la deuda que carga cada jugador excluido</label><input id="imp-pct" type="number" min="1" max="100" value="${pctDeuda()}">`:''}<ul class="list">${S.imped.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.dni?'DNI '+fdni(x.dni):'sin DNI'} · ${esc(x.eq)} · desde ${esc(x.desde)} <span class="pill rech" style="font-size:11px;padding:1px 7px">${esc(x.motivo)}</span><br>${x.monto>0?`<strong>Tiene que pagar ${money(x.monto)}</strong> (${x.pct}% de la deuda inicial de ${esc(x.origen)}: ${money(x.base||x.monto*100/x.pct)}). No juega hasta pagarlo.${S.movs.some(m=>m.dp===claveImp(x))?' Ya está cargado a '+esc(TEAMS[S.movs.find(m=>m.dp===claveImp(x)).team]?.nombre||'su equipo')+'.':''}`:`Duración: 1 año, hasta el ${hastaDe(x).split('-').reverse().join('/')}${vigente(x)?'':' (vencida)'}`}</small>${x.monto>0&&S.role==='dueno'?`<p style="margin:4px 0 0"><button type="button" class="link" data-a="imp-pago" data-v="${esc(claveImp(x))}">${S.impPago===claveImp(x)?'Tocá de nuevo para confirmar el pago':'Marcar como pagado'}</button></p>`:''}</div><button type="button" class="mini chica quitar" data-a="imp-del" data-v="${x.dni}|${x.pid||''}">✕ Quitar</button></li>`).join('')}</ul>
+  ${T?`<form data-f="impteam" data-id="${T}" style="margin-top:10px"><div class="dayh">Impedir jugadores de ${esc(TEAMS[T].nombre)}</div><p class="hint">Están todos marcados. Destildá a los que no quieras impedir.</p>${deudaEq(TEAMS[T].nombre)?`<div class="alert bad">El equipo debe ${money(deudaEq(TEAMS[T].nombre))}. Si el motivo es Deuda, cada jugador carga el ${pctDeuda()}% de ${money(baseDeuda(TEAMS[T].nombre))}: ${money(baseDeuda(TEAMS[T].nombre)*pctDeuda()/100)}.</div>`:'<p class="hint">El equipo no registra deuda.</p>'}
     ${ROSTER[T].map(p=>`<label class="chk"><input type="checkbox" class="imp-p" value="${p}" checked>${esc(PL[p].nombre)}</label>`).join('')}
     <label for="im-mot">Motivo</label><select id="im-mot"><option>Deuda</option><option>Conflicto</option></select>
     <div class="sp"></div><div class="row"><button class="btn bad" type="submit">Impedir a los marcados</button><button class="btn sec" type="button" data-a="imp-x">Cancelar</button></div></form>`
