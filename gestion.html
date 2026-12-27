@@ -193,6 +193,10 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 .compacta h3{font-size:14px}.compacta p{font-size:12px}
 .punto{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e53935;color:#fff;font-size:12px;font-weight:800;line-height:1}
 #nav button{position:relative}#nav button .punto{position:absolute;top:3px;left:calc(50% + 7px)}
+.post-cab{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.post-foto{flex:none;width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #E8500A;display:flex;align-items:center;justify-content:center;background:#E8500A;color:#fff;font-weight:800;font-size:18px}
+.post-cab strong{display:block;line-height:1.2}.post-cab small{opacity:.65;font-size:12px}
+.sedes .chips{flex-wrap:wrap;overflow:visible}
 </style>
 </head>
 <body>
@@ -425,8 +429,9 @@ TORNEOS.forEach(t=>t.equipos.forEach((n,i)=>TEAMS[tid(t,i)]={id:tid(t,i),nombre:
 const NUEVOS=[];
 /* campeón: liga todos contra todos, con todos los cruces jugados */
 function campeon(ids,J,des){
-  const hechos=new Set(J.map(m=>[m.h,m.a].sort().join())),B=J.bonus||{},propios=J.filter(m=>!m.nh&&!m.na);
-  if(ids.length<2||hechos.size<ids.length*(ids.length-1)/2)return null;
+  const veces={};J.forEach(m=>{const k=[m.h,m.a].sort().join();veces[k]=Math.min((veces[k]||0)+1,J.iv?2:1)});
+  const B=J.bonus||{},propios=J.filter(m=>!m.nh&&!m.na);
+  if(ids.length<2||Object.values(veces).reduce((a,b)=>a+b,0)<ids.length*(ids.length-1)/2*(J.iv?2:1))return null;
   const tabla=(E,P)=>{const T=Object.fromEntries(E.map(i=>[i,{id:i,pts:0,dg:0,gf:0}]));P.forEach(m=>{if(!T[m.h]||!T[m.a])return;[[m.h,m.x,m.y,m.nh],[m.a,m.y,m.x,m.na]].forEach(([i,f,c,no])=>{if(no)return;T[i].pts+=f>c?3:f===c?1:0;T[i].dg+=f-c;T[i].gf+=f})});return Object.values(T)};
   let top=tabla(ids,J);const mejor=(L,k)=>{const M=Math.max(...L.map(x=>x[k]));return L.filter(x=>x[k]===M)};
   top.forEach(x=>x.pts+=B[x.id]||0);
@@ -468,7 +473,7 @@ function copaInfo(t,M){
   const tablas=G.map(L=>{const T=Object.fromEntries(L.map(i=>[i,{id:i,pj:0,pts:0,dg:0,gf:0,gc:0,vs:{}}]));P.forEach(m=>{[[m.h,m.x,m.y],[m.a,m.y,m.x]].forEach(([i,f,c])=>{if(!T[i])return;const o=i===m.h?m.a:m.h,g=f>c?3:f===c?1:0;T[i].pj++;T[i].pts+=g;T[i].dg+=f-c;T[i].gf+=f;T[i].gc+=c;T[i].vs[o]=(T[i].vs[o]||0)+g})});return ordenar(Object.values(T),t.reg?.des||'h2h')});
   /* copa ya jugada y cargada tal cual: la llave sale de los partidos, y a igualdad de puntos va arriba el que pasó */
   if(t.manual){const paso=new Set(M.filter(m=>m.fase==='4').flatMap(m=>[m.h,m.a]));tablas.forEach(T=>T.sort((a,b)=>b.pts-a.pts||paso.has(b.id)-paso.has(a.id)))}
-  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
+  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.filter(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)).length>=(t.iv?2:1))));
   const gan=(f,p)=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0])));return!m?null:m.x>m.y?m.h:m.y>m.x?m.a:m.pen||null};
   const ll={4:[],2:[],1:[]};let campeon=null;
   if(t.manual){['4','2','1'].forEach(f=>ll[f]=M.filter(m=>m.fase===f).map(m=>[m.h,m.a]));if(ll[1].length)campeon=gan('1',ll[1][0])}
@@ -531,7 +536,7 @@ function syncT(list){
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
     const f8=c.mod==='Fútbol 8',F_=f8?'F8':c.mod==='Fútbol 5'?'F5':'F11',n=c.nc?`${F_} ${c.nc}`:`${F_} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+NCOPA[c.copa]:''):''}${c.ej?' · Ejemplo':''}${c.turno?' · '+c.turno:''}`;
-    const t={id:c.id,org:'lcap',fmt:F_,nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.libre?c.ng||0:c.ng||2,libre:c.libre,fin:c.fin,turno:c.turno,nc:c.nc,gr:c.gr||{},zn:c.zn,out:c.out,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
+    const t={id:c.id,org:'lcap',fmt:F_,nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.libre?c.ng||0:c.ng||2,libre:c.libre,fin:c.fin,turno:c.turno,nc:c.nc,gr:c.gr||{},zn:c.zn,out:c.out,iv:c.iv,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
@@ -2008,7 +2013,8 @@ document.addEventListener('input',e=>{if(e.target.id!=='dx-q')return;
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="dxpick"]');if(!x)return;const p=x.dataset.v;
   document.getElementById('dx-p').value=p;document.getElementById('dx-q').value=PL[p].nombre;
   document.getElementById('dx-res').innerHTML=`<div class="alert good" style="margin-top:8px"><span>✅ <strong>${esc(PL[p].nombre)}</strong><br>DNI ${dniDe(p)} · ${p}</span></div>`;});
-const OPC=[['mod','Modalidad',['Fútbol 8','Fútbol 11']],['temp','Temporada',['Apertura','Clausura']],['tipo','Formato',['Liga','Copa de liga']]];
+const OPC=[['mod','Modalidad',['Fútbol 5','Fútbol 8','Fútbol 11']],['temp','Temporada',['Apertura','Clausura']],['tipo','Formato',['Liga','Copa de liga']]];
+const SEDES=['Alvear Fútbol','Araoz Fútbol','AEFIP Ciudad Evita','Polideportivo Chicago'];
 const guardarT=()=>{try{localStorage.setItem('torneos',JSON.stringify(S.creados))}catch(e){}};
 const nomT=t=>t.nc?`${t.nc} · ${t.mod}`:t.base?`${t.nomb} ${t.anio}`:t.copa?`${t.temp} ${t.anio} · ${t.mod} · Copa de ${NCOPA[t.copa]}${t.turno?' · '+t.turno:''}${t.ej?' · Ejemplo':''}`:`${t.temp} ${t.anio} · ${t.mod}${t.turno?' · '+t.turno:''}${t.ej?' · Ejemplo':''}`;
 const chips=(a,k,ops,sel)=>`<div class="chips">${ops.map(([v,l])=>`<button type="button" class="chip" data-a="${a}" data-k="${k}" data-v="${esc(String(v))}" aria-pressed="${sel===v}">${esc(l)}</button>`).join('')}</div>`;
@@ -2045,7 +2051,7 @@ function paraCampeon(t,ids,J){
   const L=ids.filter(x=>!bajaDe(t,x));
   /* los cruces del equipo que salió cuentan como jugados, pero el reemplazo no hereda sus puntos */
   const M=J.map(m=>({...m,h:real(m.h),a:real(m.a),nh:real(m.h)!==m.h,na:real(m.a)!==m.a})).filter(m=>L.includes(m.h)&&L.includes(m.a));
-  M.bonus={};
+  M.bonus={};M.iv=t.iv;
   Object.values(t.out||{}).forEach(o=>{if(!o.por)return;const r=tid(t,t.equipos.indexOf(o.por));if(!L.includes(r))return;
     const pts=id=>J.reduce((a,m)=>a+(m.h===id?(m.x>m.y?3:m.x===m.y?1:0):m.a===id?(m.y>m.x?3:m.x===m.y?1:0):0),0);
     M.bonus[r]=o.pts??Math.min(...L.filter(x=>x!==r).map(pts))});
@@ -2075,7 +2081,7 @@ function campeonDe(e){
   return!c&&e.fin?'Terminado':!c?'Campeón'+z+': se calcula cuando jueguen todos contra todos.':c.ids.length>1?'Empate en la punta: '+c.ids.map(i=>TEAMS[i].nombre).join(' y ')+'.':'🏆 Campeón'+z+': '+TEAMS[c.ids[0]].nombre}).join(' · ');
 }
 function formDatos(n,a,sede){
-  return`${n.base?`<p class="hint">${n.mod} · ${n.temp} · Liga. Modalidad, temporada y formato quedan fijos en un torneo ya empezado.</p>`:OPC.map(([k,l,o])=>`<label>${l}</label>${chips(a,k,o.map(v=>[v,v]),n[k])}`).join('')}${n.tipo==='Copa de liga'&&!n.copa?`<label>Cantidad de grupos</label>${chips(a,'ng',[[2,'2 grupos'],[3,'3 grupos']],n.ng||2)}`:''}${n.tipo==='Copa de liga'?'':`<label>Ascenso</label>${chips('ntasc',a,[[1,'Con ascenso'],[0,'Sin ascenso']],n.zn?.ab?1:0)}<p class="hint">Con ascenso, el torneo tiene Primera División y Segunda División.</p>`}<label for="nt-sede">Sede</label><input id="nt-sede" data-t="sede" value="${esc(n.sede||'')}" placeholder="Ej.: AEFIP"><label>Día</label>${chips(a,'dow',DIASL.map((d,i)=>[i,d]),n.dow??6)}`;
+  return`${n.base?`<p class="hint">${n.mod} · ${n.temp} · Liga. Modalidad, temporada y formato quedan fijos en un torneo ya empezado.</p>`:OPC.map(([k,l,o])=>`<label>${l}</label>${chips(a,k,o.map(v=>[v,v]),n[k])}`).join('')}${n.tipo==='Copa de liga'&&!n.copa?`<label>Cantidad de grupos</label>${chips(a,'ng',[[2,'2 grupos'],[3,'3 grupos']],n.ng||2)}`:''}${n.tipo==='Copa de liga'?'':`<label>Ascenso</label>${chips('ntasc',a,[[1,'Con ascenso'],[0,'Sin ascenso']],n.zn?.ab?1:0)}<p class="hint">Con ascenso, el torneo tiene Primera División y Segunda División.</p>`}${n.tipo?`<label>${n.tipo==='Copa de liga'?'Fase de grupos':'Partidos'}</label>${chips(a,'iv',[[0,'Solo ida'],[1,'Ida y vuelta']],n.iv?1:0)}`:''}<label>Sede</label><div class="sedes">${chips(a,'sede',SEDES.concat(n.sede&&!SEDES.includes(n.sede)?[n.sede]:[]).map(x=>[x,x]),n.sede)}</div><label>Día</label>${chips(a,'dow',DIASL.map((d,i)=>[i,d]),n.dow??6)}`;
 }
 const jugoEq=(e,i)=>S.cruces.some(c=>c.t===e.id&&(c.home===e.id+'-'+i||c.away===e.id+'-'+i));
 function quitarEquipo(e,i){
@@ -2214,7 +2220,7 @@ function crearTorneo(){
   if(e){
     if(!S.tm)return`<p><button class="link" data-a="ntfin">‹ Torneos</button></p><h3>${esc(nomT(e))}</h3><p class="muted">${esc(campeonDe(e))}</p>${(e.copa==='desafio'?`<button class="btn" data-a="ntelim">Traer los eliminados de Oro y Plata</button>${err}<p class="hint">Equipos: ${e.equipos.length}. Los cruces se cargan en el fixture.</p>`:'')+SECC.concat(e.copa==='desafio'?[]:e.tipo==='Copa de liga'?[['copa','🎯 Grupos y eliminación','Cuántos clasifican y en qué grupo va cada equipo']]:[['zonas','🎯 Zonas y clasificación','Copa de Oro, Copa de Plata, ascenso y descenso']]).map(([k,n,d])=>`<button class="team" data-a="ntsec" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}`;
     const num=(k,l)=>`<label for="nt-${k}">${l}</label><input id="nt-${k}" data-t="${k}" inputmode="numeric" value="${esc(e[k]||'')}" placeholder="$">`;
-    const rg=reglas(e),fmt=e.mod==='Fútbol 8'?'F8':'F11',usado=S.cruces.some(c=>c.t===e.id),libres=inscriptos(fmt).filter(n=>!e.equipos.includes(n));
+    const rg=reglas(e),fmt=e.mod==='Fútbol 8'?'F8':e.mod==='Fútbol 5'?'F5':'F11',usado=S.cruces.some(c=>c.t===e.id),libres=inscriptos(fmt).filter(n=>!e.equipos.includes(n));
     const ng=e.ng||2,grupoDe=(n,i)=>(e.gr||{})[n]!=null&&e.gr[n]<ng?e.gr[n]:i%ng;
     const body=S.tm==='zonas'?formZonas(e):S.tm==='copa'?`<label>Cantidad de grupos</label>${chips('ntng','',[[2,'2 grupos'],[3,'3 grupos']].concat(ng===4?[[4,'4 grupos']]:[]),ng)}<p class="hint">${e.libre?'Los cruces y las finales quedan como se jugaron.':(ng===3?'Clasifican los 2 primeros de cada grupo y los 2 mejores terceros':`Clasifican ${8/ng} por grupo`)+' (8 en total) a cuartos, semifinal y final.'}</p>${!e.libre&&e.equipos.length<8?'<div class="alert">Hacen falta al menos 8 equipos. Sumalos en Equipos.</div>':''}${e.equipos.map((n,i)=>`<label>${esc(n)}</label>${chips('ntgr',n,Array.from({length:ng},(_,k)=>[k,'Grupo '+'ABCD'[k]]),grupoDe(n,i))}`).join('')}`:S.tm==='datos'?formDatos(e,'nted'):S.tm==='eq'?formEquipos(e,libres)
     :S.tm==='ar'?num('precio','Valor del partido')+num('insc','Valor de la inscripción')+num('garantia','Valor de la garantía')
@@ -2236,10 +2242,10 @@ document.addEventListener('click',ev=>{
   const{a,k,v}=x.dataset,c=edT();
   go(()=>{S.err='';
     const igual=t=>S.creados.some(y=>y.id!==t.id&&!y.ej&&!y.copa&&y.anio===t.anio&&OPC.every(o=>y[o[0]]===t[o[0]]));
-    if(a==='ntnew')S.nt={};else if(a==='ntx')S.nt=null;else if(a==='nt')S.nt[k]=k==='dow'||k==='ng'?+v:v;
+    if(a==='ntnew')S.nt={};else if(a==='ntx')S.nt=null;else if(a==='nt')S.nt[k]=['dow','ng','iv'].includes(k)?+v:v;
     else if(a==='ntedit'){S.ed=v;S.tm=null}else if(a==='ntfin')S.ed=null;else if(a==='ntsec')S.tm=v||null;
     else if(a==='ntdel'){if(S.cruces.some(q=>q.t===v))toast('Tiene partidos cargados: borralos primero.');else S.creados=S.creados.filter(q=>q.id!==v)}
-    else if(a==='nted'){const t={...c,[k]:k==='dow'||k==='ng'?+v:v};if(!c.base&&igual(t))S.err='Ya existe un torneo así.';else if(k==='mod'&&c.equipos.length)S.err='Quitá los equipos antes de cambiar la modalidad.';else Object.assign(c,t)}
+    else if(a==='nted'){const t={...c,[k]:['dow','ng','iv'].includes(k)?+v:v};if(!c.base&&igual(t))S.err='Ya existe un torneo así.';else if(k==='mod'&&c.equipos.length)S.err='Quitá los equipos antes de cambiar la modalidad.';else Object.assign(c,t)}
     else if(a==='ntng')c.ng=+v;else if(a==='ntgr')c.gr={...c.gr,[k]:+v};
     else if(a==='ntreg')c.reg={...reglas(c),[k]:k==='des'?v:+v};
     else if(a==='ntadd'){if(!c.equipos.includes(v)){c.equipos.push(v);if(c.zn)c.zn={...c.zn,b:c.zn.b.filter(n=>n!==v).concat(k==='B'?[v]:[])};c.alta={...c.alta,[v]:new Date(today).toISOString().slice(0,10)}}}
@@ -2481,7 +2487,7 @@ function vEquipos2(){
     return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong>${ESC[n]?' '+punto(1):''}${repetidos(n).length?' <span class="pill rech" style="font-size:11px;padding:1px 7px">¿Duplicado?</span>':''}<small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
   return`<h2>Equipos</h2>
   ${S.nq?`<form class="card" data-f="nuevoeq"><h3>Crear equipo</h3>
-    <label>Modalidad</label>${chips('nemod','',[['F8','Fútbol 8'],['F11','Fútbol 11']],S.draft['ne-mod']||'F8')}<label for="ne-nom">Nombre del equipo</label><input id="ne-nom" maxlength="40" value="${esc(S.draft['ne-nom']||'')}">
+    <label>Modalidad</label>${chips('nemod','',[['F5','Fútbol 5'],['F8','Fútbol 8'],['F11','Fútbol 11']],S.draft['ne-mod']||'F8')}<label for="ne-nom">Nombre del equipo</label><input id="ne-nom" maxlength="40" value="${esc(S.draft['ne-nom']||'')}">
     <label for="ne-del">Nombre y apellido del delegado (opcional)</label><input id="ne-del" maxlength="50" value="${esc(S.draft['ne-del']||'')}">
     <label for="ne-dni">DNI del delegado (opcional)</label><input id="ne-dni" inputmode="numeric" maxlength="10" value="${esc(S.draft['ne-dni']||'')}">
     <p class="hint">El ID único se crea solo al guardar.</p>${S.err?`<div class="err">${esc(S.err)}</div>`:''}
@@ -2595,10 +2601,14 @@ document.addEventListener('click',e=>{
   const{a,v}=x.dataset;
   go(()=>{S.gx=a==='gxsi'||a==='gxav';if(a==='gxav'){S.avisados[v]=true}});
 });
+/* cuántas veces se pueden cruzar dos equipos: con ida y vuelta, dos (en las copas, solo en la fase de grupos) */
+const vecesDe=(tId,fase)=>(torneo(tId)||{}).iv&&(!esCopa(tId)||fase==='g')?2:1;
 function yaJugado(tId,h,a,fase){
-  for(const F of FIX[tId])for(let i=0;i<F.partidos.length;i++){const m=F.partidos[i];if(par(h,a,m.h,m.a)&&matchRes(tId,F.n,i,m))return'la fecha '+F.n}
-  const c=S.cruces.find(x=>x.t===tId&&par(h,a,x.home,x.away)&&(!esCopa(tId)||faseDe(x)===fase));
-  return c?(S.fechas.find(f=>f.id===c.f)||{}).n:null;
+  let n=0,donde=null;
+  for(const F of FIX[tId])for(let i=0;i<F.partidos.length;i++){const m=F.partidos[i];if(par(h,a,m.h,m.a)&&matchRes(tId,F.n,i,m)){n++;donde='la fecha '+F.n}}
+  const L=S.cruces.filter(x=>x.t===tId&&par(h,a,x.home,x.away)&&(!esCopa(tId)||faseDe(x)===fase));
+  if(Math.max(n,L.length)<vecesDe(tId,fase))return null;
+  return L.length?(S.fechas.find(f=>f.id===L[L.length-1].f)||{}).n:donde;
 }
 const guardar=()=>{try{localStorage.setItem('fixture',JSON.stringify({f:S.fechas,c:S.cruces,r:S.res,n:S.nid}))}catch(e){}};
 function vCruces(){
@@ -2606,7 +2616,7 @@ function vCruces(){
   const t=torneoFx();if(S.gx)return vGrillaFx(t);const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]);
   const opts=k=>'<option value="">Elegí un equipo</option>'+eq.map(e=>`<option value="${e.id}"${S.draft[k]===e.id?' selected':''}>${esc(e.nombre)}</option>`).join('');
   const orden=S.fechas.filter(f=>f.t===t.id).map(f=>f.id);
-  const repetido=c=>S.cruces.some(x=>x.t===c.t&&x.id!==c.id&&faseDe(x)===faseDe(c)&&orden.includes(x.f)&&orden.indexOf(x.f)<orden.indexOf(c.f)&&par(c.home,c.away,x.home,x.away));
+  const repetido=c=>S.cruces.filter(x=>x.t===c.t&&x.id!==c.id&&faseDe(x)===faseDe(c)&&orden.includes(x.f)&&orden.indexOf(x.f)<orden.indexOf(c.f)&&par(c.home,c.away,x.home,x.away)).length>=vecesDe(c.t,faseDe(c));
   const err=S.err?`<div class="err">${esc(S.err)}</div>`:'';
   const nueva=S.nf?`<form class="card" data-f="fecha"><h3>Nueva fecha</h3>${esCopa(t.id)?`<label for="f-f">Fase</label><select id="f-f">${Object.entries(FASES).filter(([k])=>(k!=='g'||(torneo(t.id)||{}).copa!=='desafio')&&((torneo(t.id)||{}).libre||!['32','16','8'].includes(k))).sort((a,b)=>'g421'.indexOf(a[0])-'g421'.indexOf(b[0])).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>`:''}<label for="f-n">Nombre de la fecha</label><input id="f-n" placeholder="Fecha 4" maxlength="40"><label for="f-d">Día</label><input id="f-d" type="date"><label for="f-h">Se juega a partir de las</label><input id="f-h" type="time">${err}<div class="sp"></div><button class="btn" type="submit">Crear fecha</button></form>`:`<button class="btn" data-a="nfecha">➕ Nueva fecha</button>`;
   return`${S.aviso?`<div role="alertdialog" aria-label="Error" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:24px"><div class="card" style="max-width:340px;text-align:center;border:3px solid #c62828"><div style="font-size:40px">⚠️</div><h3>No se puede cargar</h3><p>${esc(S.aviso)}</p><button class="btn" data-a="okaviso">Entendido</button></div></div>`:''}<h2>Fixture</h2><p><button class="link" data-a="vunsel">‹ Torneos</button></p><h3>${esc(t.nombre)}</h3><div class="sp"></div>${eq.length<2?'<p class="muted">Este torneo todavía no tiene equipos: sumalos en Armar → Torneos → Editar.</p>':''}<button class="team" data-a="gxsi"><div><strong>⏰ Grilla de horarios y aviso a delegados</strong><small>Quién pidió horario para la próxima fecha</small></div></button>${nueva}<div class="sp"></div>
@@ -3373,7 +3383,7 @@ document.addEventListener('click',e=>{
 const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
 function vNoticias(){
   if(S.nv==='fich')return mercado();
-  if(S.nv==='crear')return`<p><button class="link" data-a="nv" data-v="">‹ Noticias</button></p><h2>Crear noticia</h2><form data-f="noticia" class="card"><label for="nt">Título</label><input id="nt" maxlength="80" value="${esc(S.draft.nt||'')}">${emojis('nt')}<label for="nc">Texto</label><textarea id="nc" rows="4">${esc(S.draft.nc||'')}</textarea>${emojis('nc')}
+  if(S.nv==='crear')return`<p><button class="link" data-a="nv" data-v="">‹ Noticias</button></p><h2>Crear noticia</h2><form data-f="noticia" class="card">${autorHTML()}<label for="nt">Título</label><input id="nt" maxlength="80" value="${esc(S.draft.nt||'')}">${emojis('nt')}<label for="nc">Texto</label><textarea id="nc" rows="4">${esc(S.draft.nc||'')}</textarea>${emojis('nc')}
   <label class="btn sec" for="n-img" style="display:block;text-align:center;margin:10px 0 0;cursor:pointer">🖼️ Agregar fotos</label><input id="n-img" type="file" accept="image/*" multiple hidden>
   ${FOTOS.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${FOTOS.map((f,i)=>`<div style="position:relative"><img src="${f.url}" alt="Foto ${i+1}" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block"><button type="button" class="mini" data-a="n-quitar" data-v="${i}" aria-label="Sacar foto" style="position:absolute;top:2px;right:2px">×</button></div>`).join('')}</div>`:''}
   <div class="sp"></div><button class="btn" type="submit">${publicando?'Publicando…':'Publicar noticia'}</button></form>
@@ -3397,7 +3407,31 @@ async function subirFoto(blob){
   if(!r.ok)throw 0;return NUBE.url+'/storage/v1/object/public/noticias/'+nombre;
 }
 const fotosDe=n=>(n.i||[]).filter(u=>window.NUBE&&String(u).startsWith(NUBE.url+'/storage/v1/object/public/noticias/'));
-const noticiaCard=(n,pie)=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}${pie}</article>`;
+/* quién publicó: foto (o inicial) y nombre, como en una red social */
+const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours(0,0,0,0)-new Date(n.ts).setHours(0,0,0,0))/864e5);return d<=0?'Hoy':d===1?'Ayer':'Hace '+d+' días'};
+const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
+/* el nombre y la foto de cada cuenta del staff se guardan en su usuario */
+let AUTOR=null,pidiendoAutor=false;
+async function cargarAutor(){
+  if(AUTOR||pidiendoAutor||!window.NUBE?.hay())return;pidiendoAutor=true;
+  try{const r=await fetch(NUBE.url+'/auth/v1/user',{headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token()}});if(r.ok){const m=(await r.json()).user_metadata||{};AUTOR={n:m.autor_n||'',f:m.autor_f||''};quieto(()=>{})}}catch(e){}
+  pidiendoAutor=false;
+}
+async function guardarAutor(a){
+  if(!window.NUBE?.hay())return;
+  const r=await fetch(NUBE.url+'/auth/v1/user',{method:'PUT',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({data:{autor_n:a.n,autor_f:a.f}})});if(!r.ok)throw 0;
+}
+function autorHTML(){
+  cargarAutor();const a=AUTOR||{n:'',f:''},f=a.f&&fotosDe({i:[a.f]})[0],nom=S.draft.an??a.n;
+  return`<div class="post-cab"><label for="a-img" style="margin:0;cursor:pointer" aria-label="Cambiar mi foto">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:'<span class="post-foto" aria-hidden="true">📷</span>'}</label><input id="a-img" type="file" accept="image/*" hidden><div style="flex:1"><input id="an" maxlength="30" placeholder="Tu nombre" aria-label="Tu nombre" value="${esc(nom)}" style="margin:0"><small>Así aparece quien publica. Tocá el círculo para poner tu foto.</small></div></div>`;
+}
+document.addEventListener('input',e=>{if(e.target.id==='an')S.draft.an=e.target.value});
+document.addEventListener('change',async e=>{
+  if(e.target.id!=='a-img'||!e.target.files[0])return;
+  try{const x=await achicar(e.target.files[0]),u=await subirFoto(x.blob),a={n:(S.draft.an??AUTOR?.n??'').trim(),f:u};await guardarAutor(a);AUTOR=a;quieto(()=>{});toast('Foto guardada.')}
+  catch(z){toast('No se pudo guardar la foto. Probá de nuevo.')}
+});
+const noticiaCard=(n,pie)=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}${pie}</article>`;
 document.addEventListener('change',async e=>{
   if(e.target.id!=='n-img')return;const L=[...e.target.files];
   for(const f of L){if(FOTOS.length>=4){toast('Hasta 4 fotos por noticia.');break}try{FOTOS.push(await achicar(f))}catch(x){toast('No se pudo abrir esa imagen.')}}
@@ -3415,12 +3449,14 @@ document.addEventListener('submit',async e=>{
   const t=$('#nt').value.trim(),c=$('#nc').value.trim();
   if(!t||(!c&&!FOTOS.length)){toast('Poné un título y un texto o una foto.');return}
   if(FOTOS.length&&!window.NUBE?.hay()){toast('Entrá con tu usuario para subir fotos.');return}
+  const an=($('#an')?.value||'').trim();if(!an){toast('Poné tu nombre para publicar.');return}
   publicando=true;quieto(()=>{});
   try{
+    const a={n:an,f:AUTOR?.f||''};if(an!==AUTOR?.n){await guardarAutor(a);AUTOR=a}
     const i=[];for(const f of FOTOS)i.push(await subirFoto(f.blob));
-    delete S.draft.nt;delete S.draft.nc;FOTOS=[];publicando=false;
-    go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
-  }catch(x){publicando=false;quieto(()=>{});toast('No se pudieron subir las fotos. Revisá la conexión y tocá Publicar de nuevo.')}
+    delete S.draft.nt;delete S.draft.nc;delete S.draft.an;FOTOS=[];publicando=false;
+    go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,a:{n:a.n,...(a.f?{f:a.f}:{})},f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
+  }catch(x){publicando=false;quieto(()=>{});toast('No se pudo publicar. Revisá la conexión y tocá Publicar de nuevo.')}
 });
 document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a="nborrar"]');if(!x)return;

@@ -347,6 +347,18 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .top #logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(188px,calc(100vw - 180px));height:52px;background:url(logo-cabecera.png) center/contain no-repeat!important}
 .top #campana{order:-1;margin:0;background:#17181d;border-radius:50%}
 .top #ingresar,.top #salir{margin-left:auto!important}
+
+/* estrella de favoritos */
+button.fav{box-sizing:border-box;cursor:pointer;width:36px;height:36px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,11,15,.45);border:1px solid rgba(255,255,255,.22);-webkit-tap-highlight-color:transparent}
+button.fav svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;transition:transform .2s}
+button.fav:active svg{transform:scale(.8)}
+button.fav[aria-pressed="true"]{background:linear-gradient(145deg,#ffdf5e,#ff9d00);border-color:#ffe9a3;box-shadow:0 0 0 3px rgba(255,176,0,.22),0 3px 10px rgba(255,157,0,.45)}
+button.fav[aria-pressed="true"] svg{fill:#fff;stroke:#fff;animation:favpop .35s ease-out}
+@keyframes favpop{0%{transform:scale(.4) rotate(-30deg)}70%{transform:scale(1.25) rotate(6deg)}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){button.fav svg{animation:none!important;transition:none}}
+.post-cab{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.post-foto{flex:none;width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #E8500A;display:flex;align-items:center;justify-content:center;background:#E8500A;color:#fff;font-weight:800;font-size:18px}
+.post-cab strong{display:block;line-height:1.2}.post-cab small{opacity:.65;font-size:12px}
 </style>
 </head>
 <body>
@@ -625,8 +637,9 @@ TORNEOS.forEach(t=>t.equipos.forEach((n,i)=>TEAMS[tid(t,i)]={id:tid(t,i),nombre:
 const NUEVOS=[];
 /* campeón: liga todos contra todos, con todos los cruces jugados */
 function campeon(ids,J,des){
-  const hechos=new Set(J.map(m=>[m.h,m.a].sort().join())),B=J.bonus||{},propios=J.filter(m=>!m.nh&&!m.na);
-  if(ids.length<2||hechos.size<ids.length*(ids.length-1)/2)return null;
+  const veces={};J.forEach(m=>{const k=[m.h,m.a].sort().join();veces[k]=Math.min((veces[k]||0)+1,J.iv?2:1)});
+  const B=J.bonus||{},propios=J.filter(m=>!m.nh&&!m.na);
+  if(ids.length<2||Object.values(veces).reduce((a,b)=>a+b,0)<ids.length*(ids.length-1)/2*(J.iv?2:1))return null;
   const tabla=(E,P)=>{const T=Object.fromEntries(E.map(i=>[i,{id:i,pts:0,dg:0,gf:0}]));P.forEach(m=>{if(!T[m.h]||!T[m.a])return;[[m.h,m.x,m.y,m.nh],[m.a,m.y,m.x,m.na]].forEach(([i,f,c,no])=>{if(no)return;T[i].pts+=f>c?3:f===c?1:0;T[i].dg+=f-c;T[i].gf+=f})});return Object.values(T)};
   let top=tabla(ids,J);const mejor=(L,k)=>{const M=Math.max(...L.map(x=>x[k]));return L.filter(x=>x[k]===M)};
   top.forEach(x=>x.pts+=B[x.id]||0);
@@ -677,7 +690,7 @@ function copaInfo(t,M){
   const tablas=G.map(L=>{const T=Object.fromEntries(L.map(i=>[i,{id:i,pj:0,pts:0,dg:0,gf:0,gc:0,vs:{}}]));P.forEach(m=>{[[m.h,m.x,m.y],[m.a,m.y,m.x]].forEach(([i,f,c])=>{if(!T[i])return;const o=i===m.h?m.a:m.h,g=f>c?3:f===c?1:0;T[i].pj++;T[i].pts+=g;T[i].dg+=f-c;T[i].gf+=f;T[i].gc+=c;T[i].vs[o]=(T[i].vs[o]||0)+g})});return ordenar(Object.values(T),t.reg?.des||'h2h')});
   /* copa ya jugada y cargada tal cual: la llave sale de los partidos, y a igualdad de puntos va arriba el que pasó */
   if(t.manual){const paso=new Set(M.filter(m=>m.fase==='4').flatMap(m=>[m.h,m.a]));tablas.forEach(T=>T.sort((a,b)=>b.pts-a.pts||paso.has(b.id)-paso.has(a.id)))}
-  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
+  const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.filter(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)).length>=(t.iv?2:1))));
   const gan=(f,p)=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0])));return!m?null:m.x>m.y?m.h:m.y>m.x?m.a:m.pen||null};
   const ll={4:[],2:[],1:[]};let campeon=null;
   if(t.manual){['4','2','1'].forEach(f=>ll[f]=M.filter(m=>m.fase===f).map(m=>[m.h,m.a]));if(ll[1].length)campeon=gan('1',ll[1][0])}
@@ -774,7 +787,7 @@ function syncT(list){
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
     const f8=c.mod==='Fútbol 8',F_=f8?'F8':c.mod==='Fútbol 5'?'F5':'F11',n=c.nc?`${F_} ${c.nc}`:`${F_} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+NCOPA[c.copa]:''):''}${c.ej?' · Ejemplo':''}${c.turno?' · '+c.turno:''}`;
-    const t={id:c.id,org:'lcap',fmt:F_,nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.libre?c.ng||0:c.ng||2,libre:c.libre,fin:c.fin,turno:c.turno,nc:c.nc,gr:c.gr||{},zn:c.zn,out:c.out,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
+    const t={id:c.id,org:'lcap',fmt:F_,nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.libre?c.ng||0:c.ng||2,libre:c.libre,fin:c.fin,turno:c.turno,nc:c.nc,gr:c.gr||{},zn:c.zn,out:c.out,iv:c.iv,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
@@ -1396,7 +1409,10 @@ const fotosDe=n=>(n.i||[]).filter(u=>String(u).startsWith('https://xkgcvuidcfdho
 window.ponerNoticias=L=>{S.news=L;redibujar();setTimeout(puntito,0)};
 /* las noticias duran 4 días */
 const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
-const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${S.news.some(noticiaVigente)?S.news.filter(noticiaVigente).map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
+/* quién publicó: foto (o inicial) y nombre, como en una red social */
+const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours(0,0,0,0)-new Date(n.ts).setHours(0,0,0,0))/864e5);return d<=0?'Hoy':d===1?'Ayer':'Hace '+d+' días'};
+const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
+const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${S.news.some(noticiaVigente)?S.news.filter(noticiaVigente).map(n=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
 /* el puntito de la campana: solo si hay una noticia que todavía no se vio */
 const claveN=n=>String(n.id??n.f+'|'+n.t);
@@ -2189,7 +2205,7 @@ const favoritos=()=>{try{return JSON.parse(localStorage.getItem('favoritos'))||[
 const claveFav=id=>grupoCopa(id)[0];
 const esFav=id=>favoritos().includes(claveFav(id));
 const favActivo=id=>+(esFav(id)&&sinTerminar(id));
-const estrella=(id,pos)=>{const f=esFav(id);return`<button type="button" data-fav="${claveFav(id)}" aria-pressed="${f}" aria-label="${f?'Quitar de favoritos':'Marcar como favorito'}" style="all:unset;box-sizing:border-box;cursor:pointer;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1;color:${f?'#ffcc00':'#ffffffb0'};${pos}">${f?'★':'☆'}</button>`};
+const estrella=(id,pos)=>{const f=esFav(id);return`<button type="button" class="fav" data-fav="${claveFav(id)}" aria-pressed="${f}" aria-label="${f?'Quitar de favoritos':'Marcar como favorito'}" style="${pos}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.75 5.86 6.25.8-4.6 4.36 1.2 6.3L12 16.8l-5.6 3.12 1.2-6.3L3 9.26l6.25-.8z"/></svg></button>`};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;const v=b.dataset.fav,L=favoritos(),esta=L.includes(v);
   try{localStorage.setItem('favoritos',JSON.stringify(esta?L.filter(x=>x!==v):L.concat(v)))}catch(x){}
   const y=scrollY;render();scrollTo(0,y);
@@ -2219,18 +2235,19 @@ function vMarcador(){
     const k=mk3(t.id,F.n,mi),res=matchRes(t.id,F.n,mi,m),vivo=!res&&!!m.vivo;
     if(!res&&!vivo&&S.cerradas[k])return;
     const sc=vivo?m.vivo:res;
-    L.push({k,t,F,m,sc,est:vivo?'vivo':res?'fin':'prox',hora:m.hora||t.horas[mi]});
+    L.push({k,t,F,m,sc,est:vivo?'vivo':res?'fin':'prox',hora:m.hora||t.horas[mi]||'—'});
   })));
   const dia0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
-  const reciente=x=>x.est==='fin'?Math.round((dia0(today)-dia0(x.m.at?new Date(x.m.at):x.F.fecha))/864e5)<=1:(today-x.F.fecha)/864e5<=4;
+  const reciente=x=>x.est!=='fin'||Math.round((dia0(today)-dia0(x.F.fecha))/864e5)<=2;
+  const atrasado=x=>x.est==='prox'&&dia0(x.F.fecha)<dia0(today);
   const clave=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
-  /* los terminados duran dos días (el de la carga y el siguiente); después quedan en Tablas e Información */
+  /* terminados: 3 días contando el del partido; después quedan en Tablas e Información. Los que no tienen resultado no desaparecen (atrasados, al final) */
   const filtrados=L.filter(x=>f==='todos'?reciente(x):x.est===f&&(f!=='fin'||reciente(x)));
-  const porJugar=new Set(filtrados.filter(x=>x.est!=='fin').map(x=>clave(x.F.fecha)));
+  const porJugar=new Set(filtrados.filter(x=>x.est!=='fin'&&!atrasado(x)).map(x=>clave(x.F.fecha)));
   const orden=TORNEOS.concat(NUEVOS);
   const V=filtrados.sort((a,b)=>{
     const da=clave(a.F.fecha),db=clave(b.F.fecha),pa=porJugar.has(da),pb=porJugar.has(db);
-    return (favActivo(b.t.id)-favActivo(a.t.id))||((b.est==='vivo')-(a.est==='vivo'))||(pb-pa)||(pa?da-db:db-da)||orden.indexOf(a.t)-orden.indexOf(b.t)||(a.hora||'').localeCompare(b.hora||'')});
+    return (favActivo(b.t.id)-favActivo(a.t.id))||((b.est==='vivo')-(a.est==='vivo'))||(atrasado(a)-atrasado(b))||(pb-pa)||(pa?da-db:db-da)||orden.indexOf(a.t)-orden.indexOf(b.t)||(a.hora||'').localeCompare(b.hora||'')});
   const G=new Map();
   V.forEach(x=>{const g=clave(x.F.fecha)+'|'+x.t.id;if(!G.has(g))G.set(g,[]);G.get(g).push(x)});
   const plegados=leerPlegados(),todos_=[...G.keys()].every(g=>plegados.includes(g));
@@ -2414,7 +2431,7 @@ function paraCampeon(t,ids,J){
   const L=ids.filter(x=>!bajaDe(t,x));
   /* los cruces del equipo que salió cuentan como jugados, pero el reemplazo no hereda sus puntos */
   const M=J.map(m=>({...m,h:real(m.h),a:real(m.a),nh:real(m.h)!==m.h,na:real(m.a)!==m.a})).filter(m=>L.includes(m.h)&&L.includes(m.a));
-  M.bonus={};
+  M.bonus={};M.iv=t.iv;
   Object.values(t.out||{}).forEach(o=>{if(!o.por)return;const r=tid(t,t.equipos.indexOf(o.por));if(!L.includes(r))return;
     const pts=id=>J.reduce((a,m)=>a+(m.h===id?(m.x>m.y?3:m.x===m.y?1:0):m.a===id?(m.y>m.x?3:m.x===m.y?1:0):0),0);
     M.bonus[r]=o.pts??Math.min(...L.filter(x=>x!==r).map(pts))});
