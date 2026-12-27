@@ -76,6 +76,7 @@ input.code{font:800 32px DIN,sans-serif;letter-spacing:.4em;text-align:center}
 .list{list-style:none;margin:0;padding:0}
 .list li{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
 .list li:last-child{border-bottom:0}
+.list li[hidden]{display:none}
 .list .amt{margin-left:auto;font:700 18px DIN,sans-serif;white-space:nowrap;text-align:right}
 .list .amt.neg{color:var(--bad)}.list .amt.pos{color:var(--ok)}
 .list small{display:block;color:var(--mut);font-size:13px}
@@ -1509,8 +1510,15 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
    </article>`};
 /* pedidos que llegan desde la app: anotar un equipo o sumarse a uno */
 let SOL=[],PERF={},solOcupado=false;
+const solEq=()=>SOL.filter(r=>r.tipo==='equipo'),solPase=()=>SOL.filter(r=>r.tipo==='sumarme');
+function mercado(){
+  const L=solPase();
+  return`<p><button class="link" data-a="nv" data-v="">‹ Noticias</button></p><h2>Mercado de fichajes</h2><section class="card"><p class="muted" style="margin:0 0 6px">Jugadores que piden sumarse a un plantel.</p>${L.length?`<ul class="list">${L.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),imp=S.imped.find(x=>vigente(x)&&(x.pid===lc||x.dni&&x.dni===p.dni)),cerrado=leerEq()[r.equipo]?.cerrado;
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section>`;
+}
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nv"]');if(x)go(()=>{S.nv=x.dataset.v})});
 function solCard(){
-  return`<section class="card"><h3>Inscripciones a aprobar${SOL.length?' · '+SOL.length:''}</h3>${SOL.length?`<ul class="list">${SOL.map(r=>{const p=PERF[r.user_id]||{};
+  return`<section class="card"><h3>Inscripciones a aprobar${solEq().length?' · '+solEq().length:''}</h3>${solEq().length?`<ul class="list">${solEq().map(r=>{const p=PERF[r.user_id]||{};
     return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(r.equipo)}${r.modalidad?' · '+esc(r.modalidad):''}</strong><small>${leerEq()[r.equipo]?.cerrado?'🔒 Plantel cerrado · ':''}${r.tipo==='equipo'?'Equipo nuevo, lo anota':'Quiere sumarse'}: ${esc(p.nombre||'—')} · LC-${String(p.numero||0).padStart(5,'0')} · DNI ${esc(p.dni||'—')}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:6px 0 0">No hay solicitudes de la app.</p>'}</section>`;
 }
 /* cada equipo queda en la base con su ID, y el ID viaja a la app */
@@ -1559,9 +1567,9 @@ async function traerSolicitudes(){
   try{
     if(!ordenado){const B=await(await NUBE.api('equipos?select=nombre&order=id')).json();ordenarEquipos(B.map(x=>x.nombre));ordenado=true}
     const L=await(await NUBE.api('solicitudes?select=*&estado=eq.pendiente&order=id')).json();
-    if(JSON.stringify(L)===JSON.stringify(SOL))return;
+    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL))return;
     const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
-    PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L;
+    PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L.filter(r=>r.tipo!=='invitacion');
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
   }catch(e){}
 }
@@ -1580,7 +1588,8 @@ document.addEventListener('click',async e=>{
       const E=leerEq(),x=E[n]||{};
       E[n]={...x,num:+clubId(n).slice(2),del:x.del||(r.tipo==='equipo'?id:undefined),roster:[...new Set([...(x.roster||[]),id])],pl:{...x.pl,[id]:{color:'#2f5d8a',...x.pl?.[id],nombre:p.nombre}}};
       localStorage.setItem('equipos',JSON.stringify(E));
-      toast('Aprobado. Ya está en Equipos.');setTimeout(()=>location.reload(),900);
+      toast('Aprobado. Ya está en Equipos.');
+      if(r.tipo==='sumarme'){aplicarEquipos();render()}else setTimeout(()=>location.reload(),900);
     }else{render();toast(si?'Esa solicitud ya estaba resuelta.':'Rechazada')}
   }catch(x){toast('No se pudo. Revisá la conexión.')}
   solOcupado=false;
@@ -1696,7 +1705,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="plan-x"
 function vCaja(){if(S.cs==='eco')return vEco();if(S.cs==='val'&&S.role==='dueno')return vValores();if(S.cs==='cuotas')return vPlanes();if(S.cs==='pagos')return volverC('','Caja')+vStaff();return S.role==='dueno'?vCajaSoc():vCajaEnc()}
 const itemC=(v,n,d,extra='')=>`<button class="team" data-a="cs" data-v="${v}"><div><strong>${n}</strong><small>${d}</small></div>${extra}</button>`;
 const volverC=(v,t)=>`<p><button class="link" data-a="cs" data-v="${v}">‹ ${t}</button></p>`;
-document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cs"],[data-a="go-tab"]');if(x)go(()=>{S.cs=x.dataset.a==='cs'?x.dataset.v:'';S.corrId=null;S.oerr=''})});
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cs"],[data-a="go-tab"]');if(x)go(()=>{S.cs=x.dataset.a==='cs'?x.dataset.v:'';S.corrId=null;S.oerr='';S.nv=''})});
 const plegable=(a,titulo,sub,ab,cuerpo)=>`<button type="button" class="team tn degr" data-a="${a}" aria-expanded="${!!ab}" style="margin:10px 0 6px"><div style="flex:1"><strong>${titulo}</strong>${sub?`<small>${sub}</small>`:''}</div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${ab?cuerpo:''}`;
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cj-p"],[data-a="cj-g"]');if(!x)return;const k=x.dataset.a==='cj-p'?'cjP':'cjG';quieto(()=>{S[k]=!S[k]})});
 function vCajaEnc(){
@@ -1852,12 +1861,12 @@ const punto=n=>n?`<span class="punto" aria-label="${n} por revisar">${n}</span>`
 function vCajaInsc(cs){
   const P=inscPend(),A=inscOk(),total=A.reduce((a,h)=>a+h.monto,0);
   const hecha=h=>{const d=clubDe(h.nombre)?.deleg;return`<li><div><strong>${esc(h.nombre)}</strong><small>ID ${clubId(h.nombre)} · ${esc(h.torneo)}${d?`<br>Delegado: ${esc(d.nombre)} · DNI ${esc(fdni(d.dni))}`:''}<br>Aprobada por ${esc(h.por)} el ${fshort(new Date(h.acept))}</small></div><div class="amt pos">${money(h.monto)}</div></li>`};
-  if(cs==='insc-p')return`${volverC('insc','Inscripciones')}<h2>Inscripciones a aprobar</h2>${solCard()}<p class="muted" style="margin:6px 0 10px">Antes de aprobar, fijate que la plata haya entrado.</p>${P.map(compCard).join('')||(SOL.length?'':'<div class="card"><strong>No hay inscripciones para revisar.</strong></div>')}`;
+  if(cs==='insc-p')return`${volverC('insc','Inscripciones')}<h2>Inscripciones a aprobar</h2>${solCard()}<p class="muted" style="margin:6px 0 10px">Antes de aprobar, fijate que la plata haya entrado.</p>${P.map(compCard).join('')||(solEq().length?'':'<div class="card"><strong>No hay inscripciones para revisar.</strong></div>')}`;
   if(cs==='insc-ok')return`${volverC('insc','Inscripciones')}<h2>Inscripciones aprobadas</h2><section class="card">${A.length?`<ul class="list">${A.map(hecha).join('')}</ul>`:'Todavía no hay inscripciones aprobadas.'}</section>`;
   if(cs==='insc-mov'){const fila=(n,sub,m,pill)=>`<li><div><strong>${esc(n)}</strong><small>${sub}</small></div><div class="amt">${money(m)}<br>${pill}</div></li>`;
     const L=P.map(c=>fila(c.nombre,`${esc(torneo(c.torneo).nombre)} · cargada el ${c.fecha}`,c.monto,'<span class="pill rev">Por aprobar</span>')).concat(A.map(h=>fila(h.nombre,`${esc(h.torneo)} · aprobada el ${fshort(new Date(h.acept))}`,h.monto,'<span class="pill ok">Aprobada</span>')));
     return`${volverC('insc','Inscripciones')}<h2>Movimientos de inscripciones</h2><section class="card">${L.length?`<ul class="list">${L.join('')}</ul>`:'Todavía no hay movimientos.'}</section>`}
-  return`${volverC('','Caja')}<h2>Inscripciones</h2>${itemC('insc-p','🔔 Inscripciones a aprobar',`${P.length} ${P.length===1?'pago para revisar':'pagos para revisar'}`,punto(P.length+SOL.length))}${itemC('insc-ok','✅ Inscripciones aprobadas',`${A.length} ${A.length===1?'aprobada':'aprobadas'}`)}
+  return`${volverC('','Caja')}<h2>Inscripciones</h2>${itemC('insc-p','🔔 Inscripciones a aprobar',`${P.length} ${P.length===1?'pago para revisar':'pagos para revisar'}`,punto(P.length+solEq().length))}${itemC('insc-ok','✅ Inscripciones aprobadas',`${A.length} ${A.length===1?'aprobada':'aprobadas'}`)}
   <section class="card" style="text-align:center;border:2px solid var(--or)"><p class="muted" style="margin:0">Ingresó por inscripciones aprobadas</p><p style="margin:4px 0 0;font-size:28px;font-weight:800">${money(total)}</p></section>
   <button type="button" class="team tn" data-a="cs" data-v="insc-mov"><div style="flex:1"><strong>Movimientos</strong><small>Aprobadas y por aprobar</small></div></button>`;
 }
@@ -3017,7 +3026,7 @@ function render(){
   ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
   const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='noticias'?punto(solPase().length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
   anotarListas();
   window.claude?.hot?.snapshot?.(()=>S);
 }
@@ -3327,13 +3336,15 @@ document.addEventListener('click',e=>{
 /* las noticias duran 4 días */
 const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
 function vNoticias(){
-  const ins=S.inscs.filter(x=>scopeT().some(t=>t.id===x.torneo));
-  return`<section class="card"><h3>Avisos · inscripciones nuevas</h3><ul class="list">${ins.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${esc(torneo(x.torneo).nombre)} · ${x.fecha}${x.online?' · por la app':' · dato de ejemplo'}</small></div></li>`).join('')||'<li>No hay inscripciones nuevas.</li>'}</ul></section><h2>Noticias</h2><form data-f="noticia" class="card"><label for="nt">Título</label><input id="nt" maxlength="80" value="${esc(S.draft.nt||'')}">${emojis('nt')}<label for="nc">Texto</label><textarea id="nc" rows="4">${esc(S.draft.nc||'')}</textarea>${emojis('nc')}
+  if(S.nv==='fich')return mercado();
+  if(S.nv==='crear')return`<p><button class="link" data-a="nv" data-v="">‹ Noticias</button></p><h2>Crear noticia</h2><form data-f="noticia" class="card"><label for="nt">Título</label><input id="nt" maxlength="80" value="${esc(S.draft.nt||'')}">${emojis('nt')}<label for="nc">Texto</label><textarea id="nc" rows="4">${esc(S.draft.nc||'')}</textarea>${emojis('nc')}
   <label class="btn sec" for="n-img" style="display:block;text-align:center;margin:10px 0 0;cursor:pointer">🖼️ Agregar fotos</label><input id="n-img" type="file" accept="image/*" multiple hidden>
   ${FOTOS.length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${FOTOS.map((f,i)=>`<div style="position:relative"><img src="${f.url}" alt="Foto ${i+1}" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block"><button type="button" class="mini" data-a="n-quitar" data-v="${i}" aria-label="Sacar foto" style="position:absolute;top:2px;right:2px">×</button></div>`).join('')}</div>`:''}
   <div class="sp"></div><button class="btn" type="submit">${publicando?'Publicando…':'Publicar noticia'}</button></form>
   <p class="hint">Cada noticia se ve durante 4 días.</p>
   ${S.news.map((n,i)=>noticiaVigente(n)?noticiaCard(n,`<button class="link" data-a="nborrar" data-v="${i}">Borrar</button>`):'').join('')}`;
+  const ins=S.inscs.filter(x=>scopeT().some(t=>t.id===x.torneo)),n=solPase().length;
+  return`<h2>Noticias</h2><section class="card"><h3>Avisos · inscripciones nuevas</h3><ul class="list">${ins.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${esc(torneo(x.torneo).nombre)} · ${x.fecha}${x.online?' · por la app':' · dato de ejemplo'}</small></div></li>`).join('')||'<li>No hay inscripciones nuevas.</li>'}</ul></section><button class="team" data-a="nv" data-v="crear"><div><strong>📝 Crear noticia</strong><small>Publicar y borrar noticias</small></div></button><button class="team" data-a="nv" data-v="fich"><div><strong>🔁 Mercado de fichajes</strong><small>${n?`${n} ${n===1?'pase para revisar':'pases para revisar'}`:'Aprobar jugadores que quieren sumarse a un plantel'}</small></div>${punto(n)}</button>`;
 }
 /* fotos elegidas, todavía sin publicar */
 let FOTOS=[],publicando=false;
