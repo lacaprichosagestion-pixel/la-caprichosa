@@ -2480,7 +2480,7 @@ function vJugadores(){
     <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}</small>
     <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small>
     ${T.length?`<small style="display:block">${esc(T.join(' · '))}</small>`:''}</div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
-  return`<h2>Jugadores</h2>${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
+  return`<h2>Jugadores</h2>${tarjetaRegistro()}${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
   <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>
   <section class="card"><h3>${L.length} jugadores</h3><ul class="list">${L.map(fila).join('')||'<li>Todavía no hay jugadores.</li>'}</ul></section>`;
 }
@@ -2981,13 +2981,18 @@ async function pedirCuentas(cuerpo){
   const r=await fetch(NUBE.url+'/functions/v1/cuentas',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify(cuerpo)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw j.error||'No se pudo. Probá de nuevo.';return j.cuentas;
 }
+/* registro de jugadores: aparece en Cuentas y en Jugadores, solo al dueño */
+function tarjetaRegistro(){
+  if(S.role!=='dueno'||!window.NUBE?.hay())return'';
+  if(CT.reg===undefined&&Date.now()-(CT.regPedido||0)>10000){CT.regPedido=Date.now();NUBE.api('ajustes_registro?select=dni_obligatorio&id=eq.1').then(r=>r.json()).then(L=>{CT.reg=L[0].dni_obligatorio;render()}).catch(()=>{})}
+  const registro=`<section class="card"${CT.reg===false?' style="border:2px solid var(--or)"':''}><h3>Registro de jugadores</h3><label>Verificación obligatoria de DNI al registrarse</label>${CT.reg===undefined?'<p class="muted">Cargando…</p>':chips('reg-dni','',[['si','Activada'],['no','Desactivada']],CT.reg?'si':'no')+`<p class="hint">${CT.reg?'Para crear la cuenta hay que escanear el DNI.':'⚠️ Registro libre abierto: cualquiera puede escribir el DNI a mano. Volvé a activarla cuando termine de registrarse.'}</p>`}</section>`;
+  return registro;
+}
 function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
   const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
-  if(CT.reg===undefined&&Date.now()-(CT.regPedido||0)>10000){CT.regPedido=Date.now();NUBE.api('ajustes_registro?select=dni_obligatorio&id=eq.1').then(r=>r.json()).then(L=>{CT.reg=L[0].dni_obligatorio;if(S.tab==='cuentas')render()}).catch(()=>{})}
-  const registro=`<section class="card"${CT.reg===false?' style="border:2px solid var(--or)"':''}><h3>Registro de jugadores</h3><label>Verificación obligatoria de DNI al registrarse</label>${CT.reg===undefined?'<p class="muted">Cargando…</p>':chips('reg-dni','',[['si','Activada'],['no','Desactivada']],CT.reg?'si':'no')+`<p class="hint">${CT.reg?'Para crear la cuenta hay que escanear el DNI.':'⚠️ Registro libre abierto: cualquiera puede escribir el DNI a mano. Volvé a activarla cuando termine de registrarse.'}</p>`}</section>`;
-  return`<h2>Cuentas</h2>${registro}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
+  return`<h2>Cuentas</h2>${tarjetaRegistro()}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
   <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
     <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
     <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
