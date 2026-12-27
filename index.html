@@ -688,10 +688,10 @@ Object.values(FIX).forEach(R=>R.forEach(F=>F.partidos.forEach(m=>{m.gl=m.gv=null
 const mk3=(tId,fn,mi)=>`${tId}-${fn}-${mi}`;
 /* resultado: el cargado antes o el que publicó el veedor en la planilla digital */
 const matchRes=(tId,fn,mi,m)=>{if(m.gl!=null)return[m.gl,m.gv];const p=S.plan[mk3(tId,fn,mi)];return p&&p.pub?p.score:null};
-function tabla(tId){
+function tabla(tId,enVivo){
   if(window.FIJA&&FIJA[tId])return FIJA[tId].map(r=>({...r,vs:{}}));
   const t=torneo(tId),rows={};t.equipos.forEach((_,i)=>rows[tid(t,i)]={id:tid(t,i),pj:0,g:0,e:0,p:0,gf:0,gc:0,pts:0,vs:{}});
-  FIX[tId].forEach(f=>f.partidos.forEach((m,mi)=>{const r=matchRes(tId,f.n,mi,m);if(!r)return;const[gl,gv]=r,H=rows[m.h],A=rows[m.a];H.pj++;A.pj++;H.gf+=gl;H.gc+=gv;A.gf+=gv;A.gc+=gl;
+  FIX[tId].forEach(f=>f.partidos.forEach((m,mi)=>{const r=matchRes(tId,f.n,mi,m)||(enVivo&&m.vivo);if(!r)return;const[gl,gv]=r,H=rows[m.h],A=rows[m.a];if(!matchRes(tId,f.n,mi,m))H.vivo=A.vivo=true;H.pj++;A.pj++;H.gf+=gl;H.gc+=gv;A.gf+=gv;A.gc+=gl;
     if(gl>gv){H.g++;A.p++;H.pts+=3}else if(gl<gv){A.g++;H.p++;A.pts+=3}else{H.e++;A.e++;H.pts++;A.pts++}
     H.vs[m.a]=(H.vs[m.a]||0)+(gl>gv?3:gl<gv?0:1);A.vs[m.h]=(A.vs[m.h]||0)+(gv>gl?3:gv<gl?0:1)}));
   return ordenar(Object.values(rows),t.reg?.des||'h2h');
@@ -1420,7 +1420,7 @@ function vTorneo(){
   let body='';
   if(S.ttab==='fixture')body=(mine?'<p class="hint">Tocá tu partido para ver el detalle o pedir horario.</p>':'')+FIX[to.id].slice(JUGADAS).map(f=>`<div class="dayh">Fecha ${f.n} · ${fdate(f.fecha)}</div>${f.partidos.map((m,mi)=>mrow(f,mi,m,true)).join('')}${f.n>JUGADAS+1&&!S.grilla[to.id]?'<p class="hint">Horarios a confirmar: se arman con los pedidos que entran hasta el lunes a las 12.</p>':`<p class="hint">${esc(to.sede)}</p>`}`).join('');
   if(S.ttab==='resultados')body=golFecha(to.id)+FIX[to.id].slice(0,JUGADAS+1).filter(f=>f.partidos.some((m,mi)=>matchRes(to.id,f.n,mi,m))).reverse().map(f=>`<div class="dayh">Fecha ${f.n} · ${fdate(f.fecha)}</div>${f.partidos.map((m,mi)=>mrow(f,mi,m,'res')).join('')}`).join('');
-  if(S.ttab==='tabla')body=`<table class="pos"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead><tbody>${tabla(to.id).map((r,i)=>`<tr${r.id===mine?' class="me"':''}><td>${i+1}</td><td>${esc(TEAMS[r.id].nombre)}</td><td>${r.pj}</td><td>${r.gf-r.gc>0?'+':''}${r.gf-r.gc}</td><td><strong>${r.pts}</strong></td></tr>`).join('')}</tbody></table>`;
+  if(S.ttab==='tabla')body=`<table class="pos"><thead><tr><th>#</th><th>Equipo</th><th>PJ</th><th>DG</th><th>Pts</th></tr></thead><tbody>${tabla(to.id,true).map((r,i)=>`<tr${r.id===mine?' class="me"':''}><td>${i+1}</td><td>${esc(TEAMS[r.id].nombre)}${r.vivo?' 🔴':''}</td><td>${r.pj}</td><td>${r.gf-r.gc>0?'+':''}${r.gf-r.gc}</td><td><strong>${r.pts}</strong></td></tr>`).join('')}</tbody></table>`;
   if(S.ttab==='sanc'){const L=sancList(to.id);body=(L.length?`<ul class="list">${L.map(s=>{const P=PL[s.pid];return`<li>${av(P,38)}<div><strong>${esc(P.nombre)}</strong><small>${esc(TEAMS[P.teams[0]].nombre)} · ${esc(s.motivo)}</small></div><div class="amt"><span class="pill rech">${esc(s.fechas)}</span></div></li>`}).join('')}</ul>`:'<p class="muted">No hay sancionados en este torneo.</p>')
     +`<p class="hint">Lo ven todos los del torneo: jugadores, delegados y veedores. Fuera del torneo no se ve. El staff de otra liga solo sabe si un jugador está habilitado o tiene una suspensión grave.</p>
     <p class="hint">Sanciones automáticas de este torneo: roja ${fechasTxt((S.reglas[to.id]||{roja:2}).roja)}, doble amarilla ${fechasTxt((S.reglas[to.id]||{doble:1}).doble)} y ${S.reglas[to.id].acum} amarillas acumuladas, una fecha. La app descuenta las fechas sola.</p>
@@ -2120,7 +2120,7 @@ function vDetalle(){
   ${(S.plan[S.pm]||{}).np?`<p class="tit-c"><strong>${esc(TEAMS[S.plan[S.pm].np].nombre)} no se presentó.</strong></p>`:''}${E.res?sec('⚽ Goles',E.g,x=>x.og?1-lado(x):lado(x),x=>x.og?'🥅':'⚽')+sec('⭐ Figura del partido',E.fig?[{p:E.fig,team:todos(m.h).includes(E.fig)?m.h:m.a}]:[],lado,()=>'⭐')+sec('🟨 Amarillas y rojas 🟥',E.c,lado,x=>x.c==='ar'?'🟨🟨🟥':x.c==='r'?'🟥':'🟨')+exp():'<p class="muted tit-c">⏳ El partido todavía no se jugó.</p>'}`;
 }
 function ranking(tId,tit,u,sacar){
-  const n={};FIX[tId].forEach(F=>F.partidos.forEach((m,mi)=>sacar(eventos(mk3(tId,F.n,mi))).forEach(p=>n[p]=(n[p]||0)+1)));
+  const n={};FIX[tId].forEach(F=>F.partidos.forEach((m,mi)=>sacar(eventos(mk3(tId,F.n,mi))).forEach(p=>{if(p&&PL[p])n[p]=(n[p]||0)+1})));
   const L=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,10);
   return rkCard(tit,u,L.map(([p,v],i)=>{const team=torneo(tId).equipos.map((_,j)=>tid(torneo(tId),j)).find(x=>todos(x).includes(p));return`<li style="align-items:center"><strong>${i+1}</strong>${team?crest(TEAMS[team],28):''}<div style="flex:1"><strong>${team?jl(p,team,tId):esc(PL[p].nombre)}</strong><small>${team?esc(TEAMS[team].nombre):''}</small></div><div class="amt">${v} ${u[v===1?0:1]}</div></li>`}).join('')||'<li>Sin datos.</li>');
 }
@@ -2264,7 +2264,7 @@ function marcaFila(F,i,div,Z){
   if(deBaja(F[i]))return{fondo:'rgba(255,255,255,.06)',barra:'transparent'};
   const L=F.filter(r=>!deBaja(r));return marca(L.indexOf(F[i]),L.length,div,Z);
 }
-const tablaHTML=(F,Z=null,div='')=>`<section class="card" style="overflow-x:auto"><table class="pos" style="width:100%;border-collapse:collapse;font-size:14px"><tr><th style="text-align:left">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>Pts</th></tr>${F.map((r,i)=>{const M=Z&&marcaFila(F,i,div,Z),corte=M&&i&&marcaFila(F,i-1,div,Z).barra!==M.barra;return`<tr style="text-align:center;border-top:${corte?'2px dashed #8a8f9c':'1px solid var(--line)'};background:${M?M.fondo:'transparent'}"><td style="text-align:left;padding:8px 0 8px ${Z?'9px':'0'};box-shadow:inset 4px 0 0 ${M?M.barra:'transparent'}"><button class="link" data-a="vereq" data-v="${r.id}" style="display:flex;gap:6px;align-items:center;text-align:left">${crest(TEAMS[r.id],24)}${esc(TEAMS[r.id].nombre)}${bajaDe(torneo(TEAMS[r.id].torneo)||{},r.id)?' ⚠️':''}</button></td><td>${r.pj}</td><td>${r.g}</td><td>${r.e}</td><td>${r.p}</td><td>${r.gf-r.gc}</td><td><strong>${r.pts}</strong></td></tr>`}).join('')}</table>${Z?leyenda(Z,div):''}</section>`;
+const tablaHTML=(F,Z=null,div='')=>`<section class="card" style="overflow-x:auto"><table class="pos" style="width:100%;border-collapse:collapse;font-size:14px"><tr><th style="text-align:left">Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>DG</th><th>Pts</th></tr>${F.map((r,i)=>{const M=Z&&marcaFila(F,i,div,Z),corte=M&&i&&marcaFila(F,i-1,div,Z).barra!==M.barra;return`<tr style="text-align:center;border-top:${corte?'2px dashed #8a8f9c':'1px solid var(--line)'};background:${M?M.fondo:'transparent'}"><td style="text-align:left;padding:8px 0 8px ${Z?'9px':'0'};box-shadow:inset 4px 0 0 ${M?M.barra:'transparent'}"><button class="link" data-a="vereq" data-v="${r.id}" style="display:flex;gap:6px;align-items:center;text-align:left">${crest(TEAMS[r.id],24)}${esc(TEAMS[r.id].nombre)}${bajaDe(torneo(TEAMS[r.id].torneo)||{},r.id)?' ⚠️':''}${r.vivo?' 🔴':''}</button></td><td>${r.pj}</td><td>${r.g}</td><td>${r.e}</td><td>${r.p}</td><td>${r.gf-r.gc}</td><td><strong>${r.pts}</strong></td></tr>`}).join('')}</table>${Z?leyenda(Z,div):''}</section>`;
 const verT=t=>!TORNEOS.includes(t);
 const listaTorneos=()=>TORNEOS.concat(NUEVOS).filter(verT).map(t=>({id:t.id,anio:t.anio||2026,nombre:t.nombre})).concat(window.LIMPIA?[]:HIST);
 /* las copas de oro y de plata de un mismo torneo son una sola "Copa de la Liga" */
@@ -2400,16 +2400,16 @@ document.addEventListener('click',e=>{
 });
 function vTablas(solo){
   if(!listaTorneos().length)return'<h2>Tablas</h2><div class="card">Todavía no hay torneos cargados.</div>';
-  const id=solo||(listaTorneos().some(t=>t.id===S.tt)?S.tt:listaTorneos()[0].id),h=HIST.find(x=>x.id===id),volver=S.volver?'<p><button class="link" data-a="volver">‹ Volver</button></p>':'';
+  const id=solo||(listaTorneos().some(t=>t.id===S.tt)?S.tt:(listaTorneos().find(t=>(FIX[t.id]||[]).some(F=>F.pil))||listaTorneos()[0]).id),h=HIST.find(x=>x.id===id),volver=S.volver?'<p><button class="link" data-a="volver">‹ Volver</button></p>':'';
   const x=solo&&listaTorneos().find(t=>t.id===id),cab=solo?`<p><button class="link" data-a="nav" data-k="it" data-v="">‹ Torneos</button></p><h2>${esc(nombreG(x))}${nombreG(x).includes(x.anio)?'':' '+x.anio}</h2>${chipsCopa(id).replaceAll('data-a="vert"','data-a="nav" data-k="it"')}`:volver+'<h2>Tablas</h2>'+selTorneo(id)+chipsCopa(id);
   if(h)return cab+vHist(h);
   if((torneo(id)||{}).tipo==='Copa de liga')return cab+porFecha(id,fechasDe(torneo(id)),torneo(id).fmt)+copaHTML(torneo(id),partidosDe(id));
   const T0=torneo(id),Z=zonas(T0),des=T0.reg?.des||'h2h',campeon1=campeonDe(id);
   const tablas=divisiones(T0).map(([d,ids])=>{
-    const F=ordenar(ajustar(T0,tabla(id)).filter(r=>ids.includes(r.id)),des),vivos=F.filter(r=>!bajaDe(T0,r.id));
-    const camp=d==='B'?(campeon1&&vivos.length>1&&vivos.every(r=>r.pj>=vivos.length-1)?vivos[0].id:null):campeon1;
-    const bajan=campeon1&&Z&&Z.nd&&d!=='B'?F.filter((r,i)=>marcaFila(F,i,d,Z).baja).map(r=>TEAMS[r.id].nombre):[];
-    return`${d?`<h3 style="margin:14px 0 8px">${nombreDiv(d)}</h3>`:''}${avisosBaja(T0,ids)}${tablaHTML(F,Z,d)}${resumenDiv(vivos,{camp,asciende:d==='B',bajan,des})}`}).join('');
+    const F=ordenar(ajustar(T0,tabla(id,true)).filter(r=>ids.includes(r.id)),des),jugando=F.some(r=>r.vivo),vivos=F.filter(r=>!bajaDe(T0,r.id));
+    const camp=jugando?null:d==='B'?(campeon1&&vivos.length>1&&vivos.every(r=>r.pj>=vivos.length-1)?vivos[0].id:null):campeon1;
+    const bajan=!jugando&&campeon1&&Z&&Z.nd&&d!=='B'?F.filter((r,i)=>marcaFila(F,i,d,Z).baja).map(r=>TEAMS[r.id].nombre):[];
+    return`${d?`<h3 style="margin:14px 0 8px">${nombreDiv(d)}</h3>`:''}${avisosBaja(T0,ids)}${jugando?'<p class="hint">🔴 Tabla en vivo: cambia con los goles y queda firme cuando terminan los partidos.</p>':''}${tablaHTML(F,Z,d)}${resumenDiv(vivos,{camp,asciende:d==='B',bajan,des})}`}).join('');
   return`${cab}${porFecha(id,fechasDe(T0),T0.fmt)}${tablas}${ranking(id,'Goleadores',['gol','goles'],E=>E.g.filter(x=>!x.og).map(x=>x.p))}${ranking(id,'Máximas figuras',['vez','veces'],E=>E.fig?[E.fig]:[])}`;
 }
 document.addEventListener('click',e=>{
