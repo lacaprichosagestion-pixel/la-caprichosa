@@ -3469,7 +3469,19 @@ function vFixtureDueno(){
 /* número de camiseta del partido y foto sacada en la cancha */
 const eqEnPartido=(p,c)=>[c.home,c.away].find(k=>todos(k).includes(p));
 const repetido=(p,n,c)=>{const t=eqEnPartido(p,c),r=dato(c.id);return n&&t?todos(t).find(q=>q!==p&&PL[q]&&(r.num||{})[q]===n):null};
-const cajaNum=(p,r)=>`<label style="display:inline-flex;align-items:center;gap:4px;margin:4px 6px 0 0;padding:2px 8px;border:1.5px solid ${r.num?.[p]?'var(--or)':'var(--line)'};border-radius:999px;font-size:13px;font-weight:700">👕 N°<input data-num="${p}" inputmode="numeric" maxlength="3" value="${esc(r.num?.[p]??'')}" placeholder="—" aria-label="Número de camiseta de ${esc(PL[p].nombre)}" style="width:38px;min-height:0;margin:0;padding:2px;border:0;background:none;color:inherit;font:inherit;font-size:16px;font-weight:800;text-align:center"></label>`;
+const cajaNum=(p,r)=>`<button type="button" class="chip" data-camis="${p}" style="padding:4px 9px;min-height:22px;font-size:13px;font-weight:800;${r.num?.[p]?'border-color:var(--or)':''}" aria-label="Número de camiseta de ${esc(PL[p].nombre)}">👕 ${esc(r.num?.[p]||'N°')}</button>`;
+const soloNum=v=>{let n=v.replace(/\D/g,'').replace(/^0+/,'').slice(0,3);while(+n>100)n=n.slice(0,-1);return n};
+function pedirNum(p){
+  const d=document.createElement('div');d.id='num-camis';d.setAttribute('role','dialog');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9100;display:flex;align-items:flex-start;justify-content:center;padding:90px 24px';
+  d.innerHTML=`<form class="card" style="max-width:300px;width:100%;text-align:center" autocomplete="off"><h3>👕 ${esc(PL[p].nombre)}</h3><p class="muted">Número de camiseta (1 a 100)</p><input inputmode="numeric" pattern="[0-9]*" maxlength="3" value="${esc(dato(S.vc).num?.[p]??'')}" style="text-align:center;font-size:40px;font-weight:800"><div class="sp"></div><button type="submit" class="btn">Guardar</button><div class="sp"></div><button type="button" class="link">Cancelar</button></form>`;
+  const x=d.querySelector('input');x.oninput=()=>x.value=soloNum(x.value);
+  d.querySelector('.link').onclick=()=>d.remove();
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const c=S.cruces.find(y=>y.id===S.vc);if(!c)return d.remove();const r=dato(c.id),n=x.value,o=repetido(p,n,c);
+    if(o)return toast('La '+n+' ya la tiene '+PL[o].nombre+'.');
+    r.num=r.num||{};if(n)r.num[p]=n;else delete r.num[p];guardar();d.remove();render()};
+  document.body.appendChild(d);x.focus();x.select();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-camis]');if(b&&S.vc)pedirNum(b.dataset.camis)});
 const chipFoto=p=>PL[p].foto?'':`<button type="button" class="chip" data-foto="${p}" style="padding:4px 8px;min-height:22px;font-size:12px;margin-top:4px">📸 Sacar foto</button>`;
 const inFoto=document.createElement('input');inFoto.type='file';inFoto.accept='image/*';inFoto.setAttribute('capture','environment');inFoto.hidden=true;document.body.appendChild(inFoto);
 function vistaFoto(p,url){
@@ -3495,16 +3507,14 @@ inFoto.addEventListener('change',()=>{const f=inFoto.files[0],p=inFoto.dataset.p
   img.onload=()=>{const c=document.createElement('canvas'),l=Math.min(img.width,img.height);c.width=c.height=240;c.getContext('2d').drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,240,240);URL.revokeObjectURL(u);vistaFoto(p,c.toDataURL('image/jpeg',.8))};
   img.onerror=()=>toast('No se pudo leer la foto.');img.src=u});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-foto]');if(!b)return;inFoto.dataset.p=b.dataset.foto;inFoto.click()});
-document.addEventListener('input',e=>{const p=e.target.dataset?.ficha;if(p)S.fichaNum={p,n:e.target.value=e.target.value.replace(/\D/g,'')}});
-document.addEventListener('input',e=>{const p=e.target.dataset?.num;if(!p||!S.vc)return;const r=dato(S.vc),n=e.target.value.replace(/\D/g,'');e.target.value=n;r.num=r.num||{};if(n==='')delete r.num[p];else r.num[p]=n});
-document.addEventListener('change',e=>{const p=e.target.dataset?.num;if(!p||!S.vc)return;const c=S.cruces.find(x=>x.id===S.vc);guardar();const o=c&&repetido(p,e.target.value,c);if(o)toast('Ojo: la '+e.target.value+' también la tiene '+PL[o].nombre+'.')});
+document.addEventListener('input',e=>{const p=e.target.dataset?.ficha;if(p)S.fichaNum={p,n:e.target.value=soloNum(e.target.value)}});
 const equipo=(t,n=28)=>`<span style="display:inline-flex;gap:6px;align-items:center">${crest(TEAMS[t],n)}<strong>${esc(TEAMS[t].nombre)}</strong></span>`;
 /* lo que ve el veedor al escanear: la documentación del jugador antes de darlo por presente */
 function fichaQR(p,c){
   const P=PL[p],t=[c.home,c.away].find(k=>todos(k).includes(p)),im=impedidoP(p),f=faltan(p,c);
   if(!t)return qrAjeno(p,c);
   const fila=(k,v)=>`<li><div><small>${k}</small><strong>${v}</strong></div></li>`;
-  return`<p><button class="link" data-a="vqno">‹ Volver</button></p><h2>${S.qrman?'Firmar sin escanear':'QR leído'}</h2>
+  return`<p><button class="link" data-a="vqno">‹ Volver</button></p><h2>QR leído</h2>
   <section class="card" style="text-align:center"><div style="display:flex;justify-content:center">${av(P,132)}</div><h3 style="margin:10px 0 4px">${esc(P.nombre)}</h3>${im?`<span class="pill rech">Impedido · ${esc(im.motivo)}</span>`:f?`<span class="pill rech">Suspendido · faltan ${f}</span>`:'<span class="pill ok">Habilitado</span>'}</section>
   <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}</ul></section>
   ${P.foto?'<p class="hint">Compará la cara con la foto y el DNI antes de confirmar.</p>':`<button type="button" class="btn sec" data-foto="${p}">📸 Sacarle una foto ahora</button><p class="hint">Todavía no tiene foto. Queda guardada en su perfil.</p>`}
@@ -3520,8 +3530,7 @@ function qrAjeno(p,c){
 }
 const qrCam=c=>`<p><button class="link" data-a="vqr-x">‹ Planilla</button></p><h2>Escanear QR</h2>
   <section class="card"><div class="cam"><video id="qrvideo" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><i></i><p id="qraviso">Apuntá al QR del jugador</p></div>
-  <p class="hint">El jugador abre la app y toca «Mi QR».</p>
-  <details><summary>¿No lee el QR? Cargalo por ID</summary><label for="qr-id">ID del jugador</label><input id="qr-id" autocomplete="off" placeholder="Ej.: LC-00001"><button class="btn sec" style="margin-top:8px" data-a="vqr-sim" data-v="id">Leer ese ID</button></details></section>`;
+  <p class="hint">El jugador abre la app y toca «Mi QR».</p></section>`;
 /* jugadores registrados: nombre, DNI, foto y la clave con la que se comprueba su QR */
 let QRSEC={};
 async function cargarJugadores(){
@@ -3545,7 +3554,7 @@ async function leerCodigo(texto){
   if(!QRSEC[lc]||!PL[lc])await cargarJugadores();
   if(!QRSEC[lc]||await firmaQR(QRSEC[lc],lc+'|'+slot)!==mac)return toast('Ese código no es válido.');
   if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
-  if(S.qrcam)go(()=>{S.qrcam=false;S.qrman=false;S.qrck=lc});
+  if(S.qrcam)go(()=>{S.qrcam=false;S.qrck=lc});
 }
 let camara=null,abriendo=false,leyendo=false,ultimo='';
 const lienzo=document.createElement('canvas');
@@ -3556,7 +3565,7 @@ setInterval(async()=>{
   if(!camara){
     if(abriendo)return;abriendo=true;
     try{camara=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}
-    catch(e){const a=document.getElementById('qraviso');if(a)a.textContent='No se pudo abrir la cámara. Dale permiso o cargalo por ID.';return setTimeout(()=>abriendo=false,5000)}
+    catch(e){const a=document.getElementById('qraviso');if(a)a.textContent='No se pudo abrir la cámara. Dale permiso y volvé a tocar Escanear.';return setTimeout(()=>abriendo=false,5000)}
     abriendo=false;return;
   }
   if(v.srcObject!==camara){v.srcObject=camara;v.play().catch(()=>{})}
@@ -3574,7 +3583,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="vqr"],[
   const c=S.cruces.find(y=>y.id===S.vc);if(!c)return;const r=dato(c.id),mios=[c.home,c.away].flatMap(t=>todos(t));let p;
   if(v==='propio'){const L=mios.filter(q=>PL[q]&&!r.pres[q]&&!impedidoP(q)&&!faltan(q,c));p=L[Math.floor(Math.random()*L.length)];if(!p){toast('Ya firmaron todos.');return}}
   else{p=$('#qr-id').value.trim().toUpperCase();if(!PL[p]){toast('Ese QR no es de ningún jugador registrado.');return}}
-  go(()=>{S.qrcam=false;S.qrman=false;S.qrck=p})});
+  go(()=>{S.qrcam=false;S.qrck=p})});
 const jugo=(p,r)=>!!(r.pres[p]||r.g[p]||r.t[p]||r.fig===p);
 function listaResultados(){
   const t=torneoFx(),F=S.fechas.filter(f=>f.t===t.id&&S.cruces.some(x=>x.f===f.id));
@@ -3600,8 +3609,8 @@ function vPartidos(){
   const bt=(a,p,txt,on,l)=>`<button type="button" class="chip" style="padding:4px 7px;min-height:22px;font-size:13px" data-a="${a}" data-v="${p}" aria-label="${l}" aria-pressed="${!!on}">${txt}</button>`;
   const eq=t=>`<div style="flex:1;text-align:center">${crest(TEAMS[t],52)}<div style="font-size:13px"><strong>${esc(TEAMS[t].nombre)}</strong></div></div>`;
   return`${!plan&&r.vivo&&S.fin===c.id?avisoFin(c):''}<p><button class="link" data-a="vvolver">‹ Partidos</button></p><h2>${plan?'Planilla · firma con QR':'Resultado'}</h2>${plan||r.ok||r.np?'':r.vivo?`<section class="card" style="border:2px solid #c62828;text-align:center"><strong style="color:var(--bad)">🔴 EN VIVO · ${marcador(c).join(' - ')}</strong><p class="hint">Cada gol que sumes se ve solo en la app. Cuando termine, tocá «Terminado».</p><button type="button" class="link" data-a="vvivo">Cancelar el vivo</button></section>`:`<button type="button" class="btn" style="background:#c62828;margin-bottom:10px" data-a="vvivo">🔴 Empezó el partido (mostrar en vivo)</button>`}${plan?'':`<section class="card"><strong>¿Algún equipo no se presentó?</strong>${[c.home,c.away].map(t=>`<button type="button" class="btn ${r.np===t?'':'sec'}" style="margin-top:8px" data-a="vnp" data-v="${t}" aria-pressed="${r.np===t}">${r.np===t?'✓ ':''}No se presentó ${esc(TEAMS[t].nombre)}</button>`).join('')}${r.np?`<p style="margin:10px 0 0"><strong>${esc(TEAMS[r.np].nombre)}</strong> paga el partido. A <strong>${esc(TEAMS[r.np===c.home?c.away:c.home].nombre)}</strong> no se le cobra y gana 3 a 0. Tocá «Guardar resultado» para confirmar.</p>`:''}</section>`}<section class="card"><div style="display:flex;align-items:center;gap:8px">${eq(c.home)}<h2>${plan?'vs':marcador(c).join(' - ')}</h2>${eq(c.away)}</div><p class="muted" style="text-align:center;margin:6px 0 0">${fdia(c.d)} · ${c.h} · ${esc(c.c||'cancha a definir')}</p></section>${plan||r.np?'':secPenales(c,r)}${plan?'<button type="button" class="btn" data-a="vqr">📷 Escanear QR</button><p class="hint">Escaneá el QR: la app reconoce al jugador y su equipo. Compará la foto y confirmá.</p>':r.np?'':'<p class="hint">⚽ gol · 🟨 + 🟥 = doble amarilla · ⭐ figura</p>'}
-  ${(!plan&&r.np?[]:[c.home,c.away]).map(t=>`<section class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">${equipo(t,32)}${plan?'':`<span style="display:flex;gap:4px;flex:none">${r.vivo?bt('vsg',t,'+ gol',0,'Sumar un gol sin elegir jugador'):''}${bt('voc',t,'Gol en contra'+(r.oc[t]?' '+r.oc[t]:''),r.oc[t],'Gol en contra de este equipo')}${r.oc[t]?bt('vocm',t,'−',0,'Restar gol en contra'):''}</span>`}</div>${!plan&&r.sg?.[t]?sinAsignar(t,r):''}${(plan?conDatos(t,r):conDatos(t,r).filter(p=>jugo(p,r)).sort((a,b)=>(+r.num?.[a]||999)-(+r.num?.[b]||999))).map(p=>`<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:8px;align-items:center">${av(PL[p],40)}<div style="flex:1;min-width:70px;font-size:14px"><strong>${esc(PL[p].nombre)}</strong><div class="muted" style="font-size:11px">${p}</div>${plan?'':r.pres[p]?'<span class="pill ok">✓ Firmó</span> ':`<span class="pill rev">Sin firma</span>${impedidoP(p)||faltan(p,c)?'':` <button type="button" class="chip" data-a="vman" data-v="${p}" style="padding:4px 8px;min-height:22px;font-size:12px">✍️ Firmar sin escanear</button>`}<br>`}${!plan||r.pres[p]?cajaNum(p,r):''}${r.pres[p]?chipFoto(p):''}${impedidoP(p)?`<span class="pill rech">Impedido · ${esc(impedidoP(p).motivo)}</span>`:''}${faltan(p,c)?`<span class="pill rech">Suspendido · faltan ${faltan(p,c)}</span>`:''}</div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:190px">${impedidoP(p)||faltan(p,c)?'':plan?(r.pres[p]?bt('vpres',p,'✓ Firmó',true,'Quitar la firma'):bt('vman',p,'✍️ Firmar sin escanear',0,'Firmar sin escanear')):bt('vmas',p,'⚽'+(r.g[p]||''),r.g[p],'Sumar gol')+bt('vam',p,'🟨',/a/.test(r.t[p]),'Amarilla')+bt('vro',p,'🟥',/r/.test(r.t[p]),'Roja')+bt('vfig',p,'⭐',r.fig===p,'Figura')+(r.g[p]?bt('vmenos',p,'−',0,'Restar gol'):'')}</div></div>`).join('')}<p class="muted" style="margin:8px 0 0;font-size:13px">${(n=>n?`${n} ${n===1?'presente':'presentes'} con firma`:'Todavía no firmó ningún jugador.')(conDatos(t,r).filter(p=>r.pres[p]).length)}</p></section>`).join('')}
-  ${!plan?`<button type="button" class="btn sec" data-a="vplan" data-v="${c.id}">✍️ Firmar jugadores en la planilla</button><div class="sp"></div>`:''}
+  ${(!plan&&r.np?[]:[c.home,c.away]).map(t=>`<section class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">${equipo(t,32)}${plan?'':`<span style="display:flex;gap:4px;flex:none">${r.vivo?bt('vsg',t,'+ gol',0,'Sumar un gol sin elegir jugador'):''}${bt('voc',t,'Gol en contra'+(r.oc[t]?' '+r.oc[t]:''),r.oc[t],'Gol en contra de este equipo')}${r.oc[t]?bt('vocm',t,'−',0,'Restar gol en contra'):''}</span>`}</div>${!plan&&r.sg?.[t]?sinAsignar(t,r):''}${(plan?conDatos(t,r):conDatos(t,r).filter(p=>jugo(p,r)).sort((a,b)=>(+r.num?.[a]||999)-(+r.num?.[b]||999))).map(p=>`<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:8px;align-items:center">${av(PL[p],40)}<div style="flex:1;min-width:70px;font-size:14px"><strong>${esc(PL[p].nombre)}</strong><div class="muted" style="font-size:11px">${p}</div>${plan?'':r.pres[p]?'<span class="pill ok">✓ Firmó</span> ':'<span class="pill rev">Sin firma</span> '}${plan?'':cajaNum(p,r)}${r.pres[p]?chipFoto(p):''}${impedidoP(p)?`<span class="pill rech">Impedido · ${esc(impedidoP(p).motivo)}</span>`:''}${faltan(p,c)?`<span class="pill rech">Suspendido · faltan ${faltan(p,c)}</span>`:''}</div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:190px">${impedidoP(p)||faltan(p,c)?'':plan?(r.pres[p]?bt('vpres',p,'✓ Firmó',true,'Quitar la firma'):bt('vqr','','📷 Escanear',0,'Escanear el QR'))+cajaNum(p,r):bt('vmas',p,'⚽'+(r.g[p]||''),r.g[p],'Sumar gol')+bt('vam',p,'🟨',/a/.test(r.t[p]),'Amarilla')+bt('vro',p,'🟥',/r/.test(r.t[p]),'Roja')+bt('vfig',p,'⭐',r.fig===p,'Figura')+(r.g[p]?bt('vmenos',p,'−',0,'Restar gol'):'')}</div></div>`).join('')}<p class="muted" style="margin:8px 0 0;font-size:13px">${(n=>n?`${n} ${n===1?'presente':'presentes'} con firma`:'Todavía no firmó ningún jugador.')(conDatos(t,r).filter(p=>r.pres[p]).length)}</p></section>`).join('')}
+  ${!plan?`<button type="button" class="btn sec" data-a="vplan" data-v="${c.id}">📋 Ir a la planilla</button><div class="sp"></div>`:''}
   ${plan||r.np?'':[c.home,c.away].flatMap(t=>conDatos(t,r).filter(p=>/r/.test(r.t[p]||'')).map(p=>{const x={n:torneo(c.t).reg?(r.t[p]==='ar'?torneo(c.t).reg.ar:torneo(c.t).reg.r):'',...(r.exp||{})[p]};return`<section class="card" style="border:2px solid #c62828"><h3>🟥 Informe de expulsión</h3><div style="display:flex;gap:10px;align-items:center">${av(PL[p],56)}<div><strong>${esc(PL[p].nombre)}</strong><div class="muted" style="font-size:13px">${esc(TEAMS[t].nombre)} · ${p}</div></div></div><label for="ex-${p}">¿Qué incidente hubo?</label><textarea id="ex-${p}" data-ex="${p}" data-k="x" rows="3">${esc(x.x||'')}</textarea><label for="fe-${p}">Cantidad de fechas de suspensión</label><input id="fe-${p}" data-ex="${p}" data-k="n" inputmode="numeric" maxlength="2" value="${esc(x.n||'')}"></section>`})).join('')}
   <button class="btn" data-a="vguardar">${plan?'Guardar planilla':r.vivo?'Terminado: guardar resultado':'Guardar resultado'}</button>`;
 }
@@ -3646,11 +3655,10 @@ document.addEventListener('click',e=>{
   if(a==='vfx'){S.sel=false;S.ab=null;go(()=>{S.fxm=v||null;S.vc=null;S.err='';S.aviso=''});return}
   if(a==='vplan'||a==='vres'){go(()=>{S.qrck=null;S.fin=null;S.vc=v;S.vmodo=a==='vplan'?'plan':'res'});cargarJugadores().then(()=>render());return}
   if(a==='vvolver'){go(()=>{S.vc=null;S.qrck=null});return}
-  if(!['vman','vqok','vqno','vpres','vmas','vmenos','vam','vro','vfig','voc','vocm','vhaypen','vnp','vguardar','vvivo','vsg','vsgm','vasig','vfinno'].includes(a)||!S.vc)return;
+  if(!['vqok','vqno','vpres','vmas','vmenos','vam','vro','vfig','voc','vocm','vhaypen','vnp','vguardar','vvivo','vsg','vsgm','vasig','vfinno'].includes(a)||!S.vc)return;
   const r=dato(S.vc);
-  if(a==='vman'||a==='vqok'||a==='vqno'||a==='vpres')setTimeout(()=>{if(!S.qrck)S.fichaNum=null},0);
-  if(a==='vman'){go(()=>{S.qrman=true;S.qrck=v});return}
-  if(a==='vpres'){if(r.pres[v]){delete r.pres[v];guardar()}else{go(()=>{S.qrman=true;S.qrck=v});return}}
+  if(a==='vqok'||a==='vqno')setTimeout(()=>{if(!S.qrck)S.fichaNum=null},0);
+  if(a==='vpres'){if(r.pres[v]){delete r.pres[v];guardar()}}
   if(a==='vqok'){const p=S.qrck,n=($('#ficha-num')?.value||'').replace(/\D/g,''),k=S.cruces.find(y=>y.id===S.vc),o=repetido(p,n,k);if(o){toast('La '+n+' ya la tiene '+PL[o].nombre+'.');return}r.num=r.num||{};if(n)r.num[p]=n;else delete r.num[p];r.pres[p]=true;guardar();go(()=>S.qrck=null);toast('Firmado: '+PL[p].nombre+(n?' con la '+n:''));return}
   if(a==='vqno'){go(()=>S.qrck=null);return}
   if(a==='vmas')r.g[v]=(r.g[v]||0)+1;
