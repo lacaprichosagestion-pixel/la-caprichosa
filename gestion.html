@@ -252,8 +252,31 @@ async function token(){
 function guardarSes(j){ses={access_token:j.access_token,refresh_token:j.refresh_token,vence:Date.now()+(j.expires_in||3600)*1000};pon('sesionNube',ses)}
 function salir(){ses=null;localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
 const api=async(ruta,op={})=>{const r=await fetch(URL_BASE+'/rest/v1/'+ruta,{...op,headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json',...op.headers}});if(!r.ok)throw 0;return r};
-function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
+function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:96px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
 let listo=false,ocupado=false,choque=false;
+/* junta lo que cargaron dos celulares: cada uno conserva lo que cambió (partido por partido, jugador por jugador) */
+function mezclar(b,l,r){
+  if(canon(l)===canon(b))return r;if(canon(r)===canon(b))return l;
+  const lista=x=>Array.isArray(x)&&x.every(e=>e&&e.id!=null),obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(lista(l)&&lista(r)){const m=x=>Object.fromEntries((Array.isArray(x)?x:[]).map(e=>[e.id,e])),B=m(b),L=m(l),R=m(r);return[...new Set([...r,...l].map(e=>String(e.id)))].map(i=>mezclar(B[i],L[i],R[i])).filter(e=>e!==undefined)}
+  if(obj(l)&&obj(r))return Object.fromEntries([...new Set([...Object.keys(r),...Object.keys(l)])].map(k=>[k,mezclar(b?.[k],l[k],r[k])]).filter(x=>x[1]!==undefined));
+  return l;
+}
+async function subirFixture(ult,ver){
+  const F0=(await(await api('publico?clave=eq.fixture&select=datos,actualizado')).json())[0];if(!F0)return false;
+  const base=ult.fixture?JSON.parse(ult.fixture):undefined,v=local('fixture');
+  let M=mezclar(base,v,F0.datos);
+  /* el veedor manda solo firmas y resultados; fechas y partidos quedan como están en la base */
+  if(esVeedor())M={...F0.datos,r:M.r||{}};
+  if(canon(M)!==canon(F0.datos)){
+    const F=await(await api('publico?clave=eq.fixture&actualizado=eq.'+encodeURIComponent(F0.actualizado),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({clave:'fixture',datos:M,actualizado:new Date().toISOString()})})).json();
+    if(!F.length)return true;/* alguien guardó justo antes: se junta de nuevo en la próxima vuelta */
+    F0.actualizado=F[0].actualizado;
+  }
+  const ahora=local('fixture'),fin=mezclar(v,ahora,M);/* por si tocaron algo mientras subía */
+  if(canon(fin)!==canon(ahora)){aplicar('fixture',fin);window.refrescarFix?.()}
+  ult.fixture=canon(M);ver.fixture=F0.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return true;
+}
 const esVeedor=()=>localStorage.getItem('sesionG')==='seba';
 function aplicar(c,datos){
   let v=datos;
@@ -275,6 +298,7 @@ async function sincronizar(){
         const pendiente=ult[clave]!=null&&l!==ult[clave]&&!(esVeedor()&&clave!=='fixture');
         /* el veedor no sube el resto: si en la base no cambió nada, no hay que recargar */
         if(esVeedor()&&clave!=='fixture'&&r===ult[clave]){ver[clave]=actualizado;return}
+        if(clave==='fixture'){if(!pendiente){if(r!==l){aplicar(clave,datos);window.refrescarFix?.()}ult[clave]=r;ver[clave]=actualizado}return}
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true}
         ult[clave]=r;ver[clave]=actualizado});
@@ -282,9 +306,9 @@ async function sincronizar(){
       if(mal){hayChoque();return}
     }
     for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
-      let sube=v;
-      /* el veedor manda solo firmas y resultados; fechas y partidos quedan como están en la base */
-      if(esVeedor()){const F0=(await(await api('publico?clave=eq.fixture&select=datos')).json())[0];if(!F0)continue;sube={...F0.datos,r:v.r||{}}}
+      if(c==='fixture'&&await subirFixture(ult,ver))continue;
+      if(esVeedor())continue;
+      const sube=v;
       const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
       /* solo pisa la version que este equipo conocia */
       const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c]),{method:'PATCH',headers:H,body:fila})
@@ -2608,11 +2632,12 @@ const ICON={
  roles:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>'
 };
 /* traer las firmas y resultados que cargan desde otro celular */
+window.refrescarFix=()=>{if(!S)return;const g=JSON.parse(localStorage.getItem('fixture'));S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};S.nid=g.n||S.nid;
+  if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()};
 let sincFix=false;
 setInterval(async()=>{
   if(!window.NUBE?.hay()||!window.NUBE.lista()||sincFix)return;sincFix=true;
-  try{if(await NUBE.traer('fixture')){const g=JSON.parse(localStorage.getItem('fixture'));S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};S.nid=g.n||S.nid;
-    if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()}}catch(e){}
+  try{if(await NUBE.traer('fixture'))window.refrescarFix()}catch(e){}
   sincFix=false;
 },6000);
 /* ---------- cuentas del staff: usuario y contraseña los escribe el dueño ---------- */
