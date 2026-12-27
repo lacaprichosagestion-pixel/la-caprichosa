@@ -1295,7 +1295,9 @@ document.addEventListener('click',e=>{
 });
 const fotosDe=n=>(n.i||[]).filter(u=>String(u).startsWith('https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/'));
 window.ponerNoticias=L=>{S.news=L;redibujar()};
-const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.length?S.news.map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
+/* las noticias duran 4 días */
+const vigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
+const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.some(vigente)?S.news.filter(vigente).map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
 function estadoJugador(){
   const id=S.team,{t:to}=proximo(id),rg=S.reglas[to.id]||{acum:4,roja:2,doble:1},amar=S.amar[amarKey(JUGADOR.id,to.id)]||0,susp=sancList(to.id).find(x=>x.pid===JUGADOR.id);
