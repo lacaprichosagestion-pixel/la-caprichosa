@@ -254,6 +254,7 @@ function salir(){ses=null;localStorage.removeItem('sesionNube');localStorage.rem
 const api=async(ruta,op={})=>{const r=await fetch(URL_BASE+'/rest/v1/'+ruta,{...op,headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json',...op.headers}});if(!r.ok)throw 0;return r};
 function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
 let listo=false,ocupado=false,choque=false;
+const esVeedor=()=>localStorage.getItem('sesionG')==='seba';
 function aplicar(c,datos){
   let v=datos;
   if(c==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
@@ -271,15 +272,20 @@ async function sincronizar(){
     if(!listo){
       let cambio=false,mal=false;
       (await leerNube()).forEach(({clave,datos,actualizado})=>{if(!KEYS[clave])return;const r=canon(datos),v=local(clave),l=canon(v);
-        const pendiente=ult[clave]!=null&&l!==ult[clave];
+        const pendiente=ult[clave]!=null&&l!==ult[clave]&&!(esVeedor()&&clave!=='fixture');
+        /* el veedor no sube el resto: si en la base no cambió nada, no hay que recargar */
+        if(esVeedor()&&clave!=='fixture'&&r===ult[clave]){ver[clave]=actualizado;return}
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true}
         ult[clave]=r;ver[clave]=actualizado});
       pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){location.reload();return}
       if(mal){hayChoque();return}
     }
-    for(const c of Object.keys(KEYS)){const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
-      const fila=JSON.stringify({clave:c,datos:v,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
+    for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
+      let sube=v;
+      /* el veedor manda solo firmas y resultados; fechas y partidos quedan como están en la base */
+      if(esVeedor()){const F0=(await(await api('publico?clave=eq.fixture&select=datos')).json())[0];if(!F0)continue;sube={...F0.datos,r:v.r||{}}}
+      const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
       /* solo pisa la version que este equipo conocia */
       const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c]),{method:'PATCH',headers:H,body:fila})
                     :await api(tabla(c)+'?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:fila});
@@ -293,19 +299,19 @@ addEventListener('load',()=>{sincronizar();setInterval(sincronizar,2000)});
 /* al volver a la pantalla, trae lo que hayan cargado otros */
 addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincronizar()}});
 /* lo que cambian los delegados en los planteles se trae sin recargar */
-async function traerEquipos(){
+async function traer(c){
   if(!ses||!listo||ocupado||choque)return false;ocupado=true;
   try{
-    const F=(await(await api('publico?clave=eq.equipos&select=datos,actualizado')).json())[0];if(!F)return false;
+    const F=(await(await api('publico?clave=eq.'+c+'&select=datos,actualizado')).json())[0];if(!F)return false;
     const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
-    if(F.actualizado===ver.equipos||canon(local('equipos'))!==ult.equipos)return false;
-    const cambio=canon(F.datos)!==ult.equipos;
-    if(cambio)aplicar('equipos',F.datos);
-    ult.equipos=canon(F.datos);ver.equipos=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
+    if(F.actualizado===ver[c]||(canon(local(c))!==ult[c]&&!(esVeedor()&&c!=='fixture')))return false;
+    const cambio=canon(F.datos)!==ult[c];
+    if(cambio)aplicar(c,F.datos);
+    ult[c]=canon(F.datos);ver[c]=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
   }catch(e){return false}
   finally{ocupado=false}
 }
-window.NUBE={api,hay:()=>!!ses,lista:()=>listo,traerEquipos};
+window.NUBE={api,hay:()=>!!ses,lista:()=>listo,traer,token,url:URL_BASE,clave:CLAVE};
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
@@ -315,8 +321,9 @@ document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=
     if(!r.ok){err('Correo o contraseña incorrectos.');return}
     guardarSes(await r.json());
     const a=await(await api('admins?select=rol')).json();
-    if(!a.length){salir();err('Ese usuario no es administrador.');return}
-    localStorage.setItem('sesionG',a[0].rol==='encargado'?'pablo':'lucho');location.reload();
+    const v=a.length?[]:await(await api('veedores?select=user_id')).json();
+    if(!a.length&&!v.length){salir();err('Ese usuario no tiene acceso a Gestión.');return}
+    localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':'lucho');location.reload();
   }catch(e){salir();err('No se pudo conectar. Probá de nuevo.')}
 },true);
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir"]'))salir()},true);
@@ -1388,6 +1395,7 @@ function ordenarEquipos(extra=[]){
 }
 let ordenado=false;
 async function traerSolicitudes(){
+  if(localStorage.getItem('sesionG')==='seba')return;
   if(!window.NUBE?.hay()||!window.NUBE.lista())return;
   try{
     if(!ordenado){const B=await(await NUBE.api('equipos?select=nombre&order=id')).json();ordenarEquipos(B.map(x=>x.nombre));ordenado=true}
@@ -1420,6 +1428,7 @@ document.addEventListener('click',async e=>{
 /* cuenta de cada equipo para su plantel, y los comprobantes que mandan los delegados */
 let ENVIADO={},sincCuentas=false,NPED=[],NCONF=[];
 async function cuentasNube(){
+  if(localStorage.getItem('sesionG')==='seba')return;
   if(!window.NUBE?.hay()||!window.NUBE.lista()||!ordenado||sincCuentas)return;sincCuentas=true;
   try{
     let PL2={};try{PL2=JSON.parse(localStorage.getItem('planes'))||{}}catch(e){}
@@ -1430,7 +1439,7 @@ async function cuentasNube(){
     if(cambios.length){await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});
       cambios.forEach(([n,d])=>ENVIADO[n]=JSON.stringify(d))}
     const L=await(await NUBE.api('comprobantes?select=*&estado=eq.rev&order=id')).json();let nuevo=false;
-    if(await NUBE.traerEquipos()){aplicarEquipos();nuevo=true}
+    if(await NUBE.traer('equipos')){aplicarEquipos();nuevo=true}
     const[H,K]=await Promise.all(['pedidos_horario?select=*&order=creado','confirmaciones?select=*'].map(async q=>(await NUBE.api(q)).json()));
     if(JSON.stringify([H,K])!==JSON.stringify([NPED,NCONF])){NPED=H;NCONF=K;nuevo=true}
     for(const r of L){
@@ -2584,12 +2593,55 @@ const ICON={
  fin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
  roles:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>'
 };
+/* traer las firmas y resultados que cargan desde otro celular */
+let sincFix=false;
+setInterval(async()=>{
+  if(!window.NUBE?.hay()||!window.NUBE.lista()||sincFix)return;sincFix=true;
+  try{if(await NUBE.traer('fixture')){const g=JSON.parse(localStorage.getItem('fixture'));S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};S.nid=g.n||S.nid;
+    if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()}}catch(e){}
+  sincFix=false;
+},6000);
+/* ---------- cuentas del staff: usuario y contraseña los escribe el dueño ---------- */
+const CT={rol:'encargado',u:'',c:'',c2:'',lista:null,err:'',ocupado:false,pedida:0};
+async function pedirCuentas(cuerpo){
+  const r=await fetch(NUBE.url+'/functions/v1/cuentas',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify(cuerpo)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw j.error||'No se pudo. Probá de nuevo.';return j.cuentas;
+}
+function vCuentas(){
+  if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
+  if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
+  const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
+  return`<h2>Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
+  <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
+    <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
+    <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
+    <label for="ct-u">Usuario</label><input id="ct-u" autocapitalize="none" autocorrect="off" maxlength="30" placeholder="Ej.: veedor1" value="${esc(CT.u)}">
+    <label for="ct-c">Contraseña (8 o más)</label><input id="ct-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c)}">
+    <label for="ct-c2">Repetí la contraseña</label><input id="ct-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c2)}">
+    ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
+  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+}
+document.addEventListener('input',e=>{const k={'ct-u':'u','ct-c':'c','ct-c2':'c2'}[e.target.id];if(k)CT[k]=e.target.value});
+document.addEventListener('click',e=>{
+  const r=e.target.closest('[data-a="ct-rol"]');if(r){CT.rol=r.dataset.v;CT.err='';render();return}
+  const q=e.target.closest('[data-a="ct-quitar"]');if(!q||CT.ocupado)return;
+  if(!q.dataset.seguro){q.dataset.seguro='1';q.textContent='¿Seguro? Tocá otra vez';setTimeout(()=>{delete q.dataset.seguro;q.textContent='Quitar'},4000);return}
+  CT.ocupado=true;pedirCuentas({accion:'quitar',id:q.dataset.v}).then(L=>{CT.lista=L;toast('Cuenta quitada.')}).catch(x=>toast(String(x.message||x))).then(()=>{CT.ocupado=false;render()});
+});
+document.addEventListener('submit',e=>{
+  if(e.target.dataset.f!=='cuenta-staff')return;e.preventDefault();e.stopImmediatePropagation();if(CT.ocupado)return;
+  const u=CT.u.trim().toLowerCase();
+  CT.err=!/^[a-z0-9._-]{3,30}$/.test(u)?'El usuario va sin espacios: letras, números, punto o guion.':CT.c.length<8?'La contraseña tiene que tener 8 caracteres o más.':CT.c!==CT.c2?'Las dos contraseñas no coinciden.':'';
+  if(CT.err)return render();
+  CT.ocupado=true;render();
+  pedirCuentas({accion:'crear',usuario:u,clave:CT.c,rol:CT.rol}).then(L=>{CT.lista=L;CT.u=CT.c=CT.c2='';toast('Cuenta '+u+' creada.')}).catch(x=>{CT.err=typeof x==='string'?x:'No se pudo conectar. Probá de nuevo.'}).then(()=>{CT.ocupado=false;render()});
+},true);
 function tabs(){
   if(S.orgOpen)return[];
   if(isStaff()&&S.org!=='lcap')return[];
   if(S.role==='veedor')return[['fixture','Fixture'],['faq','FAQ']];
   if(S.role==='encargado')return[['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias']];
-  if(S.role==='dueno')return[['fin','Tablero'],['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias']];
+  if(S.role==='dueno')return[['fin','Tablero'],['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias'],['cuentas','Cuentas']];
   if(S.view!=='app')return[];
   return[['home','Inicio'],['qr','Mi QR'],['pagos','Pagos'],['torneo','Torneos'],['ficha','Mi ficha']];
 }
@@ -2636,7 +2688,7 @@ function render(){
   if(sin){$('#app').innerHTML=vIngreso();$('#nav').hidden=true;return}
   $('#rolebar').innerHTML=rolebar();
   let html;
-  const V={fixture:vFixtureDueno,veedor:vVeedor,staff:vStaff,caja:vCaja,grilla:vGrilla,armar:vArmar,torneo:vTorneo,faq:vFaq,fin:vFin,roles:vRoles,noticias:vNoticias};
+  const V={cuentas:vCuentas,fixture:vFixtureDueno,veedor:vVeedor,staff:vStaff,caja:vCaja,grilla:vGrilla,armar:vArmar,torneo:vTorneo,faq:vFaq,fin:vFin,roles:vRoles,noticias:vNoticias};
   if(S.orgOpen)html=vOrgs();
   else if(isStaff()&&S.org!=='lcap')html=vNoRole();
   else if(S.role==='veedor')html=S.tab==='faq'?vFaq():vPartidos();
@@ -2651,6 +2703,7 @@ function render(){
   $('#app').innerHTML=html;
   ICON.noticias=ICON.faq;
   ICON.fixture=ICON.torneo;
+  ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
   const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
   nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
