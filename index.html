@@ -342,6 +342,11 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .chips.fmts .chip[aria-pressed="true"]{background:#fff;color:#14151c;font-weight:700}
 .pos .link,table.pos button.link{color:var(--ink)!important;text-decoration:none}
 .b-mod,.burbuja .b-mod,.burbuja.rfb .b-mod{border-radius:50%!important}
+/* cabecera: campana a la izquierda, logo al medio */
+.top{position:sticky;min-height:64px;justify-content:space-between}.top .badge-t{display:none}
+.top #logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(188px,calc(100vw - 180px));height:52px;background:url(logo-cabecera.png) center/contain no-repeat!important}
+.top #campana{order:-1;margin:0;background:#17181d;border-radius:50%}
+.top #ingresar,.top #salir{margin-left:auto!important}
 </style>
 </head>
 <body>
