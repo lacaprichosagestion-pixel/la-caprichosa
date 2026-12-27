@@ -357,7 +357,7 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
       <b id="logotxt">La <span>Capri</span></b>
     </button>
     <span class="badge-t">TORNEO</span>
-    <button type="button" class="hbtn" data-a="campana" id="campana" aria-label="Noticias"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.200 2.200 0 0 0 4 0"/></svg><i></i></button>
+    <button type="button" class="hbtn" data-a="campana" id="campana" aria-label="Noticias"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.200 2.200 0 0 0 4 0"/></svg><i style="display:none"></i></button>
     <button type="button" class="link" data-a="go-login" id="ingresar" style="color:#fff;margin-left:auto">Ingresar</button>
     <button type="button" class="hbtn" id="salir" data-a="salir-app"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/></svg><small>Salir</small></button>
     <select hidden class="rolesel" id="rolesel" aria-label="Ver la app como">
@@ -1391,11 +1391,21 @@ document.addEventListener('click',e=>{
     const k=x.dataset.v;if(isDel())S.dels[k]=S.dels[S.team];S.team=k;S.hzOk=true;['ptipo','phoras','h-motivo'].forEach(n=>delete S.draft[n])});
 });
 const fotosDe=n=>(n.i||[]).filter(u=>String(u).startsWith('https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/'));
-window.ponerNoticias=L=>{S.news=L;redibujar()};
+window.ponerNoticias=L=>{S.news=L;redibujar();setTimeout(puntito,0)};
 /* las noticias duran 4 días */
 const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
-const noticiasHTML=()=>`<h2>Noticias</h2>${S.news.some(noticiaVigente)?S.news.filter(noticiaVigente).map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
+const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${S.news.some(noticiaVigente)?S.news.filter(noticiaVigente).map(n=>`<article class="card"><div class="muted" style="font-size:13px">${esc(n.f)}</div><h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}
+/* el puntito de la campana: solo si hay una noticia que todavía no se vio */
+const claveN=n=>String(n.id??n.f+'|'+n.t);
+function puntito(){
+  const punto=document.querySelector('#campana i');if(!punto||!S)return;
+  const hay=(S.news||[]).filter(noticiaVigente).map(claveN);let vistas=[];
+  try{vistas=JSON.parse(localStorage.getItem('noticiasVistas'))||[]}catch(e){}
+  if(hay.length&&document.querySelector('#app [data-noticias]')){vistas=hay;try{localStorage.setItem('noticiasVistas',JSON.stringify(hay))}catch(e){}}
+  punto.style.display=hay.some(k=>!vistas.includes(k))?'':'none';
+}
+new MutationObserver(()=>puntito()).observe(document.getElementById('app'),{childList:true});
 function estadoJugador(){
   const id=S.team,{t:to}=proximo(id),rg=S.reglas[to.id]||{acum:4,roja:2,doble:1},amar=S.amar[amarKey(JUGADOR.id,to.id)]||0,susp=sancList(to.id).find(x=>x.pid===JUGADOR.id);
   const x=suspension(JUGADOR.id),im=impedidoP(JUGADOR.id),no=im||susp||x;
