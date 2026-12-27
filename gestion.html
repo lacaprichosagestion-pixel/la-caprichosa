@@ -2477,9 +2477,8 @@ function vJugadores(){
   const L=listaJugadores(),q=sinAc(jq);
   const fila=x=>{const T=torneosDe(x),busca=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' '));
     return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
-    <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}</small>
-    <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small>
-    ${T.length?`<small style="display:block">${esc(T.join(' · '))}</small>`:''}</div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
+    <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}${T.length?` · ${T.length} ${T.length===1?'torneo':'torneos'}`:''}</small>
+    <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
   return`<h2>Jugadores</h2>${tarjetaRegistro()}${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
   <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>
   <section class="card"><h3>${L.length} jugadores</h3><ul class="list">${L.map(fila).join('')||'<li>Todavía no hay jugadores.</li>'}</ul></section>`;
