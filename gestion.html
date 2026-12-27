@@ -1510,7 +1510,7 @@ function cajasFx(){
   if(!S.cajas||!S.cruces)return;
   S.cajas=S.cajas.filter(c=>!(c.fid&&c.estado==='pend'&&!c.borr));
   const V=viejas(),D={};
-  S.cruces.forEach(x=>{const t=torneo(x.t);if(!t||!x.d||V.has(x.f)||esDemo(x))return;const f=fmtT(x.t),id='cd-'+f+'-'+x.d;(D[id]||(D[id]={f,d:x.d,t:x.t}))});
+  S.cruces.forEach(x=>{const t=torneo(x.t);if(!t||!x.d||V.has(x.f)||esDemo(x)||S.fechas.find(y=>y.id===x.f)?.hist)return;const f=fmtT(x.t),id='cd-'+f+'-'+x.d;(D[id]||(D[id]={f,d:x.d,t:x.t}))});
   S.cajas=S.cajas.filter(c=>!c.day||c.estado!=='pend'||c.borr||D[c.id]);
   Object.entries(D).sort((a,b)=>a[1].d.localeCompare(b[1].d)).forEach(([id,x])=>{const c=S.cajas.find(y=>y.id===id);
     if(!c)S.cajas.unshift({id,day:x.d,fmt:x.f,tId:x.t,fn:0,estado:'pend',por:'Pablo E.',cob:cobDe([]),app:cobDe([]),gas:{}});else if(c.estado==='pend')c.tId=x.t});
