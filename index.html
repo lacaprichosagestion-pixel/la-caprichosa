@@ -458,7 +458,7 @@ const B='https://xkgcvuidcfdhopidakdz.supabase.co',K='sb_publishable_ANNIUj_USk3
 const leer=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const poner=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const h=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let ses=leer('cuentaSes'),perfil=ses?leer('cuentaPerfil'):null,user=null,google=leer('cuentaGoogle')===true,estado=ses?'cargando':'',error='',borrador={nombre:'',dni:'',ok:false,leido:''},enviando=false;
+let ses=leer('cuentaSes'),perfil=ses?leer('cuentaPerfil'):null,user=null,google=leer('cuentaGoogle')===true,estado=ses?'cargando':'',error='',borrador={nombre:'',dni:'',ok:false,leido:''},enviando=false,libre=false;
 const repintar=()=>{try{render()}catch(e){}};
 const C=window.CUENTA={volvio:false};
 
@@ -520,6 +520,9 @@ C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verif
 C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
 C.corregirNombre=async nombre=>{await listo();const r=await pedir('/rest/v1/rpc/corregir_nombre',{method:'POST',body:JSON.stringify({p_nombre:nombre})});if(!r.ok)throw 0;perfil.nombre=await r.json();poner('cuentaPerfil',perfil)};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
+/* registro libre: lo abre el dueño desde Gestión cuando alguien no tiene el DNI a mano */
+async function verRegistro(){try{const r=await pedir('/rest/v1/ajustes_registro?select=dni_obligatorio&id=eq.1');if(!r.ok)return;libre=(await r.json())[0]?.dni_obligatorio===false}catch(e){}}
+addEventListener('visibilitychange',()=>{if(!document.hidden&&ses&&!perfil&&estado==='listo'){const antes=libre;verRegistro().then(()=>{if(libre!==antes)repintar()})}});
 async function cargar(){
   try{
     if(Date.now()>ses.x-60000){await renovar();if(!ses)return}
@@ -530,7 +533,7 @@ async function cargar(){
     const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni,escaneado&user_id=eq.'+encodeURIComponent(user.id));
     if(!p.ok)throw 0;
     perfil=(await p.json())[0]||null;
-    if(!perfil&&!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||'';
+    if(!perfil){await verRegistro();if(!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||''}
     estado='listo';error='';
     poner('cuentaPerfil',perfil);
     if(perfil)try{const[a,b]=await Promise.all([pedir('/rest/v1/solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),pedir('/rest/v1/ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id)]);
@@ -550,9 +553,9 @@ C.vista=()=>{
   if(perfil)return caja(`<h2>Hola, ${h(perfil.nombre)}</h2><p>Tu cuenta está creada.</p><p>Número de jugador<br><strong style="font-size:26px">LC-${String(perfil.numero).padStart(5,'0')}</strong></p><p class="ing-nota">${h(user.email)}</p>${resultados}${link('salir','Cerrar sesión')}`);
   return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
     <button type="button" class="ing-b" data-g="dni">${borrador.leido?'Volver a escanear':'Escanear mi DNI'}</button>
-    <p class="ing-nota">${borrador.leido&&borrador.leido===borrador.dni?'Datos leídos de tu DNI. Revisá que estén bien.':'Es obligatorio: el documento se toma del código de tu DNI.'}</p>
+    <p class="ing-nota">${borrador.leido&&borrador.leido===borrador.dni?'Datos leídos de tu DNI. Revisá que estén bien.':libre?'Si no lo tenés a mano, escribí el número. Tu cuenta queda sin verificar y para jugar vas a tener que escanearlo.':'Es obligatorio: el documento se toma del código de tu DNI.'}</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
-    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Se completa al escanear" readonly value="${h(borrador.dni)}">
+    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="${libre?'Sin puntos':'Se completa al escanear'}"${libre?'':' readonly'} value="${h(borrador.dni)}">
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>
     ${error?`<div class="err">${h(error)}</div>`:''}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button>${link('salir','Cancelar')}</form>`;
 };
@@ -574,7 +577,9 @@ document.addEventListener('submit',async e=>{
   const nombre=borrador.nombre.trim().replace(/\s+/g,' '),dni=borrador.dni.replace(/[.\s]/g,'');
   const falla=t=>{error=t;repintar()};
   if(nombre.length<5||!nombre.includes(' '))return falla('Escribí tu nombre y apellido.');
-  if(!/^\d{7,9}$/.test(dni)||borrador.leido!==dni)return falla('Tenés que escanear tu DNI.');
+  await verRegistro();
+  if(!libre&&borrador.leido!==dni)return falla('Tenés que escanear tu DNI.');
+  if(!/^\d{7,9}$/.test(dni))return falla('Revisá el número de documento.');
   if(!borrador.ok)return falla('Tenés que aceptar para crear la cuenta.');
   enviando=true;
   try{

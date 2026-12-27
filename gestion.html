@@ -2985,7 +2985,9 @@ function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
   const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
-  return`<h2>Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
+  if(CT.reg===undefined&&Date.now()-(CT.regPedido||0)>10000){CT.regPedido=Date.now();NUBE.api('ajustes_registro?select=dni_obligatorio&id=eq.1').then(r=>r.json()).then(L=>{CT.reg=L[0].dni_obligatorio;if(S.tab==='cuentas')render()}).catch(()=>{})}
+  const registro=`<section class="card"${CT.reg===false?' style="border:2px solid var(--or)"':''}><h3>Registro de jugadores</h3><label>Verificación obligatoria de DNI al registrarse</label>${CT.reg===undefined?'<p class="muted">Cargando…</p>':chips('reg-dni','',[['si','Activada'],['no','Desactivada']],CT.reg?'si':'no')+`<p class="hint">${CT.reg?'Para crear la cuenta hay que escanear el DNI.':'⚠️ Registro libre abierto: cualquiera puede escribir el DNI a mano. Volvé a activarla cuando termine de registrarse.'}</p>`}</section>`;
+  return`<h2>Cuentas</h2>${registro}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
   <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
     <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
     <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
@@ -2995,6 +2997,13 @@ function vCuentas(){
     ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
   <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
 }
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;
+  if(!v&&!confirm('¿Abrir el registro libre? Mientras esté desactivada, cualquiera puede crear una cuenta escribiendo el DNI a mano.'))return;
+  try{const r=await NUBE.api('ajustes_registro?id=eq.1',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({dni_obligatorio:v,actualizado:new Date().toISOString()})}),L=await r.json();
+    if(!L.length)throw 0;CT.reg=L[0].dni_obligatorio;toast(v?'Verificación obligatoria activada.':'Registro libre abierto.')}
+  catch(x){toast('No se pudo cambiar. Probá de nuevo.')}
+  render()});
 document.addEventListener('input',e=>{const k={'ct-u':'u','ct-c':'c','ct-c2':'c2'}[e.target.id];if(k)CT[k]=e.target.value});
 document.addEventListener('click',e=>{
   const r=e.target.closest('[data-a="ct-rol"]');if(r){CT.rol=r.dataset.v;CT.err='';render();return}
