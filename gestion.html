@@ -428,10 +428,13 @@ function copaInfo(t,M){
   const ng=t.ng||2,ids=t.equipos.map((_,i)=>tid(t,i)),grupo=i=>{const v=(t.gr||{})[TEAMS[i].nombre];return v!=null&&v<ng?v:ids.indexOf(i)%ng},q=ng===3?2:8/ng;
   const G=Array.from({length:ng},(_,g)=>ids.filter(i=>grupo(i)===g)),P=M.filter(m=>(m.fase||'g')==='g'&&m.x!=null);
   const tablas=G.map(L=>{const T=Object.fromEntries(L.map(i=>[i,{id:i,pj:0,pts:0,dg:0,gf:0,gc:0,vs:{}}]));P.forEach(m=>{if(!T[m.h]||!T[m.a])return;[[m.h,m.x,m.y],[m.a,m.y,m.x]].forEach(([i,f,c])=>{const o=i===m.h?m.a:m.h,g=f>c?3:f===c?1:0;T[i].pj++;T[i].pts+=g;T[i].dg+=f-c;T[i].gf+=f;T[i].gc+=c;T[i].vs[o]=(T[i].vs[o]||0)+g})});return ordenar(Object.values(T),t.reg?.des||'h2h')});
+  /* copa ya jugada y cargada tal cual: la llave sale de los partidos, y a igualdad de puntos va arriba el que pasó */
+  if(t.manual){const paso=new Set(M.filter(m=>m.fase==='4').flatMap(m=>[m.h,m.a]));tablas.forEach(T=>T.sort((a,b)=>b.pts-a.pts||paso.has(b.id)-paso.has(a.id)))}
   const completo=G.every(L=>L.length>=(ng===3?3:q)&&L.every(a=>L.every(b=>a===b||P.some(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)))));
   const gan=(f,p)=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0])));return!m?null:m.x>m.y?m.h:m.y>m.x?m.a:m.pen||null};
   const ll={4:[],2:[],1:[]};let campeon=null;
-  if(completo){const p=(g,n)=>tablas[g][n-1].id;
+  if(t.manual){['4','2','1'].forEach(f=>ll[f]=M.filter(m=>m.fase===f).map(m=>[m.h,m.a]));if(ll[1].length)campeon=gan('1',ll[1][0])}
+  else if(completo){const p=(g,n)=>tablas[g][n-1].id;
     ll[4]=ng===3?cuartosDe3(tablas):ng===2?[[p(0,1),p(1,4)],[p(1,2),p(0,3)],[p(1,1),p(0,4)],[p(0,2),p(1,3)]]:[[p(0,1),p(1,2)],[p(2,1),p(3,2)],[p(1,1),p(0,2)],[p(3,1),p(2,2)]];
     const w4=ll[4].map(x=>gan('4',x));[[0,1],[2,3]].forEach(([a,b])=>{if(w4[a]&&w4[b])ll[2].push([w4[a],w4[b]])});
     const w2=ll[2].map(x=>gan('2',x));if(ll[2].length===2&&w2[0]&&w2[1])ll[1].push([w2[0],w2[1]]);
@@ -487,7 +490,7 @@ function syncT(list){
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
     const f8=c.mod==='Fútbol 8',n=`${f8?'F8':'F11'} ${c.temp} ${c.anio}${c.tipo==='Copa de liga'?' · Copa'+(c.copa?' de '+(c.copa==='oro'?'Oro':'Plata'):''):''}${c.ej?' · Ejemplo':''}${c.turno?' · '+c.turno:''}`;
-    const t={id:c.id,org:'lcap',fmt:f8?'F8':'F11',nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.ng||2,gr:c.gr||{},zn:c.zn,out:c.out,camb:c.camb,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
+    const t={id:c.id,org:'lcap',fmt:f8?'F8':'F11',nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.ng||2,gr:c.gr||{},zn:c.zn,out:c.out,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
