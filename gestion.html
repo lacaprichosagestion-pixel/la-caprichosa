@@ -288,6 +288,12 @@ function hayChoque(){
   choque=true;cartel('⚠️ Estos datos se cambiaron desde otro equipo. Tocá acá para traer lo último y volvé a cargar tu último cambio.');
   const d=document.getElementById('nube');d.style.cursor='pointer';d.onclick=()=>{localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');location.reload()};
 }
+/* la base hace la carga; después se baja todo de nuevo */
+window.importarPlanteles=async filas=>{
+  await sincronizar();choque=true;
+  try{const r=await(await api('rpc/importar_planteles',{method:'POST',body:JSON.stringify({p:filas})})).json();localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');return r}
+  catch(e){choque=false;throw e}
+};
 async function sincronizar(){
   if(!ses||ocupado||choque)return;ocupado=true;
   try{
@@ -2015,7 +2021,7 @@ function edT(){
 function guardarTor(e){
   if(e&&e.base){const A=leerAj(),{sede,dow,precio,insc,garantia,reg,zn,out,alta,equipos}=e;A[e.id]={sede,dow,precio,insc,garantia,reg,zn,out,alta,equipos};try{localStorage.setItem('ajustes',JSON.stringify(A))}catch(x){}aplicarAj()}
   syncT(S.creados);guardarT();
-  Object.keys(TEAMS).forEach(k=>{if(!S.dels[k]&&ROSTER[k]?.[0])S.dels[k]=ROSTER[k][0]});
+  Object.keys(TEAMS).forEach(k=>{if(!S.dels[k]&&ROSTER[k]?.[0]&&!/^J-4\d{5}$/.test(ROSTER[k][0]))S.dels[k]=ROSTER[k][0]});
 }
 /* quiénes juegan cada copa según cómo quedó la tabla */
 function posiciones(t){
@@ -2214,6 +2220,37 @@ function crearClub(nombre,deleg,mod){
   L.push({num,nombre,deleg,mod,fecha:new Date().toISOString().slice(0,10)});try{localStorage.setItem('clubes',JSON.stringify(L))}catch(e){}
   return clubId(nombre);
 }
+/* sube el "reporte de jugadores" (Excel): nombres a los planteles, documento solo en la parte privada */
+let IMPO=null;
+const esS=r=>r.lista.toUpperCase()==='S',elegidas=x=>x.solo==='s'?x.filas.filter(esS):x.filas;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="impsolo"]');if(b&&IMPO){IMPO.solo=b.dataset.v;render()}});
+function cardImportar(){
+  const x=IMPO;
+  return`<section class="card"><strong>Importar planteles</strong><p class="muted" style="margin:6px 0 10px">Subí el Excel del reporte de jugadores. En la app se ve solo el nombre; el documento queda privado y sirve para unir la ficha cuando el jugador entra con Google.</p>
+  ${x?.filas?`${chips('impsolo','',[['s',`Solo lista de buena fe (${x.filas.filter(esS).length})`],['t',`Todos (${x.filas.length})`]],x.solo)}<p style="margin:8px 0"><strong>${elegidas(x).length}</strong> jugadores de <strong>${new Set(elegidas(x).map(r=>r.equipo)).size}</strong> equipos · ${elegidas(x).filter(r=>r.dni.length>=7).length} con documento${x.nuevos.length?`<br>Equipos nuevos que se van a crear: ${x.nuevos.map(esc).join(', ')}`:''}</p><button type="button" class="btn ok" data-a="impok"${x.va?' disabled':''}>${x.va?'Cargando…':'Cargar planteles'}</button><div class="sp"></div><button type="button" class="btn sec" data-a="impno">Cancelar</button>`
+  :`<input type="file" id="imp-file" accept=".xls,.xlsx,.csv">`}${x?.err?`<div class="err">${esc(x.err)}</div>`:''}</section>`;
+}
+const leerXLS=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function prepararImport(file){
+  try{
+    await leerXLS();const W=XLSX.read(await file.arrayBuffer(),{type:'array'}),L=XLSX.utils.sheet_to_json(W.Sheets[W.SheetNames[0]],{defval:'',raw:false});
+    const hay=Object.fromEntries(todosClubes().concat(Object.keys(leerEq())).map(n=>[sinAc(n),n]));
+    const filas=L.map(r=>{const o=Object.fromEntries(Object.entries(r).map(([k,v])=>[sinAc(k),String(v).trim()])),eq=(o.equipo||'').replace(/\s+/g,' ');
+      return{equipo:hay[sinAc(eq)]||eq,nombre:o['nombre completo']||'',dni:(o['nro documento']||'').replace(/\D/g,''),lista:o['lista de buena fe']||''}}).filter(r=>r.equipo&&r.nombre);
+    if(!filas.length)throw 0;
+    const E=[...new Set(filas.map(r=>r.equipo))];
+    IMPO={filas,solo:filas.some(esS)?'s':'t',nuevos:E.filter(n=>!hay[sinAc(n)])};
+  }catch(e){IMPO={err:'No pude leer ese archivo. Tiene que ser el reporte de jugadores, con las columnas «Nombre completo» y «Equipo».'}}
+  render();
+}
+document.addEventListener('change',e=>{if(e.target.id==='imp-file'&&e.target.files[0])prepararImport(e.target.files[0])});
+document.addEventListener('click',async e=>{
+  if(e.target.closest('[data-a="impno"]')){IMPO=null;render();return}
+  if(!e.target.closest('[data-a="impok"]')||!IMPO?.filas||IMPO.va)return;
+  IMPO.va=true;IMPO.err='';render();
+  try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
+  catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
+});
 function vEquipos2(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
@@ -2227,6 +2264,7 @@ function vEquipos2(){
     <p class="hint">El ID único se crea solo al guardar.</p>${S.err?`<div class="err">${esc(S.err)}</div>`:''}
     <div class="sp"></div><button class="btn" type="submit">Crear equipo</button><div class="sp"></div><button class="btn sec" type="button" data-a="eq-nq">Cancelar</button></form>`
   :'<button class="btn" data-a="eq-nq">+ Crear equipo</button><div class="sp"></div>'}
+  ${S.role==='dueno'?cardImportar():''}
   <section class="card"><strong>Planteles</strong><p class="muted" style="margin:6px 0 10px">Con el plantel cerrado, el delegado no puede sumar jugadores. Sacarlos, se puede solo desde Gestión.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="*">${nombres.every(n=>leerEq()[n]?.cerrado)?'🔓 Abrir todos los planteles':'🔒 Cerrar todos los planteles'}</button></section>
   <section class="card"><h3>${nombres.length} equipos</h3><ul class="list">${nombres.map(fila).join('')}</ul></section>`;
 }
@@ -2256,7 +2294,7 @@ function movsInsc(){
     if(S.movs.some(m=>m.ins===h.id)){S.movs.forEach(m=>{if(m.ins===h.id)m.team=id});return}
     const f=fshort(new Date(h.acept)),total=h.total!=null?h.total:+t.insc||0;
     S.movs.push({team:id,fecha:f,concepto:'Inscripción '+t.nombre,monto:-total,ins:h.id},{team:id,fecha:f,concepto:'Pago de inscripción',monto:+h.monto||0,medio:h.medio,op:h.op,ins:h.id})});
-  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&ROSTER[k]?.[0])S.dels[k]=ROSTER[k][0]});
+  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&ROSTER[k]?.[0]&&!/^J-4\d{5}$/.test(ROSTER[k][0]))S.dels[k]=ROSTER[k][0]});
 }
 /* el equipo aprobado queda anotado en el torneo que eligió al inscribirse (una sola vez: después se puede quitar) */
 function anotarEnTorneo(){

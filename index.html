@@ -1480,7 +1480,9 @@ const titulosDe=p=>S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
 const enJuego='<span class="pill ok" style="font-size:11px;padding:2px 8px">● Torneo en juego</span>';
 const historial=L=>L.length?`<section class="card"><h3>Historial</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.torneo)} · ${esc(r.fmt)}</strong><small>${esc(r.eq)}${r.tit?' · 🏆 '+esc(r.tit):''}</small></div><div class="amt" style="font:600 13px DIN,sans-serif">${r.pj} PJ · ${r.g} ${r.g===1?'gol':'goles'}</div></li>`).join('')}</ul></section>`:'';
-const cuentaDe=(pid,team,tId)=>{let pj=0,g=0,a=0,r=0;(FIX[tId]||[]).forEach(F=>F.partidos.forEach((m,mi)=>{if(m.h!==team&&m.a!==team)return;const E=eventos(mk3(tId,F.n,mi));if(!E.res)return;pj++;g+=E.g.filter(x=>x.p===pid&&!x.og).length;E.c.forEach(x=>{if(x.p===pid){if(x.c.includes('a'))a+=x.c==='ar'?2:1;if(x.c.includes('r'))r++}})}));return{pj,g,a,r}};
+const cuentaDe=(pid,team,tId)=>{let pj=0,g=0,a=0,r=0;(FIX[tId]||[]).forEach(F=>F.partidos.forEach((m,mi)=>{if(m.h!==team&&m.a!==team)return;const E=eventos(mk3(tId,F.n,mi));if(!E.res)return;
+  /* con datos reales, un partido cuenta solo si quedó registrado que el jugador estuvo */
+  const x=S.plan[mk3(tId,F.n,mi)];if(!window.LIMPIA||x&&(x.pres?.[pid]||x.g?.[pid]||x.t?.[pid]||x.fig===pid))pj++;g+=E.g.filter(x=>x.p===pid&&!x.og).length;E.c.forEach(x=>{if(x.p===pid){if(x.c.includes('a'))a+=x.c==='ar'?2:1;if(x.c.includes('r'))r++}})}));return{pj,g,a,r}};
 /* torneo en juego + historial, una fila por equipo y torneo */
 function filasDe(pid){
   const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),EQ=(demo?JUGADOR.equipos:P.teams||[]).concat(ex);
@@ -2929,7 +2931,7 @@ function movsInsc(){
     if(S.movs.some(m=>m.ins===h.id)){S.movs.forEach(m=>{if(m.ins===h.id)m.team=id});return}
     const f=fshort(new Date(h.acept)),total=h.total!=null?h.total:+t.insc||0;
     S.movs.push({team:id,fecha:f,concepto:'Inscripción '+t.nombre,monto:-total,ins:h.id},{team:id,fecha:f,concepto:'Pago de inscripción',monto:+h.monto||0,medio:h.medio,op:h.op,ins:h.id})});
-  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&ROSTER[k]?.[0])S.dels[k]=ROSTER[k][0]});
+  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&ROSTER[k]?.[0]&&!/^J-4\d{5}$/.test(ROSTER[k][0]))S.dels[k]=ROSTER[k][0]});
 }
 function restaurarSt(){
   ['news','movs','dels','garantias'].forEach(k=>{const v=leerSt(k);if(v!=null)S[k]=k==='dels'?{...S.dels,...v}:v});
@@ -2966,7 +2968,7 @@ function prepararEquipos(){
     let L=NUEVOS.filter(verT).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null)).filter(k=>k&&TEAMS[k]);
     if(!L.length){const k='K'+(e.num||n);TEAMS[k]={color:'#4a5560',...TEAMS[k],id:k,nombre:n,torneo:'sin-torneo',img:e.img};L=[k]}
     e.roster.forEach(p=>{PL[p]={color:'#4a5560',...PL[p],nombre:e.pl?.[p]?.nombre||PL[p]?.nombre||p,id:p}});
-    L.forEach(k=>{ROSTER[k]=e.roster.slice();S.dels[k]=e.del||e.roster[0];ids.push(k)});
+    L.forEach(k=>{ROSTER[k]=e.roster.slice();S.dels[k]=e.del||(/^J-4\d{5}$/.test(e.roster[0])?'':e.roster[0]);ids.push(k)});
   });
   JUGADOR.equipos=ids;PL[yo].teams=ids.filter(k=>TEAMS[k].torneo!=='sin-torneo');
   if(!ids.includes(S.team))S.team=ids[0]||null;
