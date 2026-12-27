@@ -494,6 +494,7 @@ C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
 C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
+C.corregirNombre=async nombre=>{await listo();const r=await pedir('/rest/v1/rpc/corregir_nombre',{method:'POST',body:JSON.stringify({p_nombre:nombre})});if(!r.ok)throw 0;perfil.nombre=await r.json();poner('cuentaPerfil',perfil)};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 async function cargar(){
   try{
@@ -3256,7 +3257,7 @@ function vFichaReal(){
   const p=PL[JUGADOR.id],all=filasDe(p.id),tot=k=>all.reduce((a,r)=>a+r[k],0),aj=extra('misAjustes',{}),figuras=stats(p.id)[2][1];
   const h=historialJuego(all)||'<h3 class="h-tit">Historial de juego</h3><p class="muted">Todavía no tenés historial en el torneo.</p>';
   return`${heroJugador(p,`ID ${p.id}<br>${misEquipos().length?'⚽ Parte de <strong>'+misEquipos().map(([n])=>esc(n)).join(', ')+'</strong>':'Sin equipo'}`,aj.libre?'<span class="pill ok">Libre para jugar en otro equipo</span>':'')}
-  ${tiles([['Partidos',tot('pj')],['Goles',tot('g')],['⭐ Figura',figuras],['<i class="cy"></i> Amarillas',tot('a')],['<i class="cr"></i> Rojas',tot('r')]])}
+  ${avisoDni()}${tiles([['Partidos',tot('pj')],['Goles',tot('g')],['⭐ Figura',figuras],['<i class="cy"></i> Amarillas',tot('a')],['<i class="cr"></i> Rojas',tot('r')]])}
   ${titulosCard(p.id)}${h}
   <details class="ajustes"${S.ajAbierto?' open':''}><summary>Ajustes de mi perfil</summary>
   ${tarjetaDni()}
@@ -3265,10 +3266,21 @@ function vFichaReal(){
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
 /* el documento queda verificado solo si se escaneó su código; escrito a mano, no */
+function avisoDni(){
+  const c=window.CUENTA&&window.CUENTA.jugador();if(!c||c.escaneado)return'';
+  return`<div class="alert bad" role="alert" style="display:block"><strong>⚠️ Para jugar necesitás tu cuenta verificada</strong><p style="margin:6px 0 10px">Escaneá tu DNI. Sin eso no podés firmar y no jugás.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button></div>`;
+}
 function tarjetaDni(){
   const c=window.CUENTA&&window.CUENTA.jugador();if(!c)return'';
-  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?'<p class="muted" style="margin:0">Se leyó del código de tu DNI.</p>':'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>`;
+  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?`<p class="muted" style="margin:0 0 10px">Se leyó del código de tu DNI. El número de documento no se puede cambiar.</p><label for="nom-dni">Nombre y apellido</label><input id="nom-dni" autocomplete="name" maxlength="80" value="${esc(c.nombre)}"><p class="hint">Cambialo solo si salió mal al escanear.</p><button type="button" class="btn sec" data-a="nom-guardar">Guardar nombre</button>`:'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>`;
 }
+document.addEventListener('click',async e=>{
+  if(!e.target.closest('[data-a="nom-guardar"]'))return;
+  const n=$('#nom-dni').value.trim().replace(/\s+/g,' ');
+  if(n.length<5||!n.includes(' '))return toast('Escribí tu nombre y apellido.');
+  try{await window.CUENTA.corregirNombre(n);S.ajAbierto=true;ponerCuenta(window.CUENTA.jugador());render();toast('Nombre guardado.')}
+  catch(x){toast('No se pudo guardar. Probá de nuevo.')}
+});
 document.addEventListener('click',e=>{
   if(!e.target.closest('[data-a="dni-verificar"]'))return;
   window.LEER_DNI(async p=>{
