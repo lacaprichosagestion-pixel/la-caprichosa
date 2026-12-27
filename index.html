@@ -2300,9 +2300,11 @@ const chipsCopa=id=>{const L=grupoCopa(id);return copaDe(id)?`<div class="chips"
 function selTorneo(id){
   const todas=listaTorneos(),elegido=todas.find(t=>t.id===id)||todas[0],L=todas.filter(t=>grupoCopa(t.id)[0]===t.id),sel=L.find(t=>grupoCopa(t.id).includes(elegido.id))||elegido,anios=[...new Set(L.map(t=>t.anio))].sort((a,b)=>b-a),y=+S.ay||sel.anio;
   const formato=t=>copaDe(t.id)||(torneo(t.id)||{}).tipo==='Copa de liga'?'Copa':'Liga';
+  /* dentro del año, Apertura y Clausura por separado */
+  const tempDe=t=>(torneo(t.id)||{}).temp||(/Clausura/.test(t.nombre)?'Clausura':'Apertura'),delAnio=L.filter(t=>t.anio===y),temps=['Apertura','Clausura'].filter(x=>delAnio.some(t=>tempDe(t)===x)),tm=temps.includes(S.atm)?S.atm:temps.includes(tempDe(sel))&&sel.anio===y?tempDe(sel):temps[0];
   const estado=t=>{const g=grupoCopa(t.id),c=g.map(campeonDe);return c.every(Boolean)?g.map((x,i)=>'🏆 '+(g.length>1?(copaDe(x)==='oro'?'Oro: ':'Plata: '):'')+esc(TEAMS[c[i]].nombre)).join(' · '):'<span style="color:#1f8a4c">● En juego</span>'};
   return`<button type="button" class="team selt" data-a="selt" aria-expanded="${!!S.selT}"><div style="flex:1"><strong>${esc(nombreG(sel))}${sel.nombre.includes(sel.anio)?'':' '+sel.anio}</strong><small>${formato(sel)} · ${estado(sel)}</small></div><span aria-hidden="true">${S.selT?'▲':'▼'}</span></button>
-  ${S.selT?`<section class="card"><div class="chips">${anios.map(a=>`<button type="button" class="chip" data-a="nav" data-k="ay" data-v="${a}" aria-pressed="${y===a}">${a}</button>`).join('')}</div>${L.filter(t=>t.anio===y).map(t=>`<button type="button" class="team" data-a="vert" data-v="${t.id}" style="background:var(--bg)"><div><strong>${esc(nombreG(t))}</strong><small>${formato(t)} · ${estado(t)}</small></div></button>`).join('')}</section>`:''}`;
+  ${S.selT?`<section class="card"><div class="chips">${anios.map(a=>`<button type="button" class="chip" data-a="nav" data-k="ay" data-v="${a}" aria-pressed="${y===a}">${a}</button>`).join('')}</div><div class="chips">${temps.map(x=>`<button type="button" class="chip" data-a="nav" data-k="atm" data-v="${x}" aria-pressed="${tm===x}">${x}</button>`).join('')}</div>${delAnio.filter(t=>tempDe(t)===tm).map(t=>`<button type="button" class="team" data-a="vert" data-v="${t.id}" style="background:var(--bg)"><div><strong>${esc(nombreG(t))}</strong><small>${formato(t)} · ${estado(t)}</small></div></button>`).join('')}</section>`:''}`;
 }
 const apilar=()=>{S.volver=(Array.isArray(S.volver)?S.volver:[]).concat({view:S.view,tab:S.tab,sec:S.sec,it:S.it,ie:S.ie,ij:S.ij,tt:S.tt,pm:S.pm,busc:!!S.busc})};
 /* ---------- equipos: un ID por club, con sus torneos adentro ---------- */
@@ -2442,7 +2444,7 @@ document.addEventListener('click',e=>{
   const{a,v}=x.dataset;
   go(()=>{
     if(a==='perfil'){const team=x.dataset.team||(PL[v].teams||[])[0];apilar();S.busc=false;S.sec='info';S.ie=team;S.it=x.dataset.t||TEAMS[team].torneo;S.ij=v;S.pm=null;if(S.view==='app')S.tab='partidos'}
-    else if(a==='selt'){S.selT=!S.selT;S.ay=null}
+    else if(a==='selt'){S.selT=!S.selT;S.ay=null;S.atm=null}
     else if(a==='vert'){S.tt=v;S.selT=false;S.ay=null}
     else if(a==='copa'){apilar();S.busc=false;S.sec='tablas';S.tt=v;S.selT=false;S.ay=null;S.pm=null;if(S.view==='app')S.tab='partidos'}
     else{const L=(S.volver||[]).slice(),u=L.pop();Object.assign(S,u);S.volver=L.length?L:null}
