@@ -323,6 +323,7 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 #app button.team.copag small{color:#ffffffc0}
 #app button.plg.sub.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;text-shadow:0 1px 3px #000}
 .ytbtn{display:block;text-align:center;margin:10px 0;padding:14px;border-radius:14px;background:#c4302b;color:#fff;font-weight:800;text-decoration:none}
+.ytbtn.no{width:100%;border:0;font:inherit;font-weight:800;background:#2a2d36;color:#ffffff99}.ytbtn.no small{display:block;font-weight:500;font-size:12px;margin-top:4px;color:#fff}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
 .chips.fmts .chip{min-height:0;height:28px;padding:0 10px;margin:0;border:0;border-radius:7px;font-size:12px;background:transparent;color:var(--mut)}
 .chips.fmts .chip[aria-pressed="true"]{background:#fff;color:#14151c;font-weight:700}
@@ -2172,10 +2173,10 @@ function heroPartido(h,a,res,titulo,dia,hora,lugar,cancha,vivo){
 function vDetalleHist(){
   const[,id,fi,pi]=S.pm.split('|'),h=HIST.find(x=>x.id===id),F=datosHist(h).fechas[+fi],m=F.partidos[+pi];
   const goles=(t,L)=>L.map(p=>`<div>⚽ ${jl(p,t,TEAMS[t].torneo)}</div>`).join('');
-  return`<p><button class="link" data-a="volver">‹ Volver</button></p>${heroPartido(m.h,m.a,[m.x,m.y],h.nombre+' '+h.anio+' · '+F.nombre,fdate(F.fecha),m.hora,(torneo(h.base)||{}).sede||'Sede',m.cancha)}<section class="card"><h3 class="tit-c">⚽ Goles</h3><div class="lados"><div>${goles(m.h,m.gh)}</div><div>${goles(m.a,m.ga)}</div></div></section><section class="card"><h3 class="tit-c">⭐ Figura del partido</h3><div class="lados">${[m.h,m.a].map(t=>`<div>${m.feq===t?`<div>⭐ ${jl(m.fig,t,TEAMS[t].torneo)}</div>`:''}</div>`).join('')}</div></section><p class="hint">Datos de ejemplo.</p>`;
+  return`<p><button class="link" data-a="volver">‹ Volver</button></p>${heroPartido(m.h,m.a,[m.x,m.y],h.nombre+' '+h.anio+' · '+F.nombre,fdate(F.fecha),m.hora,(torneo(h.base)||{}).sede||'Sede',m.cancha)}${videoPartido(m.yt)}<section class="card"><h3 class="tit-c">⚽ Goles</h3><div class="lados"><div>${goles(m.h,m.gh)}</div><div>${goles(m.a,m.ga)}</div></div></section><section class="card"><h3 class="tit-c">⭐ Figura del partido</h3><div class="lados">${[m.h,m.a].map(t=>`<div>${m.feq===t?`<div>⭐ ${jl(m.fig,t,TEAMS[t].torneo)}</div>`:''}</div>`).join('')}</div></section><p class="hint">Datos de ejemplo.</p>`;
 }
 /* botón para ver el partido completo en YouTube */
-const videoPartido=L=>{const V=(L||[]).filter(i=>/^[\w-]{11}$/.test(i));return V.map((i,n)=>`<a class="ytbtn" href="https://www.youtube.com/watch?v=${i}" target="_blank" rel="noopener">▶ Ver partido completo${V.length>1?' · parte '+(n+1):''}</a>`).join('')};
+const videoPartido=L=>{const V=(L||[]).filter(i=>/^[\w-]{11}$/.test(i));if(!V.length)return'<button type="button" class="ytbtn no" disabled>▶ Ver partido completo<small>El partido todavía no fue subido al canal</small></button>';return V.map((i,n)=>`<a class="ytbtn" href="https://www.youtube.com/watch?v=${i}" target="_blank" rel="noopener">▶ Ver partido completo${V.length>1?' · parte '+(n+1):''}</a>`).join('')};
 function vDetalle(){
   if(S.pm.startsWith('h|'))return vDetalleHist();
   const E=eventos(S.pm),m=E.m,t=torneo(E.tId),F=FIX[E.tId][S.pm.split('-')[1]-1];
