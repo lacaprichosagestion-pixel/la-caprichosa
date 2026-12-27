@@ -322,6 +322,7 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .copa-v .burbuja .b-cab,#app .copa-v button.team.selt.rf,.copa-v .pos thead tr,.copa-v .pos tr:first-child,.copa-v .rk-h:not(.gol):not(.fig),#app button.team.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;color:#fff;text-shadow:0 1px 3px #000}
 #app button.team.copag small{color:#ffffffc0}
 #app button.plg.sub.copag{background:linear-gradient(90deg,rgba(10,9,6,.9) 0%,rgba(10,9,6,.76) 58%,rgba(10,9,6,.2) 100%),url(copa-franjas.png) center/100% 100%;text-shadow:0 1px 3px #000}
+.ytbtn{display:block;text-align:center;margin:10px 0;padding:14px;border-radius:14px;background:#c4302b;color:#fff;font-weight:800;text-decoration:none}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
 .chips.fmts .chip{min-height:0;height:28px;padding:0 10px;margin:0;border:0;border-radius:7px;font-size:12px;background:transparent;color:var(--mut)}
 .chips.fmts .chip[aria-pressed="true"]{background:#fff;color:#14151c;font-weight:700}
@@ -2173,6 +2174,8 @@ function vDetalleHist(){
   const goles=(t,L)=>L.map(p=>`<div>⚽ ${jl(p,t,TEAMS[t].torneo)}</div>`).join('');
   return`<p><button class="link" data-a="volver">‹ Volver</button></p>${heroPartido(m.h,m.a,[m.x,m.y],h.nombre+' '+h.anio+' · '+F.nombre,fdate(F.fecha),m.hora,(torneo(h.base)||{}).sede||'Sede',m.cancha)}<section class="card"><h3 class="tit-c">⚽ Goles</h3><div class="lados"><div>${goles(m.h,m.gh)}</div><div>${goles(m.a,m.ga)}</div></div></section><section class="card"><h3 class="tit-c">⭐ Figura del partido</h3><div class="lados">${[m.h,m.a].map(t=>`<div>${m.feq===t?`<div>⭐ ${jl(m.fig,t,TEAMS[t].torneo)}</div>`:''}</div>`).join('')}</div></section><p class="hint">Datos de ejemplo.</p>`;
 }
+/* botón para ver el partido completo en YouTube */
+const videoPartido=L=>{const V=(L||[]).filter(i=>/^[\w-]{11}$/.test(i));return V.map((i,n)=>`<a class="ytbtn" href="https://www.youtube.com/watch?v=${i}" target="_blank" rel="noopener">▶ Ver partido completo${V.length>1?' · parte '+(n+1):''}</a>`).join('')};
 function vDetalle(){
   if(S.pm.startsWith('h|'))return vDetalleHist();
   const E=eventos(S.pm),m=E.m,t=torneo(E.tId),F=FIX[E.tId][S.pm.split('-')[1]-1];
@@ -2181,7 +2184,7 @@ function vDetalle(){
   const sec=(n,L,lado,ico)=>`<section class="card"><h3 class="tit-c">${n}</h3>${L.length?`<div class="lados">${[0,1].map(j=>`<div>${L.filter(x=>lado(x)===j).map(x=>li(x,ico(x),j)).join('')}</div>`).join('')}</div>`:'<p class="muted tit-c">Sin datos.</p>'}</section>`;
   const lado=x=>x.team===m.h?0:1;
   const exp=()=>E.c.filter(x=>x.c.includes('r')&&(E.exp||{})[x.p]).map(x=>{const d=E.exp[x.p],n=+d.n||0,der=lado(x);return`<section class="card" style="border:2px solid #c62828;text-align:${der?'right':'left'}"><h3>🚫 Expulsión</h3><div style="display:flex;gap:10px;align-items:center;flex-direction:${der?'row-reverse':'row'}">${av(PL[x.p],48)}<div><strong>${jl(x.p,x.team,E.tId)}</strong><div class="muted" style="font-size:13px">${esc(TEAMS[x.team].nombre)}</div></div></div><p>${esc(d.x)}</p><strong>⏳ ${n} ${n===1?'fecha':'fechas'} de suspensión</strong></section>`}).join('');
-  return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':'<button class="link" data-a="nav" data-k="pm" data-v="">‹ Resultados</button>'}</p>${heroPartido(m.h,m.a,E.res||m.vivo,t.nombre+(F.nombre?' · '+F.nombre:''),fdate(F.fecha),m.hora||'A confirmar',t.sede,m.cancha||'A confirmar',!E.res&&!!m.vivo)}
+  return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':'<button class="link" data-a="nav" data-k="pm" data-v="">‹ Resultados</button>'}</p>${heroPartido(m.h,m.a,E.res||m.vivo,t.nombre+(F.nombre?' · '+F.nombre:''),fdate(F.fecha),m.hora||'A confirmar',t.sede,m.cancha||'A confirmar',!E.res&&!!m.vivo)}${videoPartido(m.yt)}
   ${E.res&&E.res[0]===E.res[1]&&m.ps?`<p class="tit-c"><strong>🥅 Penales: ${esc(TEAMS[m.h].nombre)} ${m.ps[m.h]} - ${m.ps[m.a]} ${esc(TEAMS[m.a].nombre)}</strong></p>`:''}${(S.plan[S.pm]||{}).np?`<p class="tit-c"><strong>${esc(TEAMS[S.plan[S.pm].np].nombre)} no se presentó.</strong></p>`:''}${E.res?sec('⚽ Goles',E.g,x=>x.og?1-lado(x):lado(x),x=>x.og?'🥅':'⚽')+sec('⭐ Figura del partido',E.fig?[{p:E.fig,team:todos(m.h).includes(E.fig)?m.h:m.a}]:[],lado,()=>'⭐')+sec('🟨 Amarillas y rojas 🟥',E.c,lado,x=>x.c==='ar'?'🟨🟨🟥':x.c==='r'?'🟥':'🟨')+exp():'<p class="muted tit-c">⏳ El partido todavía no se jugó.</p>'}`;
 }
 function ranking(tId,tit,u,sacar){
@@ -2962,7 +2965,7 @@ function cargarPiloto(){
       const r=(G.r||{})[c.id];let gl=null,gv=null;
       if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
       else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
-      return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,gl,gv,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null};
+      return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,gl,gv,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null,yt:c.yt};
     })});
   });
 }

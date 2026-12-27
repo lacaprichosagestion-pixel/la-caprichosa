@@ -3300,8 +3300,47 @@ document.addEventListener('click',e=>{
 });
 
 const dato=id=>S.res[id]||(S.res[id]={g:{},t:{},fig:'',pres:{},ok:false});
+/* links de YouTube: se cruza el título de cada video con los dos equipos del partido */
+const YT_SOBRA=['fc','f','c','club','cf','la','el','los','las','deportivo'];
+const ytPal=s=>{const t=String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\(f(5|11)\)/g,'').split(/[^a-z0-9]+/).filter(Boolean),u=t.filter(x=>!YT_SOBRA.includes(x));return u.length?u:t};
+const ytPunto=(v,e)=>{if(!v.length||!e.length)return 0;if(v.join('')===e.join(''))return 3;return v.every(x=>e.includes(x))||e.every(x=>v.includes(x))?1:0};
+function ytCruzar(videos,partidos){
+  const por={};let sin=0;
+  videos.forEach(v=>{
+    const lados=v.t.split('|')[0].split(/\s+vs\.?\s+|\s+[-–]\s+/i).map(ytPal);
+    if(lados.length<2||!lados[0].length||!lados[1].length){sin++;return}
+    const pub=Date.parse(v.f),titulo=ytPal(v.t).join(' '),C=[];
+    partidos.forEach(p=>{
+      const dias=(pub-Date.parse(p.d+'T12:00:00-03:00'))/864e5;if(!(dias>-1.5&&dias<130))return;
+      const h=ytPal(p.h),a=ytPal(p.a),x=ytPunto(lados[0],h),y=ytPunto(lados[1],a),z=ytPunto(lados[0],a),w=ytPunto(lados[1],h);
+      let n=Math.max(x&&y?x+y:0,z&&w?z+w:0);if(!n)return;
+      if(/copa libertadores/.test(titulo)&&!/Libertadores/.test(p.comp))return;
+      if(/copa argentina/.test(titulo)&&!/Argentina/.test(p.comp))return;
+      ['semanal','lunes','martes','miercoles','jueves','femenino','semifinal','cuartos'].forEach(k=>{if(titulo.includes(k)&&ytPal(p.comp+' '+p.ronda).join(' ').includes(k))n+=.2});
+      C.push({p,n,dias})});
+    C.sort((a,b)=>b.n-a.n||a.dias-b.dias);
+    if(!C.length||(C[1]&&C[1].n===C[0].n&&Math.abs(C[1].dias-C[0].dias)<.01)){sin++;return}
+    (por[C[0].p.id]=por[C[0].p.id]||[]).push(v)});
+  Object.keys(por).forEach(k=>por[k]=por[k].sort((a,b)=>Date.parse(a.f)-Date.parse(b.f)).map(v=>v.id));
+  return{por,sin};
+}
+async function ytActualizar(){
+  if(S.ytBusca)return;S.ytBusca=true;S.ytAviso='Buscando en el canal de YouTube…';render();
+  try{
+    const r=await fetch(NUBE.url+'/functions/v1/videos',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:'{}'}),j=await r.json();
+    if(!r.ok||!j.videos)throw 0;
+    const partidos=S.cruces.flatMap(c=>{const f=S.fechas.find(x=>x.id===c.f),t=S.creados.find(x=>x.id===c.t),h=TEAMS[c.home],a=TEAMS[c.away];
+      return f&&t&&h&&a?[{id:c.id,d:c.d||f.d,h:h.nombre,a:a.nombre,ronda:f.n||'',comp:[t.mod,t.temp,t.turno,t.nc,t.tipo].filter(Boolean).join(' ')}]:[]});
+    const{por,sin}=ytCruzar(j.videos,partidos);let nuevos=0;
+    S.cruces.forEach(c=>{const L=por[c.id];if(!L)return;const u=[...new Set([...(c.yt||[]),...L])];if(u.length!==(c.yt||[]).length){c.yt=u;nuevos++}});
+    if(nuevos)guardar();
+    const con=Object.keys(por).length;
+    S.ytAviso=`Se revisaron ${j.videos.length} videos: ${con} ${con===1?'partido tiene':'partidos tienen'} video (${nuevos} ${nuevos===1?'nuevo':'nuevos'}). ${sin?sin+' sin partido que coincida. ':''}${j.completo?'':'Por ahora YouTube solo deja ver los últimos 15.'}`;
+  }catch(e){S.ytAviso='No se pudo leer el canal. Fijate la conexión y probá de nuevo.'}
+  S.ytBusca=false;render();
+}
 function vFixtureDueno(){
-  if(!S.fxm)return`<h2>Fixture</h2>${[['armado','🗓️ Armado de jornada','Crear la fecha y cargar los partidos'],['res','⚽ Carga de resultados','Planilla con QR, goles, tarjetas y figura']].map(([k,n,d])=>`<button class="team" data-a="vfx" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}`;
+  if(!S.fxm)return`<h2>Fixture</h2>${[['armado','🗓️ Armado de jornada','Crear la fecha y cargar los partidos'],['res','⚽ Carga de resultados','Planilla con QR, goles, tarjetas y figura']].map(([k,n,d])=>`<button class="team" data-a="vfx" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}<button class="team" data-a="vyt"><div><strong>🎬 Actualizar links de partidos</strong><small>Busca en YouTube el video de cada partido</small></div></button>${S.ytAviso?`<p class="hint" role="status">${esc(S.ytAviso)}</p>`:''}`;
   return`<p><button class="link" data-a="vfx" data-v="">‹ Fixture</button></p>${S.fxm==='armado'?vCruces():vPartidos()}`;
 }
 const equipo=(t,n=28)=>`<span style="display:inline-flex;gap:6px;align-items:center">${crest(TEAMS[t],n)}<strong>${esc(TEAMS[t].nombre)}</strong></span>`;
@@ -3445,6 +3484,7 @@ document.addEventListener('click',e=>{
   const{a,v}=x.dataset;
   if(a==='go-tab'){go(()=>{S.vc=null;S.fxm=null;S.sel=false});return}
   if(a==='vg'){const k=['ve','vf','va'][v.split('|').length-1];quieto(()=>S[k]=S[k]===v?null:v);return}
+  if(a==='vyt'){ytActualizar();return}
   if(a==='vsel'){go(()=>{S.ct=v;S.sel=true;S.cf=null;S.nf=false;S.err=''});return}
   if(a==='vunsel'){go(()=>{S.sel=false;S.err=''});return}
   if(a==='vfx'){S.sel=false;S.ab=null;go(()=>{S.fxm=v||null;S.vc=null;S.err='';S.aviso=''});return}
