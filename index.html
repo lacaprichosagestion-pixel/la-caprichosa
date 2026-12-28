@@ -867,7 +867,8 @@ function aplicarEquipos(){
   Object.values(TEAMS).forEach(t=>{const e={...D[t.nombre],...E[t.nombre]};if(e.c1)t.color=e.c1;t.c2=e.c2;t.img=e.img;
     EX[t.id]=Object.keys(e.bajas||{});EX[t.id].forEach(p=>{PL[p]={color:'#4a5560',teams:[],...PL[p],...e.bajas[p],id:p}});
     if(!e.roster)return;ROSTER[t.id]=e.roster.slice();
-    e.roster.forEach(p=>{PL[p]={color:'#4a5560',teams:[t.id],...PL[p],...e.pl[p],id:p}});
+    /* cada jugador suma todos los torneos de su equipo (y de cada equipo en el que juega): antes quedaba solo el primero */
+    e.roster.forEach(p=>{const ts=(PL[p]&&PL[p].teams)||[];PL[p]={color:'#4a5560',...PL[p],...e.pl[p],id:p,teams:ts.includes(t.id)?ts:ts.concat(t.id)}});
   });
 }
 aplicarEquipos();
