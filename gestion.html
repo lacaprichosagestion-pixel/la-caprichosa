@@ -1691,7 +1691,7 @@ async function cuentasNube(){
     let PL2={};try{PL2=JSON.parse(localStorage.getItem('planes'))||{}}catch(e){}
     if(S.role==='dueno'&&saldarImpedidos()&&!document.activeElement?.matches?.('input,select,textarea'))render();
     const C=Object.fromEntries([...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos)))].map(n=>[n,{m:[],g:{},p:PL2[n]||null}]));
-    S.movs.forEach(m=>{if(m.cx&&S.fechas.find(f=>f.id===S.cruces.find(x=>x.id===m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob})});
+    S.movs.forEach(m=>{if(m.cx&&S.fechas.find(f=>f.id===S.cruces.find(x=>x.id===m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob,manual:m.manual,dp:m.dp})});
     Object.entries(S.garantias||{}).forEach(([k,v])=>{const c=C[TEAMS[k]?.nombre];if(c&&v)c.g[k]=v});
     const cambios=Object.entries(C).filter(([n,d])=>ENVIADO[n]!==JSON.stringify(d));
     if(cambios.length){await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});

@@ -1048,7 +1048,8 @@ const fp=n=>fshort(addD(nextDow(6),-7*n));
 let S;
 const IMGS={};
 
-const mismo=(a,b)=>a===b;
+/* la cuenta es una sola por equipo, juegue los torneos que juegue: un pago salda primero lo más viejo */
+const mismo=(a,b)=>a===b||!!(TEAMS[a]&&TEAMS[b]&&TEAMS[a].nombre===TEAMS[b].nombre);
 const saldo=team=>S.movs.filter(m=>mismo(m.team,team)).reduce((a,m)=>a+m.monto,0);
 const pend=team=>S.comps.filter(c=>mismo(c.team,team)&&c.estado==='rev');
 
@@ -1445,13 +1446,14 @@ function estadoJugador(){
 }
 /* qué pagaron completo y qué deben, separado por concepto */
 function resumenEco(id){
-  const to=torneo(TEAMS[id].torneo),D=deudas(id),cat=c=>/multa/i.test(c)?'o':/inscrip/i.test(c)?'i':/garant/i.test(c)?'g':/partido|fecha|cancha/i.test(c)?'f':'o';
-  const F={i:['Inscripción',0,0],f:['Fechas',0,0],g:['Garantía',0,0],o:['Multas y otros',0,0]};
-  D.forEach(c=>{const x=F[cat(c.concepto)];x[1]+=-c.monto;x[2]+=c.falta});
+  const to=torneo(TEAMS[id].torneo),D=deudas(id),cat=m=>{const c=m.concepto;return m.manual||m.dp?'d':/multa/i.test(c)?'o':/inscrip/i.test(c)?'i':/garant/i.test(c)?'g':/partido|fecha|cancha/i.test(c)?'f':'o'};
+  const F={i:['Inscripción',0,0],f:['Fechas',0,0],g:['Garantía',0,0],d:['Deudas',0,0],o:['Multas y otros',0,0]};
+  D.forEach(c=>{const x=F[cat(c)];x[1]+=-c.monto;x[2]+=c.falta});
   const P=planDe(id),cuotas=P&&F.i[2]>0;
-  return`<ul class="list">${['i','f','g','o'].map(k=>{const[n,total,falta]=F[k];if(k==='o'&&!total)return'';
+  return`<ul class="list">${['i','f','g','d','o'].map(k=>{const[n,total,falta]=F[k];if(k==='o'&&!total)return'';
     let det,pill;
     if(k==='i'&&cuotas){det=`Pagado ${money(total-falta)} de ${money(total)} · en ${P.n} cuotas`;pill=`<span class="pill rev">Debe ${money(falta)}</span>`}
+    else if(k==='d'){det=total?`Pagado ${money(total-falta)} de ${money(total)}`:'No tienen deudas';pill=falta?`<span class="pill rech">Debe ${money(falta)}</span>`:'<span class="pill ok">$0</span>'}
     else if(!total){det=k==='g'&&!to.garantia?'Este torneo no tiene':'Sin cargos todavía';pill='<span class="pill">—</span>'}
     else{det=`Pagado ${money(total-falta)} de ${money(total)}`;pill=falta?`<span class="pill rech">Debe ${money(falta)}</span>`:'<span class="pill ok">Completo</span>'}
     return`<li style="align-items:center"><div><strong>${n}</strong><small>${det}</small></div>${pill}</li>`}).join('')}</ul>`;
@@ -1510,7 +1512,7 @@ function vPagos(){
   const comps=S.comps.filter(c=>mismo(c.team,id)&&c.estado!=='ok');
   const enc=S.cajas.filter(c=>c.estado==='rev'&&(c.pagos||[]).some(x=>x.team===id)).flatMap(c=>c.pagos.filter(x=>x.team===id).map(x=>({...x,c})));
   const encCard=enc.length?`<section class="card"><h3>Pagos en cancha por acreditar</h3><ul class="list">${enc.map(x=>`<li><div><strong>Pago en cancha, fecha ${x.c.fn}</strong><small>${fshort(cajaFecha(x.c))} · ${esc(x.medio)} · lo cargó ${esc(x.c.por)}</small></div><div class="amt">${money(x.monto)}<br><span class="pill rev">En revisión</span></div></li>`).join('')}</ul><p class="hint">Se acredita cuando un socio aprueba la caja de esa jornada.</p></section>`:'';
-  const detalle=`<section class="card"><h3>Qué deben</h3><ul class="list">${deudas(id).slice().reverse().map(c=>`<li><div><strong>${esc(c.concepto)}</strong><small>${c.fecha}</small></div><div class="amt">${c.falta===0?'<span class="pill ok">Pagado</span>':c.falta<-c.monto?`<span class="pill rev">Faltan ${money(c.falta)}</span>`:`<span class="pill rech">${money(c.falta)}</span>`}</div></li>`).join('')}</ul></section>
+  const detalle=`<section class="card"><h3>Qué deben</h3><ul class="list">${deudas(id).filter(c=>c.falta>0).reverse().map(c=>`<li><div><strong>${esc(c.concepto)}</strong><small>${c.fecha}</small></div><div class="amt">${c.falta===0?'<span class="pill ok">Pagado</span>':c.falta<-c.monto?`<span class="pill rev">Faltan ${money(c.falta)}</span>`:`<span class="pill rech">${money(c.falta)}</span>`}</div></li>`).join('')||'<li><span class="muted">No deben nada ✅</span></li>'}</ul></section>
   <details class="card movs"><summary><span>Movimientos<small>${S.movs.filter(m=>mismo(m.team,id)).length} registrados</small></span><strong style="${s<0?'color:var(--bad)':''}">${s>0?'A favor '+money(s):'Saldo '+(s<0?'-':'')+money(s)}</strong></summary>
   <ul class="list">${S.movs.filter(m=>mismo(m.team,id)).slice().reverse().map(m=>`<li><div><strong>${esc(m.concepto)}</strong><small>${m.fecha}${m.medio?' · '+esc(m.medio):''}${m.op?' · op '+esc(m.op):''}</small></div><div class="amt ${m.monto<0?'neg':'pos'}">${m.monto<0?'-':'+'}${money(m.monto)}</div></li>`).join('')}</ul>
   <p class="hint">Nada se borra: un error se corrige con un movimiento en contra.</p></details>`;
@@ -2149,7 +2151,7 @@ function vHorarios(part){
   const form=mio?`<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><h3>Pedido del equipo</h3><span class="pill rev">Enviado</span></div>
      <p style="margin:8px 0 4px"><strong>${mio.tipo==='no'?'No podemos':'Preferimos'}</strong> a las ${mio.horas.join(' o las ')}.</p>${mio.motivo?`<p class="muted">${esc(mio.motivo)}</p>`:''}
      ${del&&V?'<button class="btn sec" data-a="cancel-ped">Cancelar el pedido</button>':''}</section>`
-   :saldo(id)<0?`<section class="card due"><h3>No se puede pedir horario</h3><p style="margin:8px 0">El equipo debe <strong>${money(-saldo(id))}</strong> en ${esc(to.nombre)}. El pedido se habilita cuando la deuda quede en cero${pend(id).length?' (hay un pago en revisión)':''}.</p><button class="btn" data-a="eq" data-v="cuenta">${del?'Pagar':'Ver la cuenta'}</button></section>`
+   :saldo(id)<0?`<section class="card due"><h3>No se puede pedir horario</h3><p style="margin:8px 0">El equipo debe <strong>${money(-saldo(id))}</strong>. El pedido se habilita cuando la deuda quede en cero${pend(id).length?' (hay un pago en revisión)':''}.</p><button class="btn" data-a="eq" data-v="cuenta">${del?'Pagar':'Ver la cuenta'}</button></section>`
    :!V?''
    :!del?`<section class="card"><strong>Pedir horario</strong><p class="muted" style="margin:6px 0 0">El horario lo pide solo el delegado del equipo, ${esc(PL[S.dels[id]]?.nombre||'sin delegado todavía')}.</p></section>`
    :`<form class="card" data-f="pedido"><h3>Pedir horario</h3>
@@ -3015,7 +3017,7 @@ document.addEventListener('submit',e=>{
     Object.keys(S.draft).filter(k=>k.startsWith('o-')).forEach(k=>delete S.draft[k]);
     go(()=>{S.view='equipos';S.err='';toast('Inscripción enviada. Cuando el staff la apruebe, quedás como delegado y armás la lista de buena fe.')});return}
   if(f==='pedido'){if(!isDel())return;const h=S.draft.phoras||[];if(!h.length){S.err='Elegí al menos un horario.';render();return}
-    if(saldo(S.team)<0){S.err='';toast('Tu equipo tiene una deuda en este torneo. Pagala para pedir horario.');render();return}
+    if(saldo(S.team)<0){S.err='';toast('Tu equipo tiene una deuda. Pagala para pedir horario.');render();return}
     const tId=TEAMS[S.team].torneo,V=ventanaPed();if(!V){S.err='';toast('El pedido de horario está cerrado.');render();return}
     go(()=>{leerPed();S.pedidos=S.pedidos.filter(p=>p.team!==S.team);S.pedidos.push({v:V.k,team:S.team,fecha:fPed(tId).n,tipo:S.draft.ptipo||'pref',horas:h.slice().sort(),motivo:(S.draft['h-motivo']||'').trim().slice(0,80)});delete S.prop[tId];guardarPed();['ptipo','phoras','h-motivo'].forEach(k=>delete S.draft[k]);S.err='';toast('Pedido enviado. ')});return}
   if(f==='rech'){const c=S.comps.find(x=>x.id===e.target.dataset.id),m=(S.draft.motivo||'').trim();if(!m){toast('Elegí o escribí un motivo.');return}
@@ -3301,7 +3303,7 @@ document.addEventListener('submit',e=>{
   if(!isDel())return;
   const h=S.draft.phoras||[],tId=TEAMS[S.team].torneo,V=ventanaPed();
   if(!h.length){S.err='Elegí al menos un horario.';render();return}
-  if(saldo(S.team)<0){S.err='';render();return toast('Tu equipo tiene una deuda en este torneo. Pagala para pedir horario.')}
+  if(saldo(S.team)<0){S.err='';render();return toast('Tu equipo tiene una deuda. Pagala para pedir horario.')}
   if(!V)return toast('El pedido de horario está cerrado.');
   const d={equipo:TEAMS[S.team].nombre,torneo:tId,fecha:fPed(tId).n,v:V.k,tipo:S.draft.ptipo||'pref',horas:h.slice().sort(),motivo:(S.draft['h-motivo']||'').trim().slice(0,80)};
   mandar(()=>window.CUENTA.pedirHorario(d),'Pedido enviado.');
