@@ -2455,7 +2455,18 @@ document.addEventListener('click',async e=>{
   try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
   catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
 });
-let JD=null,jdPide=false,jq='';
+let JD=null,jdPide=false,jq='',jf='todos',ctVer='';
+/* cuentas de jugadores verificadas (DNI escaneado) y sin verificar */
+const filtroJ={todos:()=>true,si:x=>x.cuenta&&x.ok,no:x=>x.cuenta&&!x.ok,sin:x=>!x.cuenta};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"],[data-a="ct-ver"]');if(!b)return;
+  if(b.dataset.a==='jg-f')jf=b.dataset.v;else ctVer=ctVer===b.dataset.v?'':b.dataset.v;render()});
+function tarjetaVerificados(){
+  if(!window.NUBE?.hay())return'';cargarJD();
+  if(!JD)return'<section class="card"><h3>Cuentas de jugadores</h3><p class="muted">Cargando…</p></section>';
+  const P=JD.perfiles||[],V=P.filter(p=>p.escaneado),N=P.filter(p=>!p.escaneado),L=ctVer==='si'?V:N;
+  return`<section class="card"><h3>Cuentas de jugadores</h3>${JD.error?'<div class="err">No se pudieron traer. Revisá la conexión.</div>':`<div class="chips"><button type="button" class="chip" data-a="ct-ver" data-v="si" aria-pressed="${ctVer==='si'}">✓ Verificados (${V.length})</button><button type="button" class="chip" data-a="ct-ver" data-v="no" aria-pressed="${ctVer==='no'}">Sin verificar (${N.length})</button></div>
+    ${!ctVer?'<p class="hint">Tocá uno para ver quiénes son.</p>':`<ul class="list">${L.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<li><div><strong>${esc(p.nombre)}</strong><small>ID LC-${String(p.numero).padStart(5,'0')} · DNI ${esc(p.dni)}</small></div></li>`).join('')||'<li>No hay ninguno.</li>'}</ul>`}`}</section>`;
+}
 function cargarJD(){
   if(jdPide||!window.datosJugadores)return;jdPide=true;
   window.datosJugadores().then(d=>{JD=d;render()}).catch(()=>{JD={fichas:{},perfiles:[],error:true};render()}).finally(()=>setTimeout(()=>jdPide=false,60000));
@@ -2515,14 +2526,15 @@ document.addEventListener('change',e=>{
 function vJugadores(){
   cargarJD();
   if(JE){const x=listaJugadores().find(y=>y.id===JE.id);if(x)return vJugadorEd(x);JE=null}
-  const L=listaJugadores(),q=sinAc(jq);
+  const T0=listaJugadores(),L=T0.filter(filtroJ[jf]),q=sinAc(jq);
+  const filtros=`<div class="chips" role="group" aria-label="Verificación" style="flex-wrap:wrap">${[['todos','Todos'],['si','✓ Verificados'],['no','Sin verificar'],['sin','Sin cuenta']].map(([v,l])=>`<button type="button" class="chip" data-a="jg-f" data-v="${v}" aria-pressed="${jf===v}">${l} (${JD?T0.filter(filtroJ[v]).length:'…'})</button>`).join('')}</div><div class="sp"></div>`;
   const fila=x=>{const T=torneosDe(x),busca=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' '));
     return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
     <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}${T.length?` · ${T.length} ${T.length===1?'torneo':'torneos'}`:''}</small>
     <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
   return`<h2>Jugadores</h2>${tarjetaRegistro()}${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
-  <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>
-  <section class="card"><h3>${L.length} jugadores</h3><ul class="list">${L.map(fila).join('')||'<li>Todavía no hay jugadores.</li>'}</ul></section>`;
+  <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>${filtros}
+  <section class="card"><h3>${L.length} ${L.length===1?'jugador':'jugadores'}</h3><ul class="list">${L.map(fila).join('')||(jf==='todos'?'<li>Todavía no hay jugadores.</li>':'<li>No hay ninguno en este grupo.</li>')}</ul></section>`;
 }
 document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;const q=sinAc(jq);
   document.querySelectorAll('li[data-jq]').forEach(li=>li.style.display=q&&!li.dataset.jq.includes(q)?'none':'')});
@@ -3032,7 +3044,7 @@ function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
   const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
-  return`<h2>Cuentas</h2>${tarjetaRegistro()}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
+  return`<h2>Cuentas</h2>${tarjetaRegistro()}${tarjetaVerificados()}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
   <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
     <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
     <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
