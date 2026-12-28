@@ -267,7 +267,9 @@ const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
 const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del','cerrado'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,['imp']);if(e.bajas)o.bajas=jug(e.bajas,['f','imp']);return[n,o]}))};
-const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);return publico[c]?publico[c](v):v};
+const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);
+  if(c==='cajas'&&v&&localStorage.getItem('sesionG')==='pablo'){const M=lee('st_cfg',{})?.encJ||{};let yo='';try{yo=JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){}return v.filter(x=>M[x.id]?.id===yo)}
+  return publico[c]?publico[c](v):v};
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
 async function token(){
@@ -277,7 +279,7 @@ async function token(){
   if(!r.ok)throw 0;guardarSes(await r.json());return ses.access_token;
 }
 function guardarSes(j){ses={access_token:j.access_token,refresh_token:j.refresh_token,vence:Date.now()+(j.expires_in||3600)*1000};pon('sesionNube',ses)}
-function salir(){ses=null;localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
+function salir(){ses=null;['st_cajas','st_otros','st_cfg'].forEach(k=>localStorage.removeItem(k));localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
 const api=async(ruta,op={})=>{const r=await fetch(URL_BASE+'/rest/v1/'+ruta,{...op,headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json',...op.headers}});if(!r.ok)throw 0;return r};
 function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:96px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
 let listo=false,ocupado=false,choque=false;
@@ -306,12 +308,15 @@ async function subirFixture(ult,ver){
   ult.fixture=canon(M);ver.fixture=F0.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return true;
 }
 const esVeedor=()=>localStorage.getItem('sesionG')==='seba';
+/* el encargado no puede leer las cajas ajenas ni las cuentas: la base le da solo lo suyo */
+const esEnc=()=>localStorage.getItem('sesionG')==='pablo';
+const POR_RPC=['cajas','cfg'],rpc=async(fn,b)=>(await api('rpc/'+fn,{method:'POST',body:JSON.stringify(b||{})})).json();
 function aplicar(c,datos){
   let v=datos;
   if(c==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
   if(!pon(KEYS[c][0],v))throw 0;
 }
-const leerNube=async()=>(await Promise.all(['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()))).flat();
+const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[])])).flat();
 function hayChoque(){
   choque=true;cartel('⚠️ Estos datos se cambiaron desde otro equipo. Tocá acá para traer lo último y volvé a cargar tu último cambio.');
   const d=document.getElementById('nube');d.style.cursor='pointer';d.onclick=()=>{localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');location.reload()};
@@ -356,6 +361,8 @@ async function sincronizar(){
     for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
       if(c==='fixture'&&await subirFixture(ult,ver))continue;
       if(esVeedor())continue;
+      if(esEnc()&&c==='otros')continue;
+      if(esEnc()&&POR_RPC.includes(c)){const F=await rpc('encargado_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       const sube=v;
       const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
       /* solo pisa la version que este equipo conocia */
@@ -397,6 +404,7 @@ document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=
     const a=await(await api('admins?select=rol')).json();
     const v=a.length?[]:await(await api('veedores?select=user_id')).json();
     if(!a.length&&!v.length){salir();err('Ese usuario no tiene acceso a Gestión.');return}
+    if(!a.length||a[0].rol!=='dueno')['st_cajas','st_otros','st_cfg','nubeUlt','nubeVer'].forEach(k=>localStorage.removeItem(k));
     localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':'lucho');location.reload();
   }catch(e){salir();err('No se pudo conectar. Probá de nuevo.')}
 },true);
@@ -860,7 +868,7 @@ const inScope=team=>scopeT().some(t=>t.id===TEAMS[team].torneo);
 const inscVisible=id=>{if(S.role==='encargado')return ENC_T.includes(id)||NUEVOS.some(t=>t.id===id);const s=S.role==='dueno'&&SOCIOS[S.socio].t;return!s||s.includes(id)||NUEVOS.some(t=>t.id===id)};
 const compScope=c=>c.kind==='insc'?inscVisible(c.torneo):inScope(c.team)||NUEVOS.some(t=>t.id===TEAMS[c.team]?.torneo);
 const pagosPend=()=>(S.comps||[]).filter(c=>c.estado==='rev'&&compScope(c)&&(S.role!=='encargado'||c.medio==='Efectivo')&&!(S.role==='dueno'&&c.kind==='insc'));
-const itemEco=()=>itemC('eco','💰 Economía de equipos','Lo que pagó y lo que debe cada equipo');
+const itemEco=()=>S.role==='encargado'?itemC('eco','💰 Deudas de equipos','Lo que debe cada equipo'):itemC('eco','💰 Economía de equipos','Lo que pagó y lo que debe cada equipo');
 const itemPagos=()=>itemC('pagos','🧾 Pagos a revisar',S.role==='encargado'?'Efectivo que mandan los delegados e historial':'Transferencias y efectivo que mandan los delegados',punto(pagosPend().length));
 const fmtsVis=()=>SOCIOS[S.socio]?.t?[...new Set(scopeT().map(t=>t.fmt))]:['F11','F8','F5'];
 const conPlata=id=>S.cajas.some(c=>c.tId===id&&c.estado==='ok')||leerHC().some(h=>h.t===id);
@@ -891,8 +899,8 @@ function vEco(){
   const otros=TT.filter(t=>anioT(t)!==y).map(t=>({y:anioT(t),d:t.equipos.reduce((a,_,i)=>a+debeE(tid(t,i)),0)})).filter(x=>x.d);
   const ids=t=>t.equipos.map((_,i)=>tid(t,i)),pago=k=>S.movs.filter(m=>m.team===k&&m.monto>0&&!m.traspaso).reduce((a,m)=>a+m.monto,0),sum=(L,f)=>L.reduce((a,k)=>a+f(k),0),all=T.flatMap(ids);
   const equipo=k=>{const d=debeE(k),s=saldo(k),ab=S.ecoE===k,L=S.movs.filter(m=>m.team===k);
-    return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong><small>Pagó ${money(pago(k))}</small></div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div></li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
-  return`${volverC('','Caja')}<h2>💰 Economía de equipos</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats"><div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div><div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
+    return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong>${S.role==='encargado'?'':`<small>Pagó ${money(pago(k))}</small>`}</div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(S.role==='encargado'?'':L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div></li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
+  return`${volverC('','Caja')}<h2>💰 ${S.role==='encargado'?'Deudas de equipos':'Economía de equipos'}</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats">${S.role==='encargado'?'':`<div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div>`}<div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
   <div class="chips" role="group" aria-label="Filtro"><button type="button" class="chip" data-a="eco-f" data-v="" aria-pressed="${!S.ecoF}">Todos</button><button type="button" class="chip" data-a="eco-f" data-v="1" aria-pressed="${!!S.ecoF}">Solo los que deben</button></div>
   ${MODS.map(m=>{const L=T.filter(t=>modaT(t)===m);return L.length?`<h3 style="margin:16px 0 6px">${m}</h3>${L.map(t=>{const ab=S.ecoT===t.id,E=ids(t),n=E.filter(k=>debeE(k)).length;
     return`<button type="button" class="team tn" data-a="eco-t" data-v="${t.id}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(t.nombre)}</strong><small>${n?`${n} de ${E.length} deben ${money(sum(E,debeE))}`:'Nadie debe'}</small></div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${ab?E.filter(k=>!S.ecoF||debeE(k)).sort((a,b)=>debeE(b)-debeE(a)).map(equipo).join(''):''}`}).join('')}`:''}).join('')}`;
@@ -913,7 +921,7 @@ function rolebar(){
    jugador:'Ve su próxima fecha, si el equipo debe, fixture, sancionados y su ficha. Muestra su QR para firmar.',
    delegado:'Uno por equipo. Es el único que sube comprobantes y pide horarios, acepta a los que piden sumarse, da de baja y puede pasarle el rol.',
    veedor:'Solo los partidos que le tocan. Firma con QR y carga resultado, goles y tarjetas.',
-   encargado:'Sus torneos (acá, F8 Sábado y F8 Semanal): pagos, partidos, delegados y la caja de sus jornadas. No ve el resultado ni las cuentas entre socios.',
+   encargado:'Rinde las jornadas que le asignan y ve lo que deben los equipos.',
    dueno:''};
   if(S.role!=='dueno')return`<strong>${esc(USERS[S.user].n)} · ${esc(rolN(S.role))}</strong> · ${esc(T[S.role])}`;
   return`<strong>${esc(SOCIOS[S.socio].n)} · Dueño</strong> · ${esc(SOCIOS[S.socio].txt)}.`;
@@ -1845,13 +1853,13 @@ function vCajaEnc(){
      <div class="sp"></div><button class="btn" type="submit">Mandar a revisar</button><div class="sp"></div><div class="row"><button class="btn sec" type="button" data-a="caja-min">Guardar y cerrar</button><button class="btn sec" type="button" data-a="caja-x">Cancelar</button></div></form>`}
    if(c.estado==='pend')return`<section class="card">${cab(false,c.borr?'Guardada, sin mandar a revisar':'Todavía no la cargaste · tocá para cargar')}</section>`;
    return`<section class="card"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><h3>${esc(cajaTit(c))}</h3>${estPill(c.estado)}</div>
-   <p class="muted" style="margin:6px 0 0">Cobrado ${money(sumO(c.cob))} · gastos del día ${money(sumO(c.gas))} · la plata la tiene ${esc(fin(c.tiene))}</p>
-     ${c.ef?.length?efLista(c.ef,[]):''}
+   ${c.estado==='ok'?'<p class="muted" style="margin:6px 0 0">Ya la aprobó un socio.</p>':`<p class="muted" style="margin:6px 0 0">Cobrado ${money(sumO(c.cob))} · gastos del día ${money(sumO(c.gas))} · la plata la tiene ${esc(fin(c.tiene))}</p>
+     ${c.ef?.length?efLista(c.ef,[]):''}`}
      ${c.estado==='rev'?`<button type="button" class="btn sec" data-a="caja-volver" data-v="${c.id}">Volver a editar</button>`:''}
      ${c.estado==='corr'?`<div class="alert bad">Un socio pidió corregirla: ${esc(c.motivo)}</div><button class="btn sec" data-a="caja-edit" data-v="${c.id}">Corregir la caja</button>`:''}</section>`}).join('')}`;
 }
 /* el efectivo que aprobó el encargado y todavía no rindió en otra jornada */
-const efDe=c=>leerHC().filter(h=>h.medio==='Efectivo'&&h.por===USERS.pablo.n&&(S.role!=='encargado'||!h.porId||h.porId===window.NUBE?.yo?.())&&!S.cajas.some(x=>x.id!==c.id&&(x.ef||[]).some(e=>e.id===h.id))).map(h=>({id:h.id,nombre:h.nombre,monto:h.monto,ins:h.ins}));
+const efDe=c=>leerHC().filter(h=>h.medio==='Efectivo'&&h.por===USERS.pablo.n&&(S.role!=='encargado'||h.porId===window.NUBE?.yo?.())&&!S.cajas.some(x=>x.id!==c.id&&(x.ef||[]).some(e=>e.id===h.id))).map(h=>({id:h.id,nombre:h.nombre,monto:h.monto,ins:h.ins}));
 const efLista=(E,P)=>E.length||P.length?`<ul class="list">${E.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.ins?'Inscripción · ':''}Efectivo aprobado</small></div><div class="amt">${money(x.monto)}</div></li>`).join('')}${P.map(x=>`<li><div><strong>${esc(TEAMS[x.team].nombre)}</strong><small>${esc(x.medio)}</small></div><div class="amt">${money(x.monto)}</div></li>`).join('')}</ul>`:'<p class="muted" style="margin:4px 0">Todavía no aprobaste pagos en efectivo.</p>';
 const cajaAbierta=()=>S.cajas.find(x=>x.id===S.cajaEdit);
 /* gastos del día: cada ítem guarda su detalle */
@@ -2605,7 +2613,7 @@ document.addEventListener('submit',e=>{
 const leerHC=()=>{try{return JSON.parse(localStorage.getItem('histComp'))||[]}catch(e){return[]}};
 function anotarComp(c){
   const L=leerHC().filter(x=>x.id!==c.id),ins=c.kind==='insc',t=ins?c.torneo:TEAMS[c.team].torneo;
-  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||''});
+  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'&&S.role==='encargado'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||''});
   try{localStorage.setItem('histComp',JSON.stringify(L))}catch(e){}
 }
 /* la inscripción aprobada deja en la cuenta del equipo el valor total y lo que pagaron: la diferencia queda como deuda */
@@ -2632,7 +2640,7 @@ function aplicarHC(){
     else S.movs.push({team:h.team,fecha:fshort(new Date(h.acept)),concepto:'Comprobante aprobado',monto:h.monto,medio:h.medio,op:h.op,aprob:1})});
 }
 function vHistComp(){
-  const L=leerHC().filter(h=>S.role==='dueno'?scopeT().some(t=>t.id===h.t)||NUEVOS.some(t=>t.id===h.t):LT().some(t=>t.id===h.t)).sort((a,b)=>b.acept.localeCompare(a.acept));
+  const L=leerHC().filter(h=>S.role==='dueno'?scopeT().some(t=>t.id===h.t)||NUEVOS.some(t=>t.id===h.t):h.porId===window.NUBE?.yo?.()).sort((a,b)=>b.acept.localeCompare(a.acept));
   const dia=h=>new Date(h.acept).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),dias=[...new Set(L.map(dia))];
   return`<button class="team" data-a="hc" aria-expanded="${!!S.hc}"><div style="flex:1"><strong>Historial de pagos aceptados</strong><small>${L.length} ${L.length===1?'aceptado':'aceptados'}</small></div><span>${S.hc?'▲':'▼'}</span></button>
   ${!S.hc?'':dias.map(d=>{const F=L.filter(h=>dia(h)===d);return`<section class="card"><h3>${d[0].toUpperCase()+d.slice(1)}</h3><p class="muted" style="margin:2px 0 0">${F.length} · total ${money(F.reduce((a,h)=>a+h.monto,0))}</p><ul class="list">${F.map(h=>`<li><div><strong>${esc(h.nombre)}${h.ins?' · inscripción':''}</strong><small>${esc(h.torneo)}<br>${esc(h.medio)}${h.op?' · op '+esc(h.op):''}<br>Cargó ${esc(h.quien)} el ${h.fecha}<br>Aceptó ${esc(h.por)} a las ${new Date(h.acept).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false})}</small></div><div class="amt pos">${money(h.monto)}</div></li>`).join('')}</ul></section>`}).join('')||'<p class="muted">Todavía no se aceptó ningún comprobante.</p>'}`;
