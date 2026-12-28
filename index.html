@@ -1615,7 +1615,11 @@ function equiposImp(pid){
   const imp=e=>e.pl?.[pid]?.imp||e.bajas?.[pid]?.imp,E=Object.entries(leerEq()).filter(([n,e])=>((e.roster||[]).includes(pid)||e.bajas?.[pid])&&imp(e));
   return E.flatMap(([n,e])=>TORNEOS.concat(NUEVOS).filter(t=>t.temp+' '+t.anio===imp(e)&&(!t.nuevo||(t.fmt==='F8'&&/Sábado/.test(t.turno||'')))).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null))).filter(k=>k&&TEAMS[k]);
 }
-const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||jugoT(p,c.team,c.hid)})};
+/* un título cuenta para el jugador si está en el plantel del equipo campeón (o se fue de baja después) y jugó ese torneo con ese equipo:
+   la planilla no dice de qué lado jugó cada uno, así que sin mirar el plantel también sumaba la copa del rival */
+const enPlantel=(p,team)=>(ROSTER[team]||[]).includes(p)||(EX[team]||[]).includes(p);
+const jugoCon=(p,team,tId)=>enPlantel(p,team)&&jugoT(p,team,tId);
+const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||jugoCon(p,c.team,c.hid)})};
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
 const enJuego='<span class="pill ok" style="font-size:11px;padding:2px 8px">● Torneo en juego</span>';
 const historial=L=>L.length?`<section class="card"><h3>Historial</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.torneo)} · ${esc(r.fmt)}</strong><small>${esc(r.eq)}${r.tit?' · 🏆 '+esc(r.tit):''}</small></div><div class="amt" style="font:600 13px DIN,sans-serif">${r.pj} PJ · ${r.g} ${r.g===1?'gol':'goles'}</div></li>`).join('')}</ul></section>`:'';
@@ -1626,7 +1630,7 @@ const cuentaDe=(pid,team,tId)=>{let pj=0,g=0,a=0,r=0;(FIX[tId]||[]).forEach(F=>F
 function filasDe(pid){
   const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),I=equiposImp(pid),jugados=demo?[]:NUEVOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).filter(k=>TEAMS[k]&&B.some(x=>x.n===TEAMS[k].nombre)&&jugoT(pid,k,TEAMS[k].torneo)),EQ=[...new Set((demo?JUGADOR.equipos:(P.teams||[]).filter(t=>!I.length||I.includes(t)).concat(I)).concat(ex,jugados))];
   const act=EQ.filter(t=>TEAMS[t]).map(t=>{const to=torneo(TEAMS[t].torneo),c=cuentaDe(pid,t,to.id);
-    const fin=terminado(to),campeon=fin&&S.champs.some(x=>x.hid===to.id&&x.team===t&&(I.includes(t)||jugoT(pid,t,to.id)));
+    const fin=terminado(to),campeon=fin&&S.champs.some(x=>x.hid===to.id&&x.team===t&&(I.includes(t)||jugoCon(pid,t,to.id)));
     return{anio:to.anio||2026,torneo:fin?'Terminado':'En juego',tit:campeon?'Campeón':undefined,org:to.org,fmt:to.nombre,team:t,eq:TEAMS[t].nombre+(B.some(x=>x.n===TEAMS[t].nombre)&&!(P.teams||[]).includes(t)?' · baja el '+B.find(x=>x.n===TEAMS[t].nombre).f:''),pj:(demo?JUGADAS:0)+c.pj,g:((demo&&GOLES_ACT[t])||0)+c.g,a:c.a,r:c.r,act:!fin}});
   /* con datos reales solo aparece lo que jugó (o lo que viene del historial cargado) */
   return act.filter(r=>demo||!window.LIMPIA||r.pj>0||r.g>0||I.includes(r.team)).concat(demo?FICHA.map(r=>({...r,tit:HIST.some(h=>deFicha(r,h))?'Campeón':undefined})):[]);
