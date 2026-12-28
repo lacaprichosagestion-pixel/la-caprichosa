@@ -480,7 +480,7 @@ const renovar=()=>renovando||(renovando=(async()=>{
   const j=await r.json();if(ses){ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses)}
 })().finally(()=>renovando=null));
 const pedir=async(ruta,op={})=>{if(ses&&Date.now()>ses.x-60000)await renovar().catch(()=>{});return fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}})};
-const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas','misSalidas','miNombre'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
 C.refrescar=async()=>{
@@ -493,7 +493,10 @@ C.refrescar=async()=>{
     const sol=await json('solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),aju=(await json('ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id))[0]||{};
     const des=await json('desvinculos?select=id,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id);
     const libres=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/jugadores_libres',{method:'POST',body:JSON.stringify({p_equipo:n})})]));
-    const nuevo=[['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
+    /* salidas que pide su plantel (el delegado las acepta) y el pedido de cambio de nombre propio */
+    const sal=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/salidas_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})}).catch(()=>[])]));
+    const nom=(await json('cambios_nombre?select=id,nombre,estado,resuelto&order=id.desc&limit=1&user_id=eq.'+user.id).catch(()=>[]))[0]||null;
+    const nuevo=[['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
     if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
     nuevo.forEach(([k,v])=>poner(k,v));
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar();
@@ -504,6 +507,7 @@ C.pagar=async d=>{await enviar('comprobantes',d);await C.refrescar()};
 C.invitar=async(equipo,numero)=>{await enviar('rpc/delegado_invita',{p_equipo:equipo,p_numero:numero});await C.refrescar()};
 C.responder=async(id,ok)=>{await enviar('rpc/responder_invitacion',{p_sol:id,p_ok:ok});await C.refrescar()};
 C.resolver=(id,ok)=>enviar('rpc/delegado_resuelve',{p_sol:id,p_ok:ok});
+C.resolverSalida=(id,ok)=>enviar('rpc/resolver_desvinculo',{p_id:id,p_ok:ok});
 C.pedirHorario=async d=>{await listo();const r=await pedir('/rest/v1/pedidos_horario?on_conflict=equipo,torneo,fecha',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({...d,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0;await C.refrescar()};
 C.cancelarHorario=async(equipo,torneo,fecha)=>{await listo();const r=await pedir('/rest/v1/pedidos_horario?equipo=eq.'+encodeURIComponent(equipo)+'&torneo=eq.'+encodeURIComponent(torneo)+'&fecha=eq.'+fecha,{method:'DELETE'});if(!r.ok)throw 0;await C.refrescar()};
 C.confirmar=async d=>{await enviar('confirmaciones',d);await C.refrescar()};
@@ -518,7 +522,8 @@ C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
 C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
-C.corregirNombre=async nombre=>{await listo();const r=await pedir('/rest/v1/rpc/corregir_nombre',{method:'POST',body:JSON.stringify({p_nombre:nombre})});if(!r.ok)throw 0;perfil.nombre=await r.json();poner('cuentaPerfil',perfil)};
+/* el nombre y apellido no se cambian solos: el pedido lo aprueba el dueño o el encargado */
+C.pedirNombre=async nombre=>{await enviar('rpc/pedir_cambio_nombre',{p_nombre:nombre});await C.refrescar()};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
 /* registro libre: lo abre el dueño desde Gestión cuando alguien no tiene el DNI a mano */
 async function verRegistro(){try{const r=await pedir('/rest/v1/ajustes_registro?select=dni_obligatorio&id=eq.1');if(!r.ok)return;libre=(await r.json())[0]?.dni_obligatorio===false}catch(e){}}
@@ -3253,10 +3258,11 @@ document.addEventListener('submit',async e=>{
   toast(ef?'Aviso enviado. Se acredita cuando reciban la plata.':'Enviado. Queda en revisión.');
 },true);
 function vPlantelReal(){
-  const id=S.team,n=TEAMS[id].nombre,yo=JUGADOR.id,del=isDel(),L=porPuesto(ROSTER[id]),req=del?extra('misReq',{})[n]||[]:[],cerrado=!!leerEq()[n]?.cerrado;
-  return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Plantel (${L.length})</strong>${cerrado?'<span class="pill rech">Cerrado</span>':req.length?`<span class="pill rev">${req.length} para aceptar</span>`:''}</div>
+  const id=S.team,n=TEAMS[id].nombre,yo=JUGADOR.id,del=isDel(),L=porPuesto(ROSTER[id]),req=del?extra('misReq',{})[n]||[]:[],sal=del?extra('misSalidas',{})[n]||[]:[],cerrado=!!leerEq()[n]?.cerrado;
+  return`<p><button class="link" data-a="eq" data-v="">‹ Equipo</button></p><section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Plantel (${L.length})</strong>${cerrado?'<span class="pill rech">Cerrado</span>':req.length+sal.length?`<span class="pill rev">${req.length+sal.length} para revisar</span>`:''}</div>
   ${cerrado?'<div class="alert">La organización cerró el plantel: por ahora no se suman jugadores.</div>':''}
   ${req.length?`<div class="dayh">Piden sumarse</div><ul class="list">${req.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%">${cerrado?'':`<button class="btn ok" data-a="rp-si" data-v="${r.id}">Aceptar</button>`}<button class="btn bad" data-a="rp-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul>`:''}
+  ${sal.length?`<div class="dayh">Piden irse del equipo</div><ul class="list">${sal.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%"><button class="btn bad" data-a="rs-si" data-v="${r.id}">Aceptar la salida</button><button class="btn sec" data-a="rs-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul><p class="hint">Si aceptás, sale del plantel al instante. Lo que jugó queda en su historial.</p>`:''}
   <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong><small>${puesto(p)} · ${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div></li>`).join('')}</ul>
   ${del?'<p class="hint" style="margin-bottom:0">Para sacar a alguien del plantel, pedíselo a la organización.</p>':''}</section>
   ${L.includes(yo)?salida(n,del):''}
@@ -3281,14 +3287,22 @@ document.addEventListener('click',async e=>{
     toast(a==='rp-si'?'Aceptado':'Rechazado');if(a!=='rp-no')setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
   catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
 });
+/* el delegado acepta o rechaza las salidas de su plantel */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="rs-si"],[data-a="rs-no"]');if(!b||resolviendo)return;
+  resolviendo=true;const si=b.dataset.a==='rs-si';
+  try{await window.CUENTA.resolverSalida(+b.dataset.v,si);
+    toast(si?'Salida aceptada: ya no está en el plantel.':'Rechazada');if(si)setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
+  catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
+});
 function salida(n,del){
-  if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'))return'<section class="card"><strong>Pediste desvincularte</strong><p class="muted" style="margin:6px 0 0">Seguís en el plantel hasta que la organización lo apruebe.</p></section>';
-  const aviso=(del?'Sos el delegado: si te vas, el rol pasa a otro jugador del plantel. ':'')+'Lo tiene que aprobar la organización. Lo que jugaste queda en tu historial.';
+  if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'))return`<section class="card"><strong>Pediste desvincularte</strong><p class="muted" style="margin:6px 0 0">Seguís en el plantel hasta que ${del?'la organización':'tu delegado o la organización'} lo apruebe. Cuando lo aprueben, salís del plantel solo.</p></section>`;
+  const aviso=(del?'Sos el delegado: si te vas, el rol pasa a otro jugador del plantel. Lo tiene que aprobar la organización.':'Lo puede aprobar tu delegado o la organización.')+' Lo que jugaste queda en tu historial.';
   return`<section class="card">${S.irme===n?`<div class="alert bad">¿Seguro que querés irte de ${esc(n)}?</div><div class="row" style="margin-top:8px"><button type="button" class="btn bad" data-a="irme-si" data-n="${esc(n)}">Sí, pedir la salida</button><button type="button" class="btn sec" data-a="irme-no">Cancelar</button></div>`:`<button type="button" class="btn sec" data-a="irme" data-n="${esc(n)}">Desvincularme del equipo</button>`}<p class="hint" style="margin-bottom:0">${aviso}</p></section>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="irme"],[data-a="irme-si"],[data-a="irme-no"]');if(!b)return;const{a,n}=b.dataset,y=window.scrollY;
-  if(a==='irme-si'){if(b.disabled)return;b.disabled=true;try{await window.CUENTA.desvincular(n);toast('Pedido enviado a la organización.')}catch(x){toast('No se pudo. Probá de nuevo.')}}
+  if(a==='irme-si'){if(b.disabled)return;b.disabled=true;try{await window.CUENTA.desvincular(n);toast('Pedido enviado.')}catch(x){toast('No se pudo. Probá de nuevo.')}}
   S.irme=a==='irme'?n:null;render();window.scrollTo(0,y);
 });
 function vEquipoCuenta(){
@@ -3368,14 +3382,27 @@ function avisoDni(){
 }
 function tarjetaDni(){
   const c=window.CUENTA&&window.CUENTA.jugador();if(!c)return'';
-  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?`<p class="muted" style="margin:0 0 10px">Se leyó del código de tu DNI. El número de documento no se puede cambiar.</p><label for="nom-dni">Nombre y apellido</label><input id="nom-dni" autocomplete="name" maxlength="80" value="${esc(c.nombre)}"><p class="hint">Cambialo solo si salió mal al escanear.</p><button type="button" class="btn sec" data-a="nom-guardar">Guardar nombre</button>`:'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>`;
+  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?'<p class="muted" style="margin:0 0 10px">Se leyó del código de tu DNI. El número de documento no se puede cambiar.</p>':'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>${tarjetaNombre(c)}`;
+}
+/* nombre y apellido bloqueados: el cambio lo pide el jugador y lo aprueba el dueño o el encargado */
+function tarjetaNombre(c){
+  const q=extra('miNombre',null),pend=q&&q.estado==='pendiente',rech=q&&q.estado==='rechazada'&&q.resuelto&&Date.now()-Date.parse(q.resuelto)<3*864e5;
+  return`<section class="card"><strong>Nombre y apellido</strong><p style="margin:8px 0">${esc(c.nombre)} <span class="pill">🔒 Bloqueado</span></p>
+  ${pend?`<div class="alert">Pediste cambiarlo a <strong>${esc(q.nombre)}</strong>. Lo revisa la organización.</div>`:rech?`<div class="alert bad">La organización no aceptó el cambio a ${esc(q.nombre)}.</div>`:''}
+  ${S.pideNom?`<label for="nom-nuevo">Nombre y apellido como figuran en tu DNI</label><input id="nom-nuevo" autocomplete="name" maxlength="80" value="${esc(pend?q.nombre:c.nombre)}"><div class="sp"></div><div class="row"><button type="button" class="btn" data-a="nom-pedir">Enviar pedido</button><button type="button" class="btn sec" data-a="nom-no">Cancelar</button></div>`
+  :`<button type="button" class="btn sec" data-a="nom-abrir">${pend?'Cambiar el pedido':'Pedir cambio de nombre'}</button>`}
+  <p class="hint" style="margin-bottom:0">Solo lo puede cambiar el dueño o el encargado de la liga.</p></section>`;
 }
 document.addEventListener('click',async e=>{
-  if(!e.target.closest('[data-a="nom-guardar"]'))return;
-  const n=$('#nom-dni').value.trim().replace(/\s+/g,' ');
-  if(n.length<5||!n.includes(' '))return toast('Escribí tu nombre y apellido.');
-  try{await window.CUENTA.corregirNombre(n);S.ajAbierto=true;ponerCuenta(window.CUENTA.jugador());render();toast('Nombre guardado.')}
-  catch(x){toast('No se pudo guardar. Probá de nuevo.')}
+  const b=e.target.closest('[data-a="nom-abrir"],[data-a="nom-no"],[data-a="nom-pedir"]');if(!b)return;const a=b.dataset.a,y=window.scrollY;
+  if(a==='nom-pedir'){
+    const n=$('#nom-nuevo').value.trim().replace(/\s+/g,' ');
+    if(n.length<5||!n.includes(' '))return toast('Escribí tu nombre y apellido.');
+    if(b.disabled)return;b.disabled=true;
+    try{await window.CUENTA.pedirNombre(n);toast('Pedido enviado. Lo revisa la organización.')}
+    catch(x){b.disabled=false;return toast('No se pudo enviar. Probá de nuevo.')}
+  }
+  S.pideNom=a==='nom-abrir';S.ajAbierto=true;render();window.scrollTo(0,y);
 });
 document.addEventListener('click',e=>{
   if(!e.target.closest('[data-a="dni-verificar"]'))return;
