@@ -355,7 +355,7 @@ async function sincronizar(){
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true}
         ult[clave]=r;ver[clave]=actualizado});
-      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){location.reload();return}
+      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(window.ytBuscando){listo=false;return}location.reload();return}
       if(mal){hayChoque();return}
     }
     for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
@@ -376,7 +376,8 @@ async function sincronizar(){
 }
 addEventListener('load',()=>{sincronizar();setInterval(sincronizar,2000)});
 /* al volver a la pantalla, trae lo que hayan cargado otros */
-addEventListener('visibilitychange',()=>{if(!document.hidden){listo=false;sincronizar()}});
+/* mientras busca los videos no se recarga la pantalla, así se ve el resultado al terminar */
+addEventListener('visibilitychange',()=>{if(!document.hidden&&!window.ytBuscando){listo=false;sincronizar()}});
 /* lo que cambian los delegados en los planteles se trae sin recargar */
 async function traer(c){
   if(!ses||!listo||ocupado||choque)return false;ocupado=true;
@@ -3627,13 +3628,15 @@ const ytPal=s=>{const t=String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,''
 const ytPunto=(v,e)=>{if(!v.length||!e.length)return 0;if(v.join('')===e.join(''))return 3;return v.every(x=>e.includes(x))||e.every(x=>v.includes(x))?1:0};
 function ytCruzar(videos,partidos){
   const por={};let sin=0;
+  /* cada partido se prepara una sola vez y no una vez por video */
+  partidos=partidos.map(p=>({...p,t:Date.parse(p.d+'T12:00:00-03:00'),ph:ytPal(p.h),pa:ytPal(p.a)}));
   videos.forEach(v=>{
     const lados=v.t.split('|')[0].split(/\s+vs\.?\s+|\s+[-–]\s+/i).map(ytPal);
     if(lados.length<2||!lados[0].length||!lados[1].length){sin++;return}
     const pub=Date.parse(v.f),titulo=ytPal(v.t).join(' '),C=[];
     partidos.forEach(p=>{
-      const dias=(pub-Date.parse(p.d+'T12:00:00-03:00'))/864e5;if(!(dias>-1.5&&dias<130))return;
-      const h=ytPal(p.h),a=ytPal(p.a),x=ytPunto(lados[0],h),y=ytPunto(lados[1],a),z=ytPunto(lados[0],a),w=ytPunto(lados[1],h);
+      const dias=(pub-p.t)/864e5;if(!(dias>-1.5&&dias<130))return;
+      const h=p.ph,a=p.pa,x=ytPunto(lados[0],h),y=ytPunto(lados[1],a),z=ytPunto(lados[0],a),w=ytPunto(lados[1],h);
       let n=Math.max(x&&y?x+y:0,z&&w?z+w:0);if(!n)return;
       if(/copa libertadores/.test(titulo)&&!/Libertadores/.test(p.comp))return;
       if(/copa argentina/.test(titulo)&&!/Argentina/.test(p.comp))return;
@@ -3646,7 +3649,7 @@ function ytCruzar(videos,partidos){
   return{por,sin};
 }
 async function ytActualizar(){
-  if(S.ytBusca)return;S.ytBusca=true;S.ytAviso='Buscando en el canal de YouTube…';render();
+  if(S.ytBusca)return;S.ytBusca=window.ytBuscando=true;S.ytAviso='Buscando en el canal de YouTube… Puede tardar hasta un minuto, no cierres esta pantalla.';render();
   try{
     const r=await fetch(NUBE.url+'/functions/v1/videos',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:'{}'}),j=await r.json();
     if(!r.ok||!j.videos)throw 0;
@@ -3658,7 +3661,7 @@ async function ytActualizar(){
     const con=Object.keys(por).length;
     S.ytAviso=`Se revisaron ${j.videos.length} videos: ${con} ${con===1?'partido tiene':'partidos tienen'} video (${nuevos} ${nuevos===1?'nuevo':'nuevos'}). ${sin?sin+' sin partido que coincida. ':''}${j.completo?'':'Por ahora YouTube solo deja ver los últimos 15.'}`;
   }catch(e){S.ytAviso='No se pudo leer el canal. Fijate la conexión y probá de nuevo.'}
-  S.ytBusca=false;render();
+  S.ytBusca=window.ytBuscando=false;render();
 }
 function vFixtureDueno(){
   if(!S.fxm)return`<h2>Fixture</h2>${[['armado','🗓️ Armado de jornada','Crear la fecha y cargar los partidos'],['res','⚽ Carga de resultados','Planilla con QR, goles, tarjetas y figura']].map(([k,n,d])=>`<button class="team" data-a="vfx" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}<button class="team" data-a="vyt"><div><strong>🎬 Actualizar links de partidos</strong><small>Busca en YouTube el video de cada partido</small></div></button>${S.ytAviso?`<p class="hint" role="status">${esc(S.ytAviso)}</p>`:''}`;

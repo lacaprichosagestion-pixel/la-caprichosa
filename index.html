@@ -752,7 +752,7 @@ function copaHTML(t,M){
 }
 const leerClubes=()=>{try{return JSON.parse(localStorage.getItem('clubes'))||[]}catch(e){return[]}};
 const clubDe=n=>leerClubes().find(c=>c.nombre===n);
-const clubId=n=>{const pub=leerEq()[n]?.num;if(pub)return'E-'+String(pub).padStart(6,'0');const c=clubDe(n),L=[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))],i=L.indexOf(n);return'E-'+String(c?c.num:i>=0?i+1:1000+[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%900000,7)).padStart(6,'0')};
+const clubId=n=>{const pub=leerEqL()[n]?.num;if(pub)return'E-'+String(pub).padStart(6,'0');const c=clubDe(n),L=[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))],i=L.indexOf(n);return'E-'+String(c?c.num:i>=0?i+1:1000+[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%900000,7)).padStart(6,'0')};
 /* un equipo creado arranca con su delegado como primer jugador */
 function plantelClub(c){if(!c.deleg)return[];const p=c.deleg.pid&&PL[c.deleg.pid]?c.deleg.pid:'J-'+(200000+c.num);PL[p]=PL[p]||{color:'#4a5560',nombre:c.deleg.nombre,dni:c.deleg.dni};return[p]}
 /* cambios de Gestión sobre los torneos que ya estaban en juego */
@@ -857,6 +857,10 @@ if(!window.LIMPIA){TEAMS['alb-0']={id:'alb-0',nombre:'Albiceleste',torneo:'f8s',
 const HX=['Sporting Tablón','Los Galácticos','Deportivo Asado','La Banda del Sur','Defensores del Asado','Atlético Baldosa','Barrio Norte FC','Racing de Lugano'].map((n,i)=>{const id='hx-'+i;TEAMS[id]={id,nombre:n,torneo:'f8s',color:['#2f8f4e','#7b3fc4','#2f6fd6','#c8432b','#b98a12'][i%5]};ROSTER[id]=Array.from({length:9},()=>addP(id));return id});
 /* escudos, planteles y cuentas que se editan en Gestión */
 function leerEq(){try{return JSON.parse(localStorage.getItem('equipos'))||{}}catch(e){return{}}}
+/* solo para leer: se parsea una vez por cada versión guardada. El buscador pedía el número de cada equipo
+   y volvía a leer todos los equipos cientos de veces por letra, y se tildaba */
+var _eqTxt,_eqObj;
+function leerEqL(){const t=localStorage.getItem('equipos');if(t!==_eqTxt||!_eqObj){_eqTxt=t;try{_eqObj=JSON.parse(t)||{}}catch(e){_eqObj={}}}return _eqObj}
 const EX={},todos=t=>ROSTER[t].concat(EX[t]||[]),conDatos=(t,r)=>ROSTER[t].concat((EX[t]||[]).filter(p=>JSON.stringify(r).includes('"'+p+'"')));
 function aplicarEquipos(){
   const E=leerEq(),D={Masterclass:{c1:'#1f4fbf',c2:'#ffd200'}};
@@ -1188,7 +1192,7 @@ function vJoin(){
    ${r.estado==='pend'?`<p class="hint" style="flex:1 1 100%;margin:4px 0 0"><button class="link" data-a="join-sim" data-v="${r.id}">Simular que el delegado acepta</button></p>`:''}${r.estado==='bloq'?`<div class="alert bad" style="flex:1 1 100%">${esc(chequeos(r).find(c=>c[0]==='bad')[1])}</div>`:''}</li>`).join('')}</ul></section>`:''}`;
 }
 const enSeed=p=>TORNEOS.concat(NUEVOS).flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).filter(id=>ROSTER[id].includes(p));
-const bajasDe=p=>Object.entries(leerEq()).flatMap(([n,e])=>e.bajas&&e.bajas[p]?[{n,f:e.bajas[p].f,ids:Object.keys(TEAMS).filter(k=>TEAMS[k].nombre===n&&TORNEOS.some(t=>t.id===TEAMS[k].torneo))}]:[]);
+const bajasDe=p=>Object.entries(leerEqL()).flatMap(([n,e])=>e.bajas&&e.bajas[p]?[{n,f:e.bajas[p].f,ids:Object.keys(TEAMS).filter(k=>TEAMS[k].nombre===n&&TORNEOS.some(t=>t.id===TEAMS[k].torneo))}]:[]);
 const bajasCard=()=>{const B=bajasDe(JUGADOR.id);return B.length?`<section class="card"><h3>Equipos en los que estuviste</h3><ul class="list">${B.map(b=>`<li><div><strong>${esc(b.n)}</strong><small>Te dieron de baja el ${b.f}</small></div></li>`).join('')}</ul></section>`:''};
 const porDni=d=>Object.keys(PL).find(p=>PL[p].dni===d&&(enSeed(p).length||bajasDe(p).length));
 function usar(p){Object.assign(JUGADOR,{id:p,nombre:PL[p].nombre,dni:PL[p].dni,equipos:enSeed(p)})}
@@ -1612,7 +1616,7 @@ const jugoT=(p,team,tId)=>(FIX[tId]||[]).some(F=>F.partidos.some((m,mi)=>{if(m.h
 /* Los jugadores cargados desde el reporte no tienen planillas de esos partidos: figuran en los torneos
    de esa temporada en los que estuvo su equipo (con 0 partidos) y suman sus títulos por estar en el plantel. */
 function equiposImp(pid){
-  const imp=e=>e.pl?.[pid]?.imp||e.bajas?.[pid]?.imp,E=Object.entries(leerEq()).filter(([n,e])=>((e.roster||[]).includes(pid)||e.bajas?.[pid])&&imp(e));
+  const imp=e=>e.pl?.[pid]?.imp||e.bajas?.[pid]?.imp,E=Object.entries(leerEqL()).filter(([n,e])=>((e.roster||[]).includes(pid)||e.bajas?.[pid])&&imp(e));
   return E.flatMap(([n,e])=>TORNEOS.concat(NUEVOS).filter(t=>t.temp+' '+t.anio===imp(e)&&(!t.nuevo||(t.fmt==='F8'&&/Sábado/.test(t.turno||'')))).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null))).filter(k=>k&&TEAMS[k]);
 }
 /* un título cuenta para el jugador si está en el plantel del equipo campeón (o se fue de baja después) y jugó ese torneo con ese equipo:
@@ -2593,7 +2597,7 @@ function resultados(){
   const G={};
   G.eq=[...new Map(ids.map(i=>[TEAMS[i].nombre,i])).values()].filter(i=>ok(TEAMS[i].nombre+' '+clubId(TEAMS[i].nombre))).map(i=>{const k=participaciones(TEAMS[i].nombre).length;return fila('ir-eq',`data-v="${i}"`,crest(TEAMS[i],36),TEAMS[i].nombre,`ID ${clubId(TEAMS[i].nombre)} · ${k} ${k===1?'torneo':'torneos'}`)});
   const enT=new Set(ids.map(i=>TEAMS[i].nombre));
-  const sueltos=Object.entries(leerEq()).filter(([n,e])=>(e.num||e.roster)&&!enT.has(n)&&e.roster&&ok(n+' '+clubId(n)));
+  const sueltos=Object.entries(leerEqL()).filter(([n,e])=>(e.num||e.roster)&&!enT.has(n)&&e.roster&&ok(n+' '+clubId(n)));
   G.eq=G.eq.concat(sueltos.map(([n,e])=>fila('nada','',crest({nombre:n,color:'#4a5560',img:e.img},36),n,`ID ${clubId(n)} · sin torneo todavía`)));
   const J=new Map();ids.forEach(i=>todos(i).forEach(p=>{if(PL[p]&&!J.has(p))J.set(p,i)}));
   if(esReal()&&!J.has(JUGADOR.id))J.set(JUGADOR.id,null);
