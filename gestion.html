@@ -202,6 +202,16 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 .post-foto{flex:none;width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #E8500A;display:flex;align-items:center;justify-content:center;background:#E8500A;color:#fff;font-weight:800;font-size:18px}
 .post-cab strong{display:block;line-height:1.2}.post-cab small{opacity:.65;font-size:12px}
 .sedes .chips{flex-wrap:wrap;overflow:visible}
+/* cabecera como la del jugador: logo al medio; fondo gris */
+.top{background:var(--bg)!important;border-bottom:0;min-height:64px;justify-content:space-between}
+.top::after{order:-1}
+.top #logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(188px,calc(100vw - 180px));height:52px;padding:0;border:0;background:url(logo-cabecera.png) center/contain no-repeat!important}
+.top #logo>*{display:none!important}
+.top #salir{all:unset;cursor:pointer;order:2;margin-left:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:40px;color:#e8e9ee}
+.top #salir[hidden]{display:none}.top #salir small{font-size:11px;color:var(--mut)}.top #salir:focus-visible{outline:2px solid #fff;border-radius:8px}
+.shell{background-color:#34373f;--mut:#b9bcc8}
+.shell h1,.shell h2{text-shadow:none}.shell main>p,.shell main .hint,.shell main>.muted,.shell main>label{text-shadow:none}
+.shell .card,.shell .rolebar{--mut:#a6a9b7}
 </style>
 </head>
 <body>
@@ -212,7 +222,7 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
       <b id="logotxt">La <span>Capri</span></b>
       <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
-    <button type="button" class="btn sec" id="salir" data-a="salir" style="width:auto;min-height:40px;padding:0 14px;margin-left:auto;color:#fff;border-color:#555">Salir</button>
+    <button type="button" id="salir" data-a="salir" aria-label="Salir"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/></svg><small>Salir</small></button>
     <select hidden class="rolesel" id="rolesel" aria-label="Ver la app como">
       
       
@@ -2455,18 +2465,10 @@ document.addEventListener('click',async e=>{
   try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
   catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
 });
-let JD=null,jdPide=false,jq='',jf='todos',ctVer='';
+let JD=null,jdPide=false,jq='',jf='todos';
 /* cuentas de jugadores verificadas (DNI escaneado) y sin verificar */
 const filtroJ={todos:()=>true,si:x=>x.cuenta&&x.ok,no:x=>x.cuenta&&!x.ok,sin:x=>!x.cuenta};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"],[data-a="ct-ver"]');if(!b)return;
-  if(b.dataset.a==='jg-f')jf=b.dataset.v;else ctVer=ctVer===b.dataset.v?'':b.dataset.v;render()});
-function tarjetaVerificados(){
-  if(!window.NUBE?.hay())return'';cargarJD();
-  if(!JD)return'<section class="card"><h3>Cuentas de jugadores</h3><p class="muted">Cargando…</p></section>';
-  const P=JD.perfiles||[],V=P.filter(p=>p.escaneado),N=P.filter(p=>!p.escaneado),L=ctVer==='si'?V:N;
-  return`<section class="card"><h3>Cuentas de jugadores</h3>${JD.error?'<div class="err">No se pudieron traer. Revisá la conexión.</div>':`<div class="chips"><button type="button" class="chip" data-a="ct-ver" data-v="si" aria-pressed="${ctVer==='si'}">✓ Verificados (${V.length})</button><button type="button" class="chip" data-a="ct-ver" data-v="no" aria-pressed="${ctVer==='no'}">Sin verificar (${N.length})</button></div>
-    ${!ctVer?'<p class="hint">Tocá uno para ver quiénes son.</p>':`<ul class="list">${L.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<li><div><strong>${esc(p.nombre)}</strong><small>ID LC-${String(p.numero).padStart(5,'0')} · DNI ${esc(p.dni)}</small></div></li>`).join('')||'<li>No hay ninguno.</li>'}</ul>`}`}</section>`;
-}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"]');if(b){jf=b.dataset.v;render()}});
 function cargarJD(){
   if(jdPide||!window.datosJugadores)return;jdPide=true;
   window.datosJugadores().then(d=>{JD=d;render()}).catch(()=>{JD={fichas:{},perfiles:[],error:true};render()}).finally(()=>setTimeout(()=>jdPide=false,60000));
@@ -3033,7 +3035,7 @@ async function pedirCuentas(cuerpo){
   const r=await fetch(NUBE.url+'/functions/v1/cuentas',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify(cuerpo)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw j.error||'No se pudo. Probá de nuevo.';return j.cuentas;
 }
-/* registro de jugadores: aparece en Cuentas y en Jugadores, solo al dueño */
+/* registro de jugadores: está en Jugadores, solo lo ve el dueño */
 function tarjetaRegistro(){
   if(S.role!=='dueno'||!window.NUBE?.hay())return'';
   if(CT.reg===undefined&&Date.now()-(CT.regPedido||0)>10000){CT.regPedido=Date.now();NUBE.api('ajustes_registro?select=dni_obligatorio&id=eq.1').then(r=>r.json()).then(L=>{CT.reg=L[0].dni_obligatorio;render()}).catch(()=>{})}
@@ -3044,7 +3046,13 @@ function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
   const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
-  return`<h2>Cuentas</h2>${tarjetaRegistro()}${tarjetaVerificados()}<p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
+  const editar=x=>`<li style="display:block"><form data-f="cuenta-editar" autocomplete="off" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Editar ${esc(x.usuario)}</h3>
+    <label>Tipo</label>${chips('ce-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.ed.rol)}
+    <label for="ce-u">Usuario</label><input id="ce-u" autocapitalize="none" autocorrect="off" maxlength="30" value="${esc(CT.ed.u)}">
+    <label for="ce-c">Contraseña nueva (dejala vacía para no cambiarla)</label><input id="ce-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c)}">
+    <label for="ce-c2">Repetí la contraseña nueva</label><input id="ce-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c2)}">
+    ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row"><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button><button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
+  return`<h2>Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
   <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
     <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
     <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
@@ -3052,7 +3060,7 @@ function vCuentas(){
     <label for="ct-c">Contraseña (8 o más)</label><input id="ct-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c)}">
     <label for="ct-c2">Repetí la contraseña</label><input id="ct-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c2)}">
     ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
-  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;
@@ -3061,6 +3069,20 @@ document.addEventListener('click',async e=>{
     if(!L.length)throw 0;CT.reg=L[0].dni_obligatorio;toast(v?'Verificación obligatoria activada.':'Registro libre abierto.')}
   catch(x){toast('No se pudo cambiar. Probá de nuevo.')}
   render()});
+document.addEventListener('input',e=>{const k={'ce-u':'u','ce-c':'c','ce-c2':'c2'}[e.target.id];if(k&&CT.ed)CT.ed[k]=e.target.value});
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-a="ce-abrir"]');if(a){const x=CT.lista?.find(y=>y.id===a.dataset.v);if(x){CT.ed={id:x.id,rol:x.rol,u:x.usuario,c:'',c2:'',err:''};render()}return}
+  if(e.target.closest('[data-a="ce-no"]')){CT.ed=null;render();return}
+  const r=e.target.closest('[data-a="ce-rol"]');if(r&&CT.ed){CT.ed.rol=r.dataset.v;render()}});
+document.addEventListener('submit',e=>{
+  if(e.target.dataset.f!=='cuenta-editar'||!CT.ed||CT.ocupado)return;e.preventDefault();e.stopImmediatePropagation();
+  const d=CT.ed,u=d.u.trim().toLowerCase(),falla=t=>{d.err=t;render()};
+  if(!/^[a-z0-9._-]{3,30}$/.test(u))return falla('El usuario va sin espacios: letras, números, punto o guion.');
+  if(d.c&&d.c.length<8)return falla('La contraseña tiene que tener 8 caracteres o más.');
+  if(d.c!==d.c2)return falla('Las contraseñas no coinciden.');
+  CT.ocupado=true;d.err='';render();
+  pedirCuentas({accion:'editar',id:d.id,usuario:u,rol:d.rol,clave:d.c}).then(L=>{CT.lista=L;CT.ed=null;toast('Cambios guardados.')}).catch(x=>{d.err=typeof x==='string'?x:'No se pudo conectar. Probá de nuevo.'}).then(()=>{CT.ocupado=false;render()});
+},true);
 document.addEventListener('input',e=>{const k={'ct-u':'u','ct-c':'c','ct-c2':'c2'}[e.target.id];if(k)CT[k]=e.target.value});
 document.addEventListener('click',e=>{
   const r=e.target.closest('[data-a="ct-rol"]');if(r){CT.rol=r.dataset.v;CT.err='';render();return}
