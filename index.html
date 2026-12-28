@@ -3147,7 +3147,7 @@ function movsInsc(){
     if(S.movs.some(m=>m.ins===h.id)){S.movs.forEach(m=>{if(m.ins===h.id)m.team=id});return}
     const f=fshort(new Date(h.acept)),total=h.total!=null?h.total:+t.insc||0;
     S.movs.push({team:id,fecha:f,concepto:'Inscripción '+t.nombre,monto:-total,ins:h.id},{team:id,fecha:f,concepto:'Pago de inscripción',monto:+h.monto||0,medio:h.medio,op:h.op,ins:h.id})});
-  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&ROSTER[k]?.[0]&&!/^J-4\d{5}$/.test(ROSTER[k][0]))S.dels[k]=ROSTER[k][0]});
+  Object.keys(TEAMS).forEach(k=>{if(S.dels&&!S.dels[k]&&/^J-[a-z]/.test(ROSTER[k]?.[0]||''))S.dels[k]=ROSTER[k][0]}); /* solo en la demostración; con datos reales el delegado sale de Gestión */
 }
 function restaurarSt(){
   ['news','movs','dels','garantias'].forEach(k=>{const v=leerSt(k);if(v!=null)S[k]=k==='dels'?{...S.dels,...v}:v});
@@ -3205,7 +3205,8 @@ function prepararEquipos(){
     let L=NUEVOS.filter(verT).flatMap(t=>t.equipos.map((x,i)=>x===n?tid(t,i):null)).filter(k=>k&&TEAMS[k]);
     if(!L.length){const k='K'+(e.num||n);TEAMS[k]={color:'#4a5560',...TEAMS[k],id:k,nombre:n,torneo:'sin-torneo',img:e.img};L=[k]}
     e.roster.forEach(p=>{PL[p]={color:'#4a5560',...PL[p],nombre:e.pl?.[p]?.nombre||PL[p]?.nombre||p,id:p}});
-    L.forEach(k=>{ROSTER[k]=e.roster.slice();S.dels[k]=e.del||(/^J-4\d{5}$/.test(e.roster[0])?'':e.roster[0]);ids.push(k)});
+    /* el delegado es solo el que figura como tal (igual que en la base): antes, si no había uno, tomaba al primero del plantel y la app lo mostraba como delegado aunque no le llegaran las solicitudes */
+    L.forEach(k=>{ROSTER[k]=e.roster.slice();S.dels[k]=e.del||'';ids.push(k)});
   });
   JUGADOR.equipos=ids;PL[yo].teams=ids.filter(k=>TEAMS[k].torneo!=='sin-torneo');
   if(!ids.includes(S.team))S.team=ids[0]||null;
