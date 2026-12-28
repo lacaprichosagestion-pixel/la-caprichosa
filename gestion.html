@@ -385,7 +385,7 @@ async function traer(c){
   }catch(e){return false}
   finally{ocupado=false}
 }
-window.NUBE={api,hay:()=>!!ses,lista:()=>listo,traer,token,url:URL_BASE,clave:CLAVE};
+window.NUBE={api,yo:()=>{try{return JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return''}},hay:()=>!!ses,lista:()=>listo,traer,token,url:URL_BASE,clave:CLAVE};
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
@@ -1734,7 +1734,26 @@ function vStaff(){
 }
 
 /* ---------- caja de la jornada ---------- */
-const cajaVis=()=>S.cajas.filter(c=>LT().concat(scopeT()).some(t=>t.id===c.tId));
+/* cada jornada (día y formato) tiene un encargado que elige el dueño; solo él ve y carga esa caja */
+const encDe=id=>(S.cfg?.encJ||{})[id];
+const encNombre=id=>{const x=encDe(id);return x?CT.lista?.find(y=>y.id===x.id)?.usuario||x.u:''};
+const esMia=c=>!!encDe(c.id)&&encDe(c.id).id===window.NUBE?.yo?.();
+const cajaVis=()=>S.role==='encargado'?S.cajas.filter(esMia):S.cajas.filter(c=>LT().concat(scopeT()).some(t=>t.id===c.tId));
+function traerCuentas(){
+  if(S.role!=='dueno'||CT.lista||!window.NUBE?.hay()||Date.now()-CT.pedida<10000)return;CT.pedida=Date.now();
+  pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L;quieto(()=>{})}).catch(()=>{});
+}
+function encargadoHTML(t,f,C){
+  if(S.role!=='dueno')return'';traerCuentas();
+  const L=(CT.lista||[]).filter(x=>x.rol==='encargado'),dias=[...new Set((C.length?C.map(c=>c.d):[f.d]).filter(Boolean))].sort();
+  return dias.map(d=>{const id='cd-'+fmtT(t.id)+'-'+d,x=encDe(id);
+    const op=L.map(y=>`<option value="${y.id}"${x?.id===y.id?' selected':''}>${esc(y.usuario)}</option>`).join('')+(x&&!L.some(y=>y.id===x.id)?`<option value="${x.id}" selected>${esc(x.u)}</option>`:'');
+    return`<div style="border:2px solid ${x?'var(--line)':'var(--or)'};border-radius:10px;padding:8px 10px;margin-bottom:8px"><label for="ej-${f.id}-${d}" style="margin:0 0 4px">👤 Encargado de la jornada · ${fdia(d)}</label><select id="ej-${f.id}-${d}" data-encj="${id}" style="margin:0"><option value="">Sin asignar</option>${op}</select><small class="muted">${x?'Solo esa cuenta puede cargar la caja de ese día.':CT.lista&&!L.length?'No hay cuentas de encargado: creá una en Cuentas.':'Hasta que elijas, ningún encargado puede cargar la caja.'}</small></div>`}).join('');
+}
+document.addEventListener('change',e=>{const k=e.target.dataset?.encj;if(!k)return;
+  const M={...S.cfg?.encJ},id=e.target.value,u=CT.lista?.find(y=>y.id===id)?.usuario||'';
+  if(id)M[k]={id,u};else delete M[k];
+  quieto(()=>{S.cfg={...S.cfg,encJ:M};guardarSt()});toast(id?`Listo: la caja de ese día la carga ${u}.`:'La jornada quedó sin encargado.')});
 const fmtT=id=>{const f=torneo(id)?.fmt;return f==='F11'||f==='F5'?f:'F8'};
 const esDemo=x=>/^demo/.test(x.id);
 const viejas=()=>new Set(S.cajas.filter(c=>c.fid).map(c=>c.fid));
@@ -1804,7 +1823,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cj-p"],
 function vCajaEnc(){
   const L=cajaVis(),d=S.draft;
   const cs=['pend','rev','ok'].includes(S.cs)?S.cs:'',de=k=>L.filter(c=>k==='pend'?c.estado==='pend'||c.estado==='corr':c.estado===k),N={pend:'Para cargar',rev:'En revisión',ok:'Aprobadas'};
-  if(!cs){const n=de('pend').length;return`<h2>Caja</h2>${itemEco()}${itemPagos()}${itemPlanes()}<h3 style="margin:16px 0 0">Cajas de jornada</h3><p class="muted" style="margin:6px 0 12px">Cada fecha que cargás en el fixture aparece acá para cerrar lo cobrado y los gastos.</p>${itemC('pend','📋 Para cargar',`${n} ${n===1?'jornada':'jornadas'}`,punto(n))}${itemC('rev','🕒 En revisión',`${de('rev').length} esperando a un socio`)}${itemC('ok','✅ Aprobadas',`${de('ok').length} cerradas`)}`}
+  if(!cs){const n=de('pend').length;return`<h2>Caja</h2>${itemEco()}${itemPagos()}${itemPlanes()}<h3 style="margin:16px 0 0">Cajas de jornada</h3><p class="muted" style="margin:6px 0 12px">Acá aparecen las jornadas que te asignaron, para cerrar lo cobrado y los gastos.</p>${itemC('pend','📋 Para cargar',`${n} ${n===1?'jornada':'jornadas'}`,punto(n))}${itemC('rev','🕒 En revisión',`${de('rev').length} esperando a un socio`)}${itemC('ok','✅ Aprobadas',`${de('ok').length} cerradas`)}`}
   return`${volverC('','Caja')}<h2>${N[cs]}</h2>
   ${de(cs).length?'':'<p class="muted">No hay jornadas acá.</p>'}
   ${de(cs).map(c=>{const t=torneo(c.tId),G=CAJA_G[t.fmt]||CAJA_G.F8;
@@ -1827,7 +1846,7 @@ function vCajaEnc(){
      ${c.estado==='corr'?`<div class="alert bad">Un socio pidió corregirla: ${esc(c.motivo)}</div><button class="btn sec" data-a="caja-edit" data-v="${c.id}">Corregir la caja</button>`:''}</section>`}).join('')}`;
 }
 /* el efectivo que aprobó el encargado y todavía no rindió en otra jornada */
-const efDe=c=>leerHC().filter(h=>h.medio==='Efectivo'&&h.por===USERS.pablo.n&&!S.cajas.some(x=>x.id!==c.id&&(x.ef||[]).some(e=>e.id===h.id))).map(h=>({id:h.id,nombre:h.nombre,monto:h.monto,ins:h.ins}));
+const efDe=c=>leerHC().filter(h=>h.medio==='Efectivo'&&h.por===USERS.pablo.n&&(S.role!=='encargado'||!h.porId||h.porId===window.NUBE?.yo?.())&&!S.cajas.some(x=>x.id!==c.id&&(x.ef||[]).some(e=>e.id===h.id))).map(h=>({id:h.id,nombre:h.nombre,monto:h.monto,ins:h.ins}));
 const efLista=(E,P)=>E.length||P.length?`<ul class="list">${E.map(x=>`<li><div><strong>${esc(x.nombre)}</strong><small>${x.ins?'Inscripción · ':''}Efectivo aprobado</small></div><div class="amt">${money(x.monto)}</div></li>`).join('')}${P.map(x=>`<li><div><strong>${esc(TEAMS[x.team].nombre)}</strong><small>${esc(x.medio)}</small></div><div class="amt">${money(x.monto)}</div></li>`).join('')}</ul>`:'<p class="muted" style="margin:4px 0">Todavía no aprobaste pagos en efectivo.</p>';
 const cajaAbierta=()=>S.cajas.find(x=>x.id===S.cajaEdit);
 /* gastos del día: cada ítem guarda su detalle */
@@ -1974,7 +1993,7 @@ function vCajaSoc(){
   const L=cajaVis(),rev=L.filter(c=>c.estado==='rev'),otras=L.filter(c=>c.estado!=='rev'),d=S.draft,fm=fmtsVis(),luc=S.socio==='lucho';
   const fmtOpts=luc?[...fm,'Común']:fm;
   const ok=L.filter(c=>c.estado==='ok'),falta=L.filter(c=>c.estado==='pend'||c.estado==='corr'),cs=S.cs||'';
-  const fila=c=>`<li style="flex-wrap:wrap"><div style="flex:1;min-width:0"><strong>${esc(cajaTit(c))}</strong><small>${c.estado==='pend'?'Falta que el encargado la cargue':c.estado==='corr'?'Pediste corregir: '+esc(c.motivo):'Cobrado '+money(sumO(c.cob))+' · gastos '+money(sumO(c.gas)+trTot(c))}</small></div><div class="amt">${estPill(c.estado)}</div>${c.estado==='ok'&&S.role==='dueno'?saldar(c):''}</li>`;
+  const fila=c=>`<li style="flex-wrap:wrap"><div style="flex:1;min-width:0"><strong>${esc(cajaTit(c))}</strong><small>${c.estado==='pend'?(encDe(c.id)?'Falta que la cargue '+esc(encNombre(c.id)):'Sin encargado: elegilo en Fixture → Armado'):c.estado==='corr'?'Pediste corregir: '+esc(c.motivo):'Cobrado '+money(sumO(c.cob))+' · gastos '+money(sumO(c.gas)+trTot(c))}</small></div><div class="amt">${estPill(c.estado)}</div>${c.estado==='ok'&&S.role==='dueno'?saldar(c):''}</li>`;
   if(!cs)return`<h2>Caja</h2>${itemEco()}${itemPagos()}${itemPlanes()}${itemC('val','💲 Valores','Cancha y pago por hora de cada rol')}${itemC('insc','📝 Inscripciones','Pagos para aprobar y aprobadas',punto(inscPend().length))}${itemC('jor','⚽ Cajas de jornada','Aprobadas y en revisión',rev.length?`<span class="pill rev">${rev.length} para revisar</span>`:'')}${itemC('mov','🔁 Movimientos de caja','Cargar ingresos, gastos y transferencias')}${itemC('roles','👥 Roles','Staff y permisos')}`;
   if(cs.startsWith('insc'))return vCajaInsc(cs);
   if(cs==='roles')return volverC('','Caja')+vRoles()+vGente();
@@ -2581,7 +2600,7 @@ document.addEventListener('submit',e=>{
 const leerHC=()=>{try{return JSON.parse(localStorage.getItem('histComp'))||[]}catch(e){return[]}};
 function anotarComp(c){
   const L=leerHC().filter(x=>x.id!==c.id),ins=c.kind==='insc',t=ins?c.torneo:TEAMS[c.team].torneo;
-  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'?USERS.pablo.n:USERS[S.user]?.n||'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||''});
+  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||''});
   try{localStorage.setItem('histComp',JSON.stringify(L))}catch(e){}
 }
 /* la inscripción aprobada deja en la cuenta del equipo el valor total y lo que pagaron: la diferencia queda como deuda */
@@ -2688,7 +2707,7 @@ function vCruces(){
    const cerr=(S.fxc||[]).includes(f.id);
    const lado=id=>`<div style="display:flex;gap:8px;align-items:center;padding:1px 0;font-size:14px">${crest(TEAMS[id],20)}<strong>${esc(TEAMS[id].nombre)}</strong></div>`;
    return`<section class="card" style="padding:0;overflow:hidden;border:2px solid var(--ink)"><div style="background:#111;color:#fff;padding:12px 16px;border-bottom:4px solid var(--or);position:relative;padding-right:166px"><button type="button" data-a="favisar" data-v="${f.id}" aria-label="Avisar a los jugadores que ya está esta fecha" title="Avisar a los jugadores" style="position:absolute;top:10px;right:110px;width:42px;height:42px;border-radius:10px;border:1px solid #ffffff55;background:#ffffff14;font-size:18px;cursor:pointer">🔔</button><button type="button" data-a="fojo" data-v="${f.id}" aria-pressed="${!f.oculta}" aria-label="${f.oculta?'Mostrar esta fecha a los jugadores':'Ocultar esta fecha a los jugadores'}" style="position:absolute;top:10px;right:60px;width:42px;height:42px;border-radius:10px;border:1px solid ${f.oculta?'#ffffff55':'var(--or)'};background:${f.oculta?'#ffffff14':'var(--or)'};font-size:18px;cursor:pointer">${f.oculta?'🙈':'👁️'}</button><button type="button" data-a="fplg" data-v="${f.id}" aria-expanded="${!cerr}" aria-label="${cerr?'Ver partidos':'Contraer partidos'}" style="position:absolute;top:10px;right:10px;width:42px;height:42px;border-radius:10px;border:1px solid #ffffff55;background:#ffffff14;color:#fff;font-size:18px;cursor:pointer">${cerr?'▸':'▾'}</button><h3 style="margin:0;color:#fff">${esc(f.n)}</h3><div style="font-size:14px">${fdia(f.d)} · desde las ${f.h} · ${C.length} ${C.length===1?'partido':'partidos'}</div><div style="font-size:12px;margin-top:2px;color:${f.oculta?'#ffb27a':'#9fe3a8'}">${f.oculta?'Oculta: los jugadores todavía no la ven':'Visible en la app'}</div></div><div style="padding:${cerr?0:'12px 16px'}">${cerr?'':`${S.fe===f.id?formFecha(f):`<div style="display:flex;justify-content:center;margin:0 0 10px"><button type="button" class="btn sec" data-a="fedit" data-v="${f.id}" style="width:auto;padding:8px 18px">✏️ Editar fecha</button></div>`}
-   ${C.map((c,n)=>{const r=repetido(c);return`<div style="border:2px solid ${r?'#c62828':'var(--line)'};border-radius:10px;padding:6px 10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="muted" style="font-size:13px">PARTIDO ${n+1}</span><span style="display:flex;gap:14px"><button class="link" data-a="cedit" data-v="${c.id}">Editar</button><button class="link" data-a="cdel" data-v="${c.id}">Borrar</button></span></div>${lado(c.home)}${lado(c.away)}<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:13px"><strong>${c.h}</strong> · ${fdia(c.d)} · ${esc(c.c||'cancha a definir')}</div>${r?'<div class="err">Cruce repetido en este torneo: borralo.</div>':''}${S.ce===c.id?formPartido(c,err):''}</div>`}).join('')}
+   ${encargadoHTML(t,f,C)}${C.map((c,n)=>{const r=repetido(c);return`<div style="border:2px solid ${r?'#c62828':'var(--line)'};border-radius:10px;padding:6px 10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="muted" style="font-size:13px">PARTIDO ${n+1}</span><span style="display:flex;gap:14px"><button class="link" data-a="cedit" data-v="${c.id}">Editar</button><button class="link" data-a="cdel" data-v="${c.id}">Borrar</button></span></div>${lado(c.home)}${lado(c.away)}<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:13px"><strong>${c.h}</strong> · ${fdia(c.d)} · ${esc(c.c||'cancha a definir')}</div>${r?'<div class="err">Cruce repetido en este torneo: borralo.</div>':''}${S.ce===c.id?formPartido(c,err):''}</div>`}).join('')}
    ${S.cf===f.id?`<form data-f="cruce" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Nuevo partido · ${esc(f.n)}</h3><label for="c-h">Local</label><select id="c-h">${opts('c-h')}</select><label for="c-a">Visitante</label><select id="c-a">${opts('c-a')}</select><label for="c-d">Día</label><input id="c-d" type="date" value="${esc(S.draft['c-d']||f.d)}"><label for="c-t">Horario</label><input id="c-t" type="time" value="${esc(S.draft['c-t']||f.h)}"><label for="c-c">Cancha</label><input id="c-c" placeholder="Cancha 1" value="${esc(S.draft['c-c']||'')}">${err}<div class="sp"></div><button class="btn" type="submit">Guardar partido</button></form>`:`<button class="btn sec" data-a="cpart" data-v="${f.id}">+ Cargar partido</button>`}`}</div></section>`}).join('')||'<p class="muted">Todavía no hay fechas cargadas.</p>'}${esCopa(t.id)?copaHTML(t,partidosDe(t.id)):''}`;
 }
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="fojo"]');if(!x)return;const f=S.fechas.find(y=>y.id===x.dataset.v);if(!f)return;
@@ -3172,7 +3191,7 @@ function render(){
   ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
   const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='noticias'?punto(solPase().length+BAJ.length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:0)):''}</button>`).join('');
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length):''}${k==='noticias'?punto(solPase().length+BAJ.length):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?inscPend().length:S.cajas.filter(c=>esMia(c)&&(c.estado==='pend'||c.estado==='corr')).length)):''}</button>`).join('');
   anotarListas();
   window.claude?.hot?.snapshot?.(()=>S);
 }
@@ -3428,7 +3447,7 @@ document.addEventListener('submit',e=>{
     go(()=>{c.estado='corr';c.motivo=m;S.corrId=null;toast(`Le pediste a ${c.por} que la corrija.`)});return}
   if(f==='ajustes'){const d=S.draft,n={comF11:+(d['aj-c']??S.cfg.comF11),socF11:+(d['aj-m']??S.cfg.socF11),socF8:+(d['aj-j']??S.cfg.socF8)};
     if(Object.values(n).some(x=>!(x>=0&&x<=100))){S.aerr='Los porcentajes van de 0 a 100.';render();return}
-    S.cfg=n;S.aerr='';['aj-c','aj-m','aj-j'].forEach(k=>delete d[k]);render();toast('Ajustes del reparto guardados.');return}
+    S.cfg={...S.cfg,...n};S.aerr='';['aj-c','aj-m','aj-j'].forEach(k=>delete d[k]);render();toast('Ajustes del reparto guardados.');return}
   if(f==='otro'){const d=S.draft,m=num(d['o2-monto']),md=d['o2-mode']||'ingreso',luc=S.socio==='lucho',ff=md==='transfer'?fmtsVis():[...fmtsVis(),...(luc?['Común']:[])],fx=ff.includes(d['o2-fmt'])?d['o2-fmt']:ff[0],ps=PERS(fx),q=ps.includes(d['o2-q'])?d['o2-q']:ps[0],tp=md==='transfer'?'Transferencia entre socios':(OTIPOS[md].includes(d['o2-tipo'])?d['o2-tipo']:OTIPOS[md][0]);
     if(!m){S.oerr='Poné el monto.';render();return}
     if(md==='gasto'&&tp==='Impuestos'&&fx==='F8'&&/monotrib/i.test(d['o2-det']||'')){S.oerr='En F8 los monotributos no se cargan.';render();return}
@@ -3513,19 +3532,24 @@ const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.
 /* el nombre y la foto de cada cuenta del staff se guardan en su usuario */
 let AUTOR=null,pidiendoAutor=false;
 async function cargarAutor(){
+  const clave='autor_'+(window.NUBE?.yo?.()||'');
+  if(!AUTOR){try{const g=JSON.parse(localStorage.getItem(clave));if(g?.n)AUTOR=g}catch(e){}}
   if(AUTOR||pidiendoAutor||!window.NUBE?.hay())return;pidiendoAutor=true;
-  try{const r=await fetch(NUBE.url+'/auth/v1/user',{headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token()}});if(r.ok){const m=(await r.json()).user_metadata||{};AUTOR={n:m.autor_n||'',f:m.autor_f||''};quieto(()=>{})}}catch(e){}
+  try{const r=await fetch(NUBE.url+'/auth/v1/user',{headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token()}});if(r.ok){const m=(await r.json()).user_metadata||{};AUTOR={n:m.autor_n||'',f:m.autor_f||''};localStorage.setItem(clave,JSON.stringify(AUTOR));quieto(()=>{})}}catch(e){}
   pidiendoAutor=false;
 }
 async function guardarAutor(a){
   if(!window.NUBE?.hay())return;
   const r=await fetch(NUBE.url+'/auth/v1/user',{method:'PUT',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({data:{autor_n:a.n,autor_f:a.f}})});if(!r.ok)throw 0;
+  try{localStorage.setItem('autor_'+NUBE.yo(),JSON.stringify(a))}catch(e){}
 }
 function autorHTML(){
   cargarAutor();const a=AUTOR||{n:'',f:''},f=a.f&&fotosDe({i:[a.f]})[0],nom=S.draft.an??a.n;
+  if(a.n&&!S.anEd)return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(a.n.charAt(0).toUpperCase())}</span>`}<div style="flex:1"><strong>${esc(a.n)}</strong><small>✓ Guardado: publicás siempre así</small></div><button type="button" class="link" data-a="an-cambiar">Cambiar</button><input type="hidden" id="an" value="${esc(a.n)}"></div>`;
   return`<div class="post-cab"><label for="a-img" style="margin:0;cursor:pointer" aria-label="Cambiar mi foto">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:'<span class="post-foto" aria-hidden="true">📷</span>'}</label><input id="a-img" type="file" accept="image/*" hidden><div style="flex:1"><input id="an" maxlength="30" placeholder="Tu nombre" aria-label="Tu nombre" value="${esc(nom)}" style="margin:0"><small>Así aparece quien publica. Tocá el círculo para poner tu foto.</small></div></div>`;
 }
 document.addEventListener('input',e=>{if(e.target.id==='an')S.draft.an=e.target.value});
+document.addEventListener('click',e=>{if(e.target.closest('[data-a="an-cambiar"]'))quieto(()=>{S.anEd=true})});
 document.addEventListener('change',async e=>{
   if(e.target.id!=='a-img'||!e.target.files[0])return;
   try{const x=await achicar(e.target.files[0]),u=await subirFoto(x.blob),a={n:(S.draft.an??AUTOR?.n??'').trim(),f:u};await guardarAutor(a);AUTOR=a;quieto(()=>{});toast('Foto guardada.')}
@@ -3554,7 +3578,7 @@ document.addEventListener('submit',async e=>{
   try{
     const a={n:an,f:AUTOR?.f||''};if(an!==AUTOR?.n){await guardarAutor(a);AUTOR=a}
     const i=[];for(const f of FOTOS)i.push(await subirFoto(f.blob));
-    delete S.draft.nt;delete S.draft.nc;delete S.draft.an;FOTOS=[];publicando=false;
+    delete S.draft.nt;delete S.draft.nc;delete S.draft.an;S.anEd=false;FOTOS=[];publicando=false;
     go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,a:{n:a.n,...(a.f?{f:a.f}:{})},f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
   }catch(x){publicando=false;quieto(()=>{});toast('No se pudo publicar. Revisá la conexión y tocá Publicar de nuevo.')}
 });
