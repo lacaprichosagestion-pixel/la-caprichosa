@@ -407,8 +407,13 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir"]'))sa
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>'$'+Math.abs(Math.round(n)).toLocaleString('es-AR');
-const smoney=n=>(n<0?'-':'')+money(n);
+/* ojito del dueño: tapa los montos en Tablero y Caja; queda recordado en este celular */
+const tapado=()=>localStorage.getItem('ojoCaja')==='1'&&S?.role==='dueno'&&(S.tab==='fin'||S.tab==='caja');
+const money=n=>tapado()?'$ ••••':'$'+Math.abs(Math.round(n)).toLocaleString('es-AR');
+const smoney=n=>(n<0&&!tapado()?'-':'')+money(n);
+const ojoBtn=()=>{if(S.role!=='dueno')return'';const t=localStorage.getItem('ojoCaja')==='1';return`<button type="button" class="chip" data-a="ojo-caja" aria-pressed="${t}" style="flex:none">${t?'🙈 Mostrar montos':'👁️ Ocultar montos'}</button>`};
+const titOjo=t=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>${t}</h2>${ojoBtn()}</div>`;
+document.addEventListener('click',e=>{if(!e.target.closest('[data-a="ojo-caja"]'))return;localStorage.setItem('ojoCaja',localStorage.getItem('ojoCaja')==='1'?'':'1');quieto(()=>{})});
 const DIAS=['dom','lun','mar','mié','jue','vie','sáb'],MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const DIASL=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const today=new Date();today.setHours(0,0,0,0);
@@ -1994,7 +1999,7 @@ function vCajaSoc(){
   const fmtOpts=luc?[...fm,'Común']:fm;
   const ok=L.filter(c=>c.estado==='ok'),falta=L.filter(c=>c.estado==='pend'||c.estado==='corr'),cs=S.cs||'';
   const fila=c=>`<li style="flex-wrap:wrap"><div style="flex:1;min-width:0"><strong>${esc(cajaTit(c))}</strong><small>${c.estado==='pend'?(encDe(c.id)?'Falta que la cargue '+esc(encNombre(c.id)):'Sin encargado: elegilo en Fixture → Armado'):c.estado==='corr'?'Pediste corregir: '+esc(c.motivo):'Cobrado '+money(sumO(c.cob))+' · gastos '+money(sumO(c.gas)+trTot(c))}</small></div><div class="amt">${estPill(c.estado)}</div>${c.estado==='ok'&&S.role==='dueno'?saldar(c):''}</li>`;
-  if(!cs)return`<h2>Caja</h2>${itemEco()}${itemPagos()}${itemPlanes()}${itemC('val','💲 Valores','Cancha y pago por hora de cada rol')}${itemC('insc','📝 Inscripciones','Pagos para aprobar y aprobadas',punto(inscPend().length))}${itemC('jor','⚽ Cajas de jornada','Aprobadas y en revisión',rev.length?`<span class="pill rev">${rev.length} para revisar</span>`:'')}${itemC('mov','🔁 Movimientos de caja','Cargar ingresos, gastos y transferencias')}${itemC('roles','👥 Roles','Staff y permisos')}`;
+  if(!cs)return`${titOjo('Caja')}${itemEco()}${itemPagos()}${itemPlanes()}${itemC('val','💲 Valores','Cancha y pago por hora de cada rol')}${itemC('insc','📝 Inscripciones','Pagos para aprobar y aprobadas',punto(inscPend().length))}${itemC('jor','⚽ Cajas de jornada','Aprobadas y en revisión',rev.length?`<span class="pill rev">${rev.length} para revisar</span>`:'')}${itemC('mov','🔁 Movimientos de caja','Cargar ingresos, gastos y transferencias')}${itemC('roles','👥 Roles','Staff y permisos')}`;
   if(cs.startsWith('insc'))return vCajaInsc(cs);
   if(cs==='roles')return volverC('','Caja')+vRoles()+vGente();
   if(cs==='jor')return`${volverC('','Caja')}<h2>Cajas de jornada</h2>${itemC('rev','🕒 Jornadas en revisión',`${rev.length} para revisar · ${falta.length} sin enviar o a corregir`)}${itemC('ok','✅ Jornadas aprobadas',`${ok.length} ${ok.length===1?'aprobada':'aprobadas'}`)}`;
@@ -2860,7 +2865,7 @@ function vFin(){
   const RM=resMes(),comun=RM.pop().comun,R=RM.filter(r=>fm.includes(r.f));
   const refs=S.inscs.filter(x=>x.ref&&T.some(t=>t.id===x.torneo)),desc=refs.reduce((a,x)=>a+torneo(x.torneo).insc,0);
   const mano=S.cajas.filter(c=>c.estado!=='pend'&&T.some(t=>t.id===c.tId)&&c.cob&&c.cob['Efectivo']);
-  return`<h2>Tablero</h2>${S.comps.some(c=>c.nube&&c.estado==='rev')?`<button type="button" class="team tn" data-a="ir-pagos"><div style="flex:1"><strong>Pagos para revisar</strong><small>Los mandaron los delegados</small></div><span class="punto">${S.comps.filter(c=>c.nube&&c.estado==='rev').length}</span></button>`:''}${SOL.length?`<button type="button" class="team tn" data-a="ir-insc"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Llegaron desde la app</small></div><span class="punto">${SOL.length}</span></button>`:''}<p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos.</p>
+  return`${titOjo('Tablero')}${S.comps.some(c=>c.nube&&c.estado==='rev')?`<button type="button" class="team tn" data-a="ir-pagos"><div style="flex:1"><strong>Pagos para revisar</strong><small>Los mandaron los delegados</small></div><span class="punto">${S.comps.filter(c=>c.nube&&c.estado==='rev').length}</span></button>`:''}${SOL.length?`<button type="button" class="team tn" data-a="ir-insc"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Llegaron desde la app</small></div><span class="punto">${SOL.length}</span></button>`:''}<p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos.</p>
   <div class="stats"><div><span>Cobrado (pagos aprobados)</span><strong>${money(sum('cob'))}</strong></div><div><span>Deben los equipos</span><strong>${money(sum('debe'))}</strong></div>
   <div><span>Resultado</span><strong>${smoney(R.reduce((a,r)=>a+r.res,0))}</strong></div><div><span>Cajas para revisar</span><strong>${S.cajas.filter(c=>c.estado==='rev'&&T.some(t=>t.id===c.tId)).length}</strong></div></div>
   ${(()=>{const cob=sum('cob'),ing=R.reduce((a,r)=>a+r.ing,0),res=R.reduce((a,r)=>a+r.res,0),f=(n,v,x='')=>`<li${x}><div>${n}</div><div class="amt">${v}</div></li>`;
