@@ -829,6 +829,8 @@ function traerEnvios(){
 }
 function syncT(list){
   NUEVOS.length=0;
+  /* índice torneo+nombre del equipo, para no recorrer todos los equipos por cada copa */
+  const IDX=new Map();Object.keys(TEAMS).forEach(k=>{const x=TEAMS[k],q=x.torneo+'|'+x.nombre;if(!IDX.has(q))IDX.set(q,k)});
   list.forEach(c=>{
     if(!c.id)return;
     (c.equipos||[]).forEach((n,i)=>{if(n==='Deportivo Botines Gastados')c.equipos[i]='Masterclass'});
@@ -836,10 +838,12 @@ function syncT(list){
     const t={id:c.id,org:'lcap',fmt:F_,nombre:n,corto:n,sede:c.sede||'Sede a definir',dow:c.dow??6,horas:[],canchas:[],equipos:c.equipos||[],precio:+c.precio||0,insc:+c.insc||0,garantia:+c.garantia||0,gtxt:+c.garantia?'$'+c.garantia:'Sin garantía',reg:{ar:1,r:2,des:'h2h',texto:'',...c.reg},tipo:c.tipo,ng:c.libre?c.ng||0:c.ng||2,libre:c.libre,fin:c.fin,turno:c.turno,nc:c.nc,gr:c.gr||{},zn:c.zn,out:c.out,iv:c.iv,camb:c.camb,manual:c.manual,temp:c.temp,anio:c.anio,copa:c.copa,de:c.de,alta:c.alta,nuevo:true};
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
-      const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
-      const prev=c.de&&Object.keys(TEAMS).find(k=>TEAMS[k].torneo===c.de&&TEAMS[k].nombre===nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
+      const id=tid(t,i),viejo=TEAMS[id];if(viejo&&IDX.get(viejo.torneo+'|'+viejo.nombre)===id)IDX.delete(viejo.torneo+'|'+viejo.nombre);
+      TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
+      const prev=c.de&&IDX.get(c.de+'|'+nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
       /* sin jugadores inventados: el plantel son los registrados */
       ROSTER[id]=prev?ROSTER[prev].slice():clubDe(nom)?.deleg?plantelClub(clubDe(nom)):[];
+      if(!IDX.has(t.id+'|'+nom))IDX.set(t.id+'|'+nom,id);
     });
   });
   aplicarEquipos();
