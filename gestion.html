@@ -244,6 +244,9 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 <script type="text/x-almacen" data-src="resultados.js?v=1"></script><script type="text/x-almacen" data-src="qr-leer.js"></script><script type="text/x-almacen">(()=>{
 const URL_BASE='https://xkgcvuidcfdhopidakdz.supabase.co',CLAVE='sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL';
 const lee=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+/* nubeUlt guarda una copia de cada dato (con el archivo, varios MB): se vuelve a leer solo si cambió lo guardado */
+const MEMO={};
+const leeM=(k,d)=>{const raw=localStorage.getItem(k),m=MEMO[k];if(!m||m.raw!==raw){let v=null;try{v=JSON.parse(raw)}catch(e){}MEMO[k]={raw,v}}const v=MEMO[k].v;return v==null?d:typeof v==='object'&&!Array.isArray(v)?{...v}:v};
 const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 
@@ -267,6 +270,9 @@ const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
 const jug=(o,extra)=>Object.fromEntries(Object.entries(o||{}).map(([id,p])=>[id,Object.fromEntries(['nombre','color',...extra].filter(q=>p[q]!=null).map(q=>[q,p[q]]))]));
 const publico={equipos:E=>Object.fromEntries(Object.entries(E).map(([n,e])=>{const o={};['c1','c2','img','roster','num','del','cerrado'].forEach(q=>{if(e[q]!=null)o[q]=e[q]});if(e.pl)o.pl=jug(e.pl,['imp']);if(e.bajas)o.bajas=jug(e.bajas,['f','imp']);return[n,o]}))};
+/* cada 2 s se compara lo de este celular con lo último subido: se vuelve a armar solo si cambió lo guardado */
+const LM={};
+const localC=c=>{const raw=localStorage.getItem(KEYS[c][0]),m=LM[c];if(m&&m.raw===raw)return m;const v=local(c);return LM[c]={raw,v,l:v==null?null:canon(v)}};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);
   if(c==='cajas'&&v&&localStorage.getItem('sesionG')==='pablo'){const M=lee('st_cfg',{})?.encJ||{};let yo='';try{yo=JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){}return v.filter(x=>M[x.id]?.id===yo)}
   return publico[c]?publico[c](v):v};
@@ -327,7 +333,7 @@ async function traerFix(){
   if(!ses||!listo||ocupado||choque)return false;ocupado=true;
   try{
     const cam=await RES.bajar(),ver=lee('nubeVer',{}),F=await estructura(ver);if(!cam.length&&!F)return false;
-    const ult=lee('nubeUlt',{});if(canon(local('fixture'))!==ult.fixture)return false;/* hay cambios de este celular sin subir: los junta la subida */
+    const ult=leeM('nubeUlt',{});if(canon(local('fixture'))!==ult.fixture)return false;/* hay cambios de este celular sin subir: los junta la subida */
     const nueva={...(F?sinR(F.datos):estDe(ult.fixture)),r:RES.vista()},cn=canon(nueva),cambio=cn!==ult.fixture;
     if(cambio)aplicar('fixture',nueva);
     ult.fixture=cn;if(F)ver.fixture=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
@@ -386,7 +392,7 @@ window.importarPlanteles=async filas=>{
 async function sincronizar(){
   if(!ses||ocupado||choque)return;ocupado=true;
   try{
-    const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
+    const ult=leeM('nubeUlt',{}),ver=lee('nubeVer',{});
     if(!listo){
       let cambio=false,mal=false;
       let filas;try{filas=await leerNubeLiviano(ult,ver)}catch(e){filas=await leerNube()}
@@ -402,7 +408,7 @@ async function sincronizar(){
       pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(window.ytBuscando){listo=false;return}location.reload();return}
       if(mal){hayChoque();return}
     }
-    for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const v=local(c);if(v==null)continue;const l=canon(v);if(l===ult[c])continue;
+    for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const{v,l}=localC(c);if(v==null)continue;if(l===ult[c])continue;
       if(c==='fixture'&&await subirFixture(ult,ver))continue;
       if(esVeedor())continue;
       if(esEnc()&&c==='otros')continue;
@@ -431,7 +437,7 @@ async function traer(c){
     /* primero solo la hora del último cambio: el fixture pesa y no hace falta bajarlo si nadie lo tocó */
     const h=(await(await api('publico?clave=eq.'+c+'&select=actualizado')).json())[0];if(!h||h.actualizado===lee('nubeVer',{})[c])return false;
     const F=(await(await api('publico?clave=eq.'+c+'&select=datos,actualizado')).json())[0];if(!F)return false;
-    const ult=lee('nubeUlt',{}),ver=lee('nubeVer',{});
+    const ult=leeM('nubeUlt',{}),ver=lee('nubeVer',{});
     if(F.actualizado===ver[c]||(canon(local(c))!==ult[c]&&!(esVeedor()&&c!=='fixture')))return false;
     const cambio=canon(F.datos)!==ult[c];
     if(cambio)aplicar(c,F.datos);
@@ -464,7 +470,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ojito del dueño: tapa los montos en Tablero y Caja; queda recordado en este celular */
 const tapado=()=>localStorage.getItem('ojoCaja')==='1'&&S?.role==='dueno'&&(S.tab==='fin'||S.tab==='caja');
-const money=n=>tapado()?'$ ••••':'$'+Math.abs(Math.round(n)).toLocaleString('es-AR');
+const NF_AR=new Intl.NumberFormat('es-AR');
+const money=n=>tapado()?'$ ••••':'$'+NF_AR.format(Math.abs(Math.round(n)));
 const smoney=n=>(n<0&&!tapado()?'-':'')+money(n);
 const ojoBtn=()=>{if(S.role!=='dueno')return'';const t=localStorage.getItem('ojoCaja')==='1';return`<button type="button" class="chip" data-a="ojo-caja" aria-pressed="${t}" style="flex:none">${t?'🙈 Mostrar montos':'👁️ Ocultar montos'}</button>`};
 const titOjo=t=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>${t}</h2>${ojoBtn()}</div>`;
@@ -1739,7 +1746,8 @@ async function cuentasNube(){
     let PL2={};try{PL2=JSON.parse(localStorage.getItem('planes'))||{}}catch(e){}
     if(S.role==='dueno'&&saldarImpedidos()&&!document.activeElement?.matches?.('input,select,textarea'))render();
     const C=Object.fromEntries([...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos)))].map(n=>[n,{m:[],g:{},p:PL2[n]||null}]));
-    S.movs.forEach(m=>{if(m.cx&&S.fechas.find(f=>f.id===S.cruces.find(x=>x.id===m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob,manual:m.manual,dp:m.dp})});
+    const CR=new Map(),FS=new Map();S.cruces.forEach(x=>{if(!CR.has(x.id))CR.set(x.id,x)});S.fechas.forEach(f=>{if(!FS.has(f.id))FS.set(f.id,f)});
+    S.movs.forEach(m=>{if(m.cx&&FS.get(CR.get(m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob,manual:m.manual,dp:m.dp})});
     Object.entries(S.garantias||{}).forEach(([k,v])=>{const c=C[TEAMS[k]?.nombre];if(c&&v)c.g[k]=v});
     const cambios=Object.entries(C).filter(([n,d])=>ENVIADO[n]!==hashC(JSON.stringify(d)));
     if(cambios.length){await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});
@@ -1844,7 +1852,8 @@ function cajasFx(){
   if(!S.cajas||!S.cruces)return;
   S.cajas=S.cajas.filter(c=>!(c.fid&&c.estado==='pend'&&!c.borr));
   const V=viejas(),D={};
-  S.cruces.forEach(x=>{const t=torneo(x.t);if(!t||!x.d||V.has(x.f)||esDemo(x)||S.fechas.find(y=>y.id===x.f)?.hist)return;const f=fmtT(x.t),id='cd-'+f+'-'+x.d;(D[id]||(D[id]={f,d:x.d,t:x.t}))});
+  const FS=new Map();S.fechas.forEach(y=>{if(!FS.has(y.id))FS.set(y.id,y)});const TC=new Map(),tor=id=>{if(!TC.has(id))TC.set(id,torneo(id));return TC.get(id)},FT=new Map(),fmt=id=>{if(!FT.has(id))FT.set(id,fmtT(id));return FT.get(id)};
+  S.cruces.forEach(x=>{const t=tor(x.t);if(!t||!x.d||V.has(x.f)||esDemo(x)||FS.get(x.f)?.hist)return;const f=fmt(x.t),id='cd-'+f+'-'+x.d;(D[id]||(D[id]={f,d:x.d,t:x.t}))});
   S.cajas=S.cajas.filter(c=>!c.day||c.estado!=='pend'||c.borr||D[c.id]);
   Object.entries(D).sort((a,b)=>a[1].d.localeCompare(b[1].d)).forEach(([id,x])=>{const c=S.cajas.find(y=>y.id===id);
     if(!c)S.cajas.unshift({id,day:x.d,fmt:x.f,tId:x.t,fn:0,estado:'pend',por:'Pablo E.',cob:cobDe([]),app:cobDe([]),gas:{}});else if(c.estado==='pend')c.tId=x.t});
@@ -3266,7 +3275,9 @@ function cargos(){
   NUEVOS.forEach(to=>{const g=+to.garantia||0;if(!g||to.de||/Ejemplo/.test(to.nombre))return;
     to.equipos.forEach((n,i)=>{const t=tid(to,i);if(!TEAMS[t]||(!NUEVOS.includes(to)&&i<(ORIG[to.id]??0)))return;
       const a=(to.alta||{})[n];M.push({team:t,fecha:fshort(a?new Date(a+'T12:00:00'):today),concepto:`Garantía · ${to.nombre}`,monto:-g,cx:`g-${to.id}-${i}`})})});
-  ((X&&X.c)||[]).forEach(c=>{const f=X.f.find(f=>f.id===c.f),to=torneo(c.t);if(!f||!to||(/Ejemplo/.test(to.nombre)&&/^demo/.test(c.id)))return;
+  /* índices para no recorrer todas las fechas y torneos por cada partido (con 2024-2026 son miles) */
+  const FX=new Map();((X&&X.f)||[]).forEach(f=>{if(!FX.has(f.id))FX.set(f.id,f)});const TC=new Map(),tor=id=>{if(!TC.has(id))TC.set(id,torneo(id));return TC.get(id)};
+  ((X&&X.c)||[]).forEach(c=>{const f=FX.get(c.f),to=tor(c.t);if(!f||!to||(/Ejemplo/.test(to.nombre)&&/^demo/.test(c.id)))return;
     const p=+c.p||+to.precio||0;if(!p)return;
     const rr=((X.r||{})[c.id])||{},falto=rr.ok&&rr.np;[c.home,c.away].forEach(t=>{if(TEAMS[t]&&(!falto||t===falto))M.push({team:t,fecha:fshort(new Date(c.d+'T12:00:00')),concepto:`Partido · ${f.n}${falto?' (no se presentó)':''}`,monto:-p,cx:c.id})})});
   S.movs=M;
@@ -3308,10 +3319,10 @@ function render(){
   window.claude?.hot?.snapshot?.(()=>S);
 }
 function anotarListas(){
-  try{const L=JSON.parse(localStorage.getItem('listas'))||{};
+  try{const antes=localStorage.getItem('listas'),L=JSON.parse(antes)||{};
     TORNEOS.concat(NUEVOS).forEach(t=>{if((S.champs||[]).some(c=>c.auto&&c.hid===t.id))return;
       t.equipos.forEach((_,i)=>{const id=tid(t,i);if(!TEAMS[id]||!ROSTER[id])return;const k=t.id+'|'+TEAMS[id].nombre;L[k]=[...new Set((L[k]||[]).concat(ROSTER[id]))]})});
-    localStorage.setItem('listas',JSON.stringify(L))}catch(e){}
+    const nuevo=JSON.stringify(L);if(nuevo!==antes)localStorage.setItem('listas',nuevo)}catch(e){}
 }
 /* atrás del celular (gesto de iPhone o botón de Android): cada pantalla queda en el historial */
 const PANT=["tab", "sub", "cs", "fxm", "sel", "ct", "vc", "vmodo", "qrck", "qrcam", "ed", "tm", "nt", "ee", "org", "orgOpen"];let pila=[],quien='',saltar=0;
