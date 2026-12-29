@@ -3126,9 +3126,7 @@ async function pedirCuentas(cuerpo){
 /* registro de jugadores: está en Jugadores, solo lo ve el dueño */
 function tarjetaRegistro(){
   if(S.role!=='dueno'||!window.NUBE?.hay())return'';
-  if(CT.reg===undefined&&Date.now()-(CT.regPedido||0)>10000){CT.regPedido=Date.now();NUBE.api('ajustes_registro?select=dni_obligatorio&id=eq.1').then(r=>r.json()).then(L=>{CT.reg=L[0].dni_obligatorio;render()}).catch(()=>{})}
-  const registro=`<section class="card"${CT.reg===false?' style="border:2px solid var(--or)"':''}><h3>Registro de jugadores</h3><label>Verificación obligatoria de DNI al registrarse</label>${CT.reg===undefined?'<p class="muted">Cargando…</p>':chips('reg-dni','',[['si','Activada'],['no','Desactivada']],CT.reg?'si':'no')+`<p class="hint">${CT.reg?'Para crear la cuenta hay que escanear el DNI.':'⚠️ Registro libre abierto: cualquiera puede escribir el DNI a mano. Volvé a activarla cuando termine de registrarse.'}</p>`}</section>`;
-  return registro;
+  return`<section class="card"><h3>Registro de jugadores</h3><p class="muted" style="margin:6px 0 0">Se registran con Google y validan el documento de dos formas: escaneando el DNI físico, o con Mi Argentina. Los de Mi Argentina quedan sin verificar hasta que el veedor escanea en la cancha el QR de su DNI digital; mientras tanto no pueden firmar.</p></section>`;
 }
 function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
@@ -3754,7 +3752,7 @@ function fichaQR(p,c){
   <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}${fila('Cuenta',P.verif===false?'Sin verificar':'Verificada')}</ul></section>
   ${P.foto?'<p class="hint">Compará la cara con la foto y el DNI antes de confirmar.</p>':`<button type="button" class="btn sec" data-foto="${p}">📸 Sacarle una foto ahora</button><p class="hint">Todavía no tiene foto. Queda guardada en su perfil.</p>`}
   ${im||f||P.verif===false?'':`<section class="card"><label for="ficha-num">¿Con qué número de camiseta juega?</label><input id="ficha-num" inputmode="numeric" maxlength="3" value="${esc(S.fichaNum?.p===p?S.fichaNum.n:dato(c.id).num?.[p]??'')}" data-ficha="${p}" placeholder="Si no sabe, dejalo vacío" style="text-align:center;font-size:24px;font-weight:800"><p class="hint">Lo podés cargar o cambiar después desde la planilla.</p></section>`}
-  ${im||f||P.verif===false?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':f?'Está suspendido.':'Su cuenta no está verificada: tiene que escanear su DNI desde su perfil en la app y volver a mostrar el QR.'}</div>`:'<button class="btn" data-a="vqok">Confirmar presencia</button><div class="sp"></div>'}<button class="btn sec" data-a="vqno">${im||f||P.verif===false?'Volver':'No es esta persona'}</button>`;
+  ${im||f||P.verif===false?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':f?'Está suspendido.':'Su DNI no está verificado. Si tiene el DNI en Mi Argentina, pedile que te muestre el QR de «Verifica código QR» y escanealo.'}</div>${!im&&!f&&P.verif===false?`<button class="btn" data-a="vmiarg" data-v="${p}">📱 Verificar con Mi Argentina</button><div class="sp"></div>`:''}`:'<button class="btn" data-a="vqok">Confirmar presencia</button><div class="sp"></div>'}<button class="btn sec" data-a="vqno">${im||f||P.verif===false?'Volver':'No es esta persona'}</button>`;
 }
 function qrAjeno(p,c){
   const P=PL[p],eq=[...new Set(Object.values(TEAMS).filter(t=>todos(t.id).includes(p)).map(t=>t.nombre))];
@@ -3763,6 +3761,9 @@ function qrAjeno(p,c){
   <section class="card" style="text-align:center"><div style="display:flex;justify-content:center">${av(P,110)}</div><h3 style="margin:10px 0 4px">${esc(P.nombre)}</h3><p class="muted" style="margin:0">ID ${p}</p><p style="margin:8px 0 0">${eq.length?'Está anotado en <strong>'+eq.map(esc).join(', ')+'</strong>':'No está anotado en ningún equipo'}</p></section>
   <button class="btn" data-a="vqr">Escanear otro QR</button><div class="sp"></div><button class="btn sec" data-a="vqno">Volver a la planilla</button>`;
 }
+const miargCam=()=>`<p><button class="link" data-a="miarg-x">‹ Volver</button></p><h2>Verificar con Mi Argentina</h2>
+  <section class="card"><div class="cam"><video id="qrvideo" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><i></i><p id="qraviso">Apuntá al QR del DNI de Mi Argentina</p></div>
+  <p class="hint">${esc(PL[S.miarg]?.nombre||'')}: en Mi Argentina abre su DNI digital y toca «Verifica código QR». La app compara el número y el nombre con su cuenta.</p></section>`;
 const qrCam=c=>`<p><button class="link" data-a="vqr-x">‹ Planilla</button></p><h2>Escanear QR</h2>
   <section class="card"><div class="cam"><video id="qrvideo" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><i></i><p id="qraviso">Apuntá al QR del jugador</p></div>
   <p class="hint">El jugador abre la app y toca «Mi QR».</p></section>`;
@@ -3791,6 +3792,21 @@ async function leerCodigo(texto){
   if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
   if(S.qrcam)go(()=>{S.qrcam=false;S.qrck=lc});
 }
+/* DNI digital de Mi Argentina: el QR trae los datos firmados por RENAPER y vence en el día. Acá se comparan con la cuenta. */
+const normN=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(w=>w.length>1);
+async function leerMiArg(texto){
+  const lc=S.miarg,P=PL[lc];if(!P)return;
+  let d=null;try{const b=texto.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b+'='.repeat((4-b.length%4)%4)),c=>c.charCodeAt(0))))}catch(e){}
+  if(!d||!d.dni)return toast('Ese QR no es el de Mi Argentina: tiene que tocar «Verifica código QR».');
+  if(d.iss!=='RENAPER')return toast('Ese QR no es de RENAPER.');
+  if(!(d.exp*1000>Date.now()))return toast('Ese QR está vencido: que actualice el DNI en Mi Argentina.');
+  if(String(d.dni).replace(/\D/g,'')!==String(P.dni||'').replace(/\D/g,''))return toast('El número de DNI no coincide con el de su cuenta.');
+  const cuenta=normN(P.nombre),ap=normN(d.apellido),no=normN(d.nombre);
+  if(!ap.every(w=>cuenta.includes(w))||!no.some(w=>cuenta.includes(w)))return toast('El nombre no coincide con el de su cuenta. Revisalo con él.');
+  try{const r=await NUBE.api('rpc/verificar_miarg',{method:'POST',body:JSON.stringify({p_id:lc,p_dni:String(d.dni).replace(/\D/g,'')})});if(!r.ok||(await r.json())!==true)throw 0}
+  catch(e){return toast('No se pudo guardar. Revisá la señal y probá de nuevo.')}
+  P.verif=true;go(()=>{S.miarg=null;S.qrck=lc});toast('DNI verificado: '+P.nombre+'.');
+}
 let camara=null,abriendo=false,leyendo=false,ultimo='';
 const lienzo=document.createElement('canvas');
 const apagarCamara=()=>{camara?.getTracks().forEach(t=>t.stop());camara=null;ultimo=''};
@@ -3809,8 +3825,9 @@ setInterval(async()=>{
   const x=lienzo.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,lienzo.width,lienzo.height);
   const q=jsQR(x.getImageData(0,0,lienzo.width,lienzo.height).data,lienzo.width,lienzo.height,{inversionAttempts:'dontInvert'});
   if(!q||!q.data||q.data===ultimo)return;
-  ultimo=q.data;leyendo=true;try{await leerCodigo(q.data)}finally{leyendo=false}
+  ultimo=q.data;leyendo=true;try{await(S.miarg?leerMiArg(q.data):leerCodigo(q.data))}finally{leyendo=false}
 },250);
+document.addEventListener('click',e=>{const y=e.target.closest('[data-a="vmiarg"],[data-a="miarg-x"]');if(y){if(y.dataset.a==='vmiarg'){ultimo='';go(()=>{S.miarg=y.dataset.v})}else go(()=>{S.miarg=null});return}});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="vqr"],[data-a="vqr-x"],[data-a="vqr-sim"],[data-a="vvolver"],[data-a="vplan"],[data-a="vres"]');if(!x)return;const{a,v}=x.dataset;
   if(a==='vqr'){ultimo='';cargarJugadores();go(()=>{S.qrck=null;S.qrcam=true});return}
   if(a==='vqr-x'){go(()=>S.qrcam=false);return}
@@ -3836,6 +3853,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="fr"],[d
   quieto(()=>{S.fr={...S.fr};if(a==='fr')S.fr[v]=x.getAttribute('aria-expanded')!=='true';else botones.forEach(b=>S.fr[b.dataset.v]=v==='1')});});
 function vPartidos(){
   const c=S.cruces.find(x=>x.id===S.vc);
+  if(c&&S.miarg&&PL[S.miarg])return miargCam();
   if(c&&S.qrck&&PL[S.qrck])return fichaQR(S.qrck,c);
   if(c&&S.vmodo==='plan'&&S.qrcam)return qrCam(c);
   if(!c&&!S.sel)return`<h2>Carga de resultados</h2>${vElegir()}`;

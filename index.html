@@ -543,7 +543,7 @@ async function cargar(){
     if(u.status===401||u.status===403){salir();return repintar()}
     if(!u.ok)throw 0;
     user=await u.json();
-    const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni,escaneado&user_id=eq.'+encodeURIComponent(user.id));
+    const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni,escaneado,dni_via&user_id=eq.'+encodeURIComponent(user.id));
     if(!p.ok)throw 0;
     perfil=(await p.json())[0]||null;
     if(!perfil){await verRegistro();if(!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||''}
@@ -564,13 +564,25 @@ C.vista=()=>{
   if(estado==='cargando')return caja('<p>Entrando…</p>');
   if(estado==='fallo')return caja(`<p>No se pudo conectar.</p><button type="button" class="ing-b fuerte" data-g="reintentar">Probar de nuevo</button>${link('salir','Cerrar sesión')}`);
   if(perfil)return caja(`<h2>Hola, ${h(perfil.nombre)}</h2><p>Tu cuenta está creada.</p><p>Número de jugador<br><strong style="font-size:26px">LC-${String(perfil.numero).padStart(5,'0')}</strong></p><p class="ing-nota">${h(user.email)}</p>${resultados}${link('salir','Cerrar sesión')}`);
-  return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
-    <button type="button" class="ing-b" data-g="dni">${borrador.leido?'Volver a escanear':'Escanear mi DNI'}</button>
-    <p class="ing-nota">${borrador.leido&&borrador.leido===borrador.dni?'Datos leídos de tu DNI. Revisá que estén bien.':libre?'Si no lo tenés a mano, escribí el número. Tu cuenta queda sin verificar y para jugar vas a tener que escanearlo.':'Es obligatorio: el documento se toma del código de tu DNI.'}</p>
+  const m=borrador.modo||'',ok=`<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>`;
+  const pie=`${error?`<div class="err">${h(error)}</div>`:''}`;
+  if(!m||(m==='dni'&&!borrador.leido))return`<div class="ing-form"><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
+    <div class="err" style="background:rgba(232,80,10,.12);color:inherit;border:1px solid var(--or,#E8500A)"><strong>Tenés que escanear tu documento.</strong> Tenelo a mano antes de seguir.</div>
+    <button type="button" class="ing-b fuerte" data-g="dni">Validar documentación</button>
+    <p class="ing-nota">Escaneá el código de barras del frente de tu DNI.</p>
+    <button type="button" class="ing-b" data-g="miarg">Verifico con Mi Argentina</button>
+    <p class="ing-nota">Si no tenés el DNI físico y lo tenés en la app Mi Argentina.</p>${pie}${link('salir','Cancelar')}</div>`;
+  if(m==='miarg')return`<form data-f="perfil" class="ing-form" novalidate><h2>Verifico con Mi Argentina</h2><p class="ing-nota">${h(user.email)}</p>
+    <p class="ing-nota">Escribí tus datos tal cual figuran en tu DNI de Mi Argentina. Tu cuenta queda <strong>pendiente de verificación</strong>: para jugar, el veedor escanea en la cancha el QR de tu DNI de Mi Argentina.</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
-    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="${libre?'Sin puntos':'Se completa al escanear'}"${libre?'':' readonly'} value="${h(borrador.dni)}">
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf-ok" style="width:auto;flex:none"${borrador.ok?' checked':''}><span>Acepto que La Caprichosa guarde mi nombre, documento y correo para anotarme en sus torneos. Puedo pedir que los borren escribiendo a lacaprichosagestion@gmail.com.</span></label>
-    ${error?`<div class="err">${h(error)}</div>`:''}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button>${link('salir','Cancelar')}</form>`;
+    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Sin puntos" value="${h(borrador.dni)}">
+    ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
+  return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
+    <button type="button" class="ing-b" data-g="dni">Volver a escanear</button>
+    <p class="ing-nota">Datos leídos de tu DNI. Revisá que estén bien.</p>
+    <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
+    <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" readonly value="${h(borrador.dni)}">
+    ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
 };
 C.boton=()=>`<button type="button" class="ing-b fuerte" data-g="google">Iniciar sesión con Google</button>${error?`<div class="err">${h(error)}</div>`:''}`;
 
@@ -579,7 +591,9 @@ document.addEventListener('click',e=>{
   const g=b.dataset.g;
   if(g==='google')location.href=B+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname.replace(/index\.html$/,''));
   if(g==='salir'){C.cerrar();error='';repintar()}
-  if(g==='dni')window.LEER_DNI(p=>{borrador.nombre=p.nombre.slice(0,80);borrador.dni=borrador.leido=p.dni;error='';repintar()});
+  if(g==='dni')window.LEER_DNI(p=>{borrador.modo='dni';borrador.nombre=p.nombre.slice(0,80);borrador.dni=borrador.leido=p.dni;error='';repintar()});
+  if(g==='miarg'){borrador.modo='miarg';if(borrador.leido){borrador.leido='';borrador.dni=''}error='';repintar()}
+  if(g==='modo0'){borrador.modo='';borrador.leido='';borrador.dni='';error='';repintar()}
   if(g==='reintentar'){estado='cargando';repintar();cargar()}
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='pf-nombre')borrador.nombre=t.value;if(t.id==='pf-dni')borrador.dni=t.value;if(t.id==='pf-ok')borrador.ok=t.checked});
@@ -591,12 +605,12 @@ document.addEventListener('submit',async e=>{
   const falla=t=>{error=t;repintar()};
   if(nombre.length<5||!nombre.includes(' '))return falla('Escribí tu nombre y apellido.');
   await verRegistro();
-  if(!libre&&borrador.leido!==dni)return falla('Tenés que escanear tu DNI.');
+  if(borrador.modo!=='miarg'&&borrador.leido!==dni)return falla('Tenés que escanear tu DNI.');
   if(!/^\d{7,9}$/.test(dni))return falla('Revisá el número de documento.');
   if(!borrador.ok)return falla('Tenés que aceptar para crear la cuenta.');
   enviando=true;
   try{
-    const r=await pedir('/rest/v1/perfiles',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({user_id:user.id,nombre,dni,correo:user.email,escaneado:borrador.leido===dni})});
+    const r=await pedir('/rest/v1/perfiles',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({user_id:user.id,nombre,dni,correo:user.email,escaneado:borrador.leido===dni,...(borrador.modo==='miarg'&&borrador.leido!==dni?{dni_via:'miarg'}:{})})});
     if(r.ok){error='';await cargar()}
     else{const j=await r.json().catch(()=>({}));
       falla(j.code==='23505'&&/dni/.test(j.message||'')?'Ese documento ya tiene una cuenta. Escribinos a lacaprichosagestion@gmail.com.':'No se pudo guardar. Probá de nuevo.')}
@@ -3486,7 +3500,7 @@ function misFirmas(){
 function vQRReal(){
   const p=PL[JUGADOR.id],n=S.team&&TEAMS[S.team]?.nombre,x=n&&proximos(n)[0];qrDibujado='';
   const foto=(extra('misAjustes',null)||{}).foto||p.foto,ini=String(p.nombre||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-  const imp=impedidoP(JUGADOR.id),hoy=new Date(),anio=hoy.getFullYear()+(hoy.getMonth()===11&&hoy.getDate()>=20?1:0);
+  const cu=window.CUENTA&&window.CUENTA.jugador(),sv=!!cu&&!cu.escaneado,imp=impedidoP(JUGADOR.id),hoy=new Date(),anio=hoy.getFullYear()+(hoy.getMonth()===11&&hoy.getDate()>=20?1:0);
   return`<h2>Mi QR</h2><p class="muted" style="margin:6px 0 14px">Mostráselo a la organización para firmar la planilla. Es el mismo en todos tus equipos y torneos.</p>
   <section class="cred" aria-label="Tu carnet para firmar la planilla">
     <div class="cred-top"><img src="logo-cabecera.png" alt="La Caprichosa"></div><div class="cred-line"></div>
@@ -3496,8 +3510,8 @@ function vQRReal(){
         <div class="cred-foto"><div>${foto&&/^data:image\/(jpeg|png|webp);base64,/.test(foto)?`<img src="${foto}" alt="">`:esc(ini)}</div><small>FOTO DEL JUGADOR</small></div>
         <div class="cred-dat"><div class="nom">${esc(p.nombre)}</div><div class="id">ID: ${esc(p.id)}</div>
           <p class="k">Equipo: ${n?esc(n):'Sin equipo'}</p>
-          <p class="k">Estado: ${imp?'<span class="bad">No habilitado</span>':'<span class="ok">Habilitado</span>'}</p>
-          <p class="sub">${imp?esc(imp.motivo||'Impedido por la organización'):'Firma de planilla'}</p></div>
+          <p class="k">Estado: ${imp||sv?'<span class="bad">No habilitado</span>':'<span class="ok">Habilitado</span>'}</p>
+          <p class="sub">${imp?esc(imp.motivo||'Impedido por la organización'):sv?(cu.dni_via==='miarg'?'Falta verificar el DNI: mostrale al veedor el QR de tu DNI de Mi Argentina':'Falta verificar el DNI: escanealo desde tu Ficha'):'Firma de planilla'}</p></div>
       </div>
       <p class="cred-qrt">ESCANEAR PARA FIRMA DE PLANILLA</p>
       <div class="cred-qr"><div class="qr" id="qrreal"><p class="muted">Cargando tu código…</p></div></div>
