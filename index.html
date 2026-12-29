@@ -439,6 +439,25 @@ async function equiposPorPartes(){
   const E={...P.equipos};let h=EH;L.forEach(x=>{if(x.datos==null)delete E[x.nombre];else E[x.nombre]=x.datos;const t=Date.parse(x.actualizado);if(t>h)h=t});
   return{E,h};
 }
+/* fechas y cruces del año: con una copia ya guardada, se piden solo los que cambiaron (tabla fixture_cambios: una fila por fecha o cruce con su versión última y su lugar en la lista) */
+let fxNueva=null;
+async function fixturePorPartes(){
+  let FH=null;try{FH=JSON.parse(localStorage.getItem('fxHasta'))}catch(e){}const B=P.fixture;
+  if(typeof FH!=='number'||!B||!Array.isArray(B.f)||!Array.isArray(B.c))return null;
+  const d=new Date(FH-EQ_MARGEN).toISOString(),L=[];
+  for(let off=0;;off+=1000){const p=await pedir('fixture_cambios?select=id,datos,pos,actualizado&order=actualizado,id&limit=1000&offset='+off+'&actualizado=gt.'+encodeURIComponent(d));if(!Array.isArray(p))throw 0;L.push(...p);if(p.length<1000)break}
+  const M={f:new Map(),c:new Map()};B.f.forEach((x,i)=>M.f.set(String(x&&x.id),[i,x]));B.c.forEach((x,i)=>M.c.set(String(x&&x.id),[i,x]));
+  if(M.f.size!==B.f.length||M.c.size!==B.c.length)return null;
+  let meta=null,h=FH;
+  for(const x of L){const t=Date.parse(x.actualizado);if(t>h)h=t;
+    if(x.id==='meta'){meta=x.datos;continue}
+    const T=M[x.id.slice(0,1)];if(!T||x.id[1]!==':')return null;const id=x.id.slice(2);
+    if(x.datos==null)T.delete(id);else if(typeof x.pos!=='number')return null;else T.set(id,[x.pos,x.datos])}
+  const lista=T=>{const a=[...T.values()].sort((p,q)=>p[0]-q[0]);return a.every((p,i)=>p[0]===i)?a.map(p=>p[1]):null};
+  const f=lista(M.f),c=lista(M.c);if(!f||!c)return null;
+  let base={...B};if(meta){const{nf,nc,...resto}=meta;if(nf!==f.length||nc!==c.length)return null;base=resto}
+  return{F:{...base,f,c,r:{}},h};
+}
 async function pedirPub(){
   const H=await pedir('publico?select=clave,actualizado');let V={};try{V=JSON.parse(localStorage.getItem('pubVer'))||{}}catch(e){}
   let bajar=H.filter(h=>V[h.clave]!==h.actualizado||!(h.clave in P)).map(h=>h.clave),EQ=null;eqNueva=null;
@@ -447,25 +466,31 @@ async function pedirPub(){
     if(EQ){bajar=bajar.filter(k=>k!=='equipos');eqNueva=EQ.h}
     else try{const m=await pedir('equipos_cambios?select=actualizado&order=actualizado.desc&limit=1');if(Array.isArray(m))eqNueva=m.length?Date.parse(m[0].actualizado):0}catch(e){}
   }
+  let FXP=null;fxNueva=null;
+  if(bajar.includes('fixture')){
+    try{FXP=await fixturePorPartes()}catch(e){FXP=null}
+    if(FXP){bajar=bajar.filter(k=>k!=='fixture');fxNueva=FXP.h}
+    else try{const m=await pedir('fixture_cambios?select=actualizado&order=actualizado.desc&limit=1');if(Array.isArray(m))fxNueva=m.length?Date.parse(m[0].actualizado):0}catch(e){}
+  }
   const F=bajar.length?await pedir('publico?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')'):[];
   pubNueva=Object.fromEntries(H.map(h=>[h.clave,(F.find(x=>x.clave===h.clave)||h).actualizado]));
-  return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:h.clave==='equipos'&&EQ?EQ.E:P[h.clave]]})),igual:!F.length&&!EQ};
+  return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:h.clave==='equipos'&&EQ?EQ.E:h.clave==='fixture'&&FXP?FXP.F:P[h.clave]]})),igual:!F.length&&!EQ&&!FXP};
 }
-const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva));if(eqNueva!=null)localStorage.setItem('eqHasta',JSON.stringify(eqNueva))}catch(e){}};
+const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva));if(eqNueva!=null)localStorage.setItem('eqHasta',JSON.stringify(eqNueva));if(fxNueva!=null)localStorage.setItem('fxHasta',JSON.stringify(fxNueva))}catch(e){}};
 function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub(),window.RES?window.RES.bajar().catch(()=>[]):[]]).then(([torneos,equipos,pub,rc])=>{
   window.BASE_OK=true;/* la tabla vieja 'torneos' ya casi no se usa: alcanza con que la base nueva traiga torneos */
   if(!guarda||!torneos.length&&!(pub.q.torneos||[]).length)return;
-  const n={torneos,equipos},q=pub.q;
-  if(canon(n)===canon(D)&&(pub.igual||canon(q)===canon(P))){marcarPub();if(rc.length)ponerRes();return}
-  localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',JSON.stringify(q));
-  if(localStorage.getItem('remotoPub')!==JSON.stringify(q))return;
+  /* se comparan solo los datos que se bajaron de nuevo: los demás son el mismo objeto de antes */
+  const n={torneos,equipos},q=pub.q,mismoN=canon(n)===canon(D),cam=pub.igual?new Set():new Set([...new Set([...Object.keys(q),...Object.keys(P)])].filter(k=>q[k]!==P[k]&&canon(q[k])!==canon(P[k])));
+  if(mismoN&&!cam.size){marcarPub();if(rc.length)ponerRes(rc);return}
+  const tq=JSON.stringify(q);localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',tq);
+  if(localStorage.getItem('remotoPub')!==tq)return;
   marcarPub();
   /* si solo cambiaron las noticias se redibuja en el lugar */
-  const sin=o=>canon({...o,noticias:0}),soloNoticias=!rc.length&&canon(n)===canon(D)&&sin(q)===sin(P);
+  const soloNoticias=!rc.length&&mismoN&&[...cam].every(k=>k==='noticias');
   if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
   /* noticias y fixture se cambian en el lugar; solo un cambio de torneos o equipos vuelve a cargar la página */
-  const base=o=>canon({...o,noticias:0,fixture:0});
-  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=rc.length>0||canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(unirArch(q.archivo,conRes(q.fixture)))||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
+  if(mismoN&&[...cam].every(k=>k==='noticias'||k==='fixture')&&window.ponerFixture&&window.ponerNoticias){const fx=rc.length>0||cam.has('fixture');P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));clearTimeout(fxPend);fxPend=null;escribirFixture(q.archivo,q.fixture);if(fx)window.ponerFixture();window.ponerNoticias(L);return}
   recargar();
 }).catch(()=>{});}
 /* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
@@ -479,7 +504,32 @@ function recargar(){
 }
 addEventListener('load',()=>{let y=0;try{y=+sessionStorage.getItem('volverY');sessionStorage.removeItem('volverY')}catch(e){}if(y)setTimeout(()=>scrollTo(0,y),100)});
 /* solo cambiaron resultados: se vuelve a armar el fixture en el lugar, sin bajar nada más */
-function ponerRes(){try{localStorage.setItem('fixture',JSON.stringify(visible(unirArch(P.archivo,conRes(P.fixture)))||{f:[],c:[],r:{},n:1}))}catch(e){}if(window.ponerFixture)window.ponerFixture()}
+/* el archivo (2024-2026) no cambia en un día de partidos: se pasa a texto una sola vez y se reusa */
+const FXA={a:null};
+function textoFixture(A,G){
+  const V=visible(unirArch(A,G))||{f:[],c:[],r:{},n:1};
+  if(!A||!A.f||!G)return JSON.stringify(V);
+  if(FXA.a!==A){FXA.a=A;FXA.ok=!A.f.some(f=>f.oculta);if(FXA.ok){const q=x=>JSON.stringify(x).slice(1,-1);FXA.f=q(A.f);FXA.c=q(A.c||[]);FXA.r=q(A.r||{});FXA.fi=new Set(A.f.map(x=>x.id));FXA.ci=new Set((A.c||[]).map(x=>x.id))}}
+  const gf=G.f||[],gc=G.c||[];
+  if(!FXA.ok||gf.some(x=>FXA.fi.has(x.id))||gc.some(x=>FXA.ci.has(x.id)))return JSON.stringify(V);
+  const{f,c,r,...resto}=visible({...G,f:gf,c:gc}),q=x=>JSON.stringify(x).slice(1,-1),j=(a,b)=>a&&b?a+','+b:a||b,o=q(resto);
+  return'{'+(o?o+',':'')+'"f":['+j(FXA.f,q(f||[]))+'],"c":['+j(FXA.c,q(c||[]))+'],"r":{'+j(FXA.r,q(r||{}))+'}}'}
+/* guarda el fixture armado y deja el objeto listo, así la pantalla no vuelve a leer todo el texto */
+function escribirFixture(A,F){const G=conRes(F),t=textoFixture(A,G);localStorage.setItem('fixture',t);window.__FXCnuevo={s:localStorage.getItem('fixture'),v:visible(unirArch(A,G))||{f:[],c:[],r:{},n:1}}}
+let fxPend=null;
+function guardarFixture(){clearTimeout(fxPend);fxPend=null;try{const X=window.__FXC,ad=X&&X.adelante;escribirFixture(P.archivo,P.fixture);if(ad){X.s=localStorage.getItem('fixture');X.adelante=false;window.__FXCnuevo=null}}catch(e){}}
+addEventListener('pagehide',()=>{if(fxPend)guardarFixture()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&fxPend)guardarFixture()});
+/* solo cambiaron resultados: se cambian esos partidos en el fixture que ya está en memoria y se redibuja.
+   La copia guardada se pone al día al salir de la app o a los 5 minutos sin cambios (y al abrir la app se vuelve a armar igual) */
+function ponerRes(ids){
+  const X=window.__FXC;
+  if(ids&&ids.length&&X&&X.v&&X.v.r&&window.ponerResultados&&X.s===localStorage.getItem('fixture')){
+    const R=(conRes(P.fixture)||{}).r||{},A=(P.archivo&&P.archivo.r)||{};
+    ids.forEach(id=>{const v=id in R?R[id]:A[id];if(v===undefined)delete X.v.r[id];else X.v.r[id]=v});
+    X.adelante=true;
+    if(window.ponerResultados(ids)){clearTimeout(fxPend);fxPend=setTimeout(guardarFixture,300000);return}
+  }
+  guardarFixture();if(window.ponerFixture)window.ponerFixture()}
 /* cada 4 segundos, en un solo pedido: la hora del último cambio de cada dato y los partidos que cambiaron.
    Baja un dato entero nada más si cambió; de los resultados vienen solo los partidos nuevos */
 let marca=null;
@@ -488,7 +538,7 @@ async function novedades(){
   try{const d=window.RES&&window.RES.desde(),N=await pedir('rpc/novedades'+(d?'?p_desde='+encodeURIComponent(d):''));
     const m=(N.p||[]).map(x=>x.clave+x.actualizado).join('|'),rc=d&&Array.isArray(N.r)?window.RES.aplicar(N.r):[];
     if(m!==marca||(N.r||[]).length>=500){const primera=marca===null;marca=m;if(!primera){traer();return}}
-    if(rc.length)ponerRes()}catch(e){}
+    if(rc.length)ponerRes(rc)}catch(e){}
 }
 traer();novedades();setInterval(novedades,4000);
 pedir('rpc/posiciones').then(L=>{const v=JSON.stringify(Object.fromEntries(L.map(x=>[x.lc,x.posicion])));if(v===localStorage.getItem('posiciones'))return;localStorage.setItem('posiciones',v);try{render()}catch(e){}}).catch(()=>{});addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
@@ -566,7 +616,9 @@ C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
 /* para ver si el veedor ya lo firmó: baja solo los partidos que cambiaron; las fechas y cruces ya están guardados */
-C.fixture=async()=>{await window.RES.bajar();let P={};try{P=JSON.parse(localStorage.getItem('remotoPub'))||{}}catch(e){}return P.fixture?window.fechasVisibles(window.RES.unir(P.fixture)):null};
+/* la copia de lo público (con el archivo y los equipos) se lee de nuevo solo si cambió */
+let pubTxt=null,pubObj={};
+C.fixture=async()=>{await window.RES.bajar();const t=localStorage.getItem('remotoPub');if(t!==pubTxt){pubTxt=t;try{pubObj=JSON.parse(t)||{}}catch(e){pubObj={}}}const P=pubObj;return P.fixture?window.fechasVisibles(window.RES.unir(P.fixture)):null};
 /* el nombre y apellido no se cambian solos: el pedido lo aprueba el dueño o el encargado */
 C.pedirNombre=async nombre=>{await enviar('rpc/pedir_cambio_nombre',{p_nombre:nombre});await C.refrescar()};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};
@@ -3197,23 +3249,38 @@ window.ponerFixture=()=>{
 };
 function redibujar(){const y=scrollY;try{render()}catch(e){console.error(e);Object.assign(S,{pm:null,sub:null});render()}scrollTo(0,y)}
 /* el fixture leído una sola vez, con índices por fecha: se vuelve a leer solo si cambió */
-function fixC(){const FXC=window.__FXC||(window.__FXC={s:undefined,v:null,fm:new Map(),cf:new Map()});const s=localStorage.getItem('fixture');if(s===FXC.s)return FXC;FXC.s=s;let v=null;try{v=JSON.parse(s)}catch(e){}FXC.v=v;
+function fixC(){const FXC=window.__FXC||(window.__FXC={s:undefined,v:null,fm:new Map(),cf:new Map()});const s=localStorage.getItem('fixture');if(s===FXC.s)return FXC;FXC.s=s;let v=null;const N=window.__FXCnuevo;window.__FXCnuevo=null;FXC.adelante=false;if(N&&N.s===s)v=N.v;else try{v=JSON.parse(s)}catch(e){}FXC.v=v;
   FXC.fm=new Map(((v&&v.f)||[]).map(f=>[f.id,f]));const cf=new Map();((v&&v.c)||[]).forEach(c=>{const L=cf.get(c.f);L?L.push(c):cf.set(c.f,[c])});FXC.cf=cf;return FXC}
+/* un partido del fixture con su resultado (lo usan el armado completo y el de un solo partido) */
+function armarPartido(f,n,i,c,r){
+  let gl=null,gv=null;
+  if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
+  else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
+  return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,nj:!!c.nj,gl,gv,rj:r&&(r.ok||r.vivo)?[c.home,c.away].map(t=>todos(t).filter(p=>/r/.test((r.t||{})[p]||'')).length):null,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null,yt:c.yt};
+}
+function sumarFirmas(f,c,G){const p=((G.r||{})[c.id]||{}).pres;if(!f||!p)return;const F=FIRMAS[f.t]=FIRMAS[f.t]||{};Object.keys(p).forEach(x=>{if(p[x])F[x]=(F[x]||0)+1})}
+/* cambió el resultado de algunos partidos (el fixture en memoria ya los tiene): se rearma solo cada uno, sin leer de nuevo todas las temporadas */
+window.ponerResultados=ids=>{
+  const X=window.__FXC,G=X&&X.v;if(!G)return false;
+  const pos=new Map();
+  for(const t of Object.keys(FIX))FIX[t].forEach(F=>{if(F.pil&&F.fid)F.partidos.forEach((m,i)=>pos.set(m.id,[t,F,i]))});
+  const tor=new Set();
+  for(const id of ids){const p=pos.get(id);if(!p)continue;const[t,F,i]=p,f=X.fm.get(F.fid),c=(X.cf.get(F.fid)||[])[i];
+    if(!f||!c||c.id!==id)return false;
+    delete S.plan[mk3(t,F.n,i)];F.partidos[i]=armarPartido(f,F.n,i,c,(G.r||{})[id]);tor.add(f.t)}
+  tor.forEach(t=>{delete FIRMAS[t];G.f.forEach(f=>{if(f.t===t)(X.cf.get(f.id)||[]).forEach(c=>sumarFirmas(f,c,G))})});
+  redibujar();return true;
+};
 function cargarPiloto(){
   try{syncT((JSON.parse(localStorage.getItem('torneos'))||[]).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]})))}catch(e){}
   const X=fixC(),G=X.v;
   if(!G)return;
   Object.keys(FIRMAS).forEach(k=>delete FIRMAS[k]);
-  (G.c||[]).forEach(c=>{const f=X.fm.get(c.f),p=((G.r||{})[c.id]||{}).pres;if(!f||!p)return;const F=FIRMAS[f.t]=FIRMAS[f.t]||{};Object.keys(p).forEach(x=>{if(p[x])F[x]=(F[x]||0)+1})});
+  (G.c||[]).forEach(c=>sumarFirmas(X.fm.get(c.f),c,G));
   G.f.forEach(f=>{
     const C=X.cf.get(f.id)||[];if(!C.length||!FIX[f.t])return;
     const n=FIX[f.t].length+1,[y,mm,d]=f.d.split('-').map(Number);
-    FIX[f.t].push({pil:true,n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>{
-      const r=(G.r||{})[c.id];let gl=null,gv=null;
-      if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
-      else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
-      return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,nj:!!c.nj,gl,gv,rj:r&&(r.ok||r.vivo)?[c.home,c.away].map(t=>todos(t).filter(p=>/r/.test((r.t||{})[p]||'')).length):null,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null,yt:c.yt};
-    })});
+    FIX[f.t].push({pil:true,fid:f.id,n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>armarPartido(f,n,i,c,(G.r||{})[c.id]))});
   });
 }
 
