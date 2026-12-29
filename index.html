@@ -418,7 +418,7 @@ Object.entries(P.equipos||{}).forEach(([n,e])=>{E[n]={...E[n],...e};if(!e.roster
 window.LIMPIA=true;window.FIJA=F;
 /* las fechas que Gestión todavía no publicó (ojito) no se muestran */
 const visible=window.fechasVisibles=G=>{if(!G||!G.f)return G;const oc=new Set(G.f.filter(f=>f.oculta).map(f=>f.id));return oc.size?{...G,f:G.f.filter(f=>!oc.has(f.id)),c:(G.c||[]).filter(c=>!oc.has(c.f))}:G};
-try{localStorage.setItem('fixture',JSON.stringify(visible(P.fixture)||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''))}catch(e){}
+try{localStorage.setItem('fixture',JSON.stringify(visible(P.fixture)||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''));localStorage.setItem('listas',JSON.stringify(P.listas||{}))}catch(e){}
 let guarda=false;try{localStorage.setItem('torneos',JSON.stringify(T));localStorage.setItem('equipos',JSON.stringify(E));guarda=true}catch(e){}
 const pedir=r=>fetch(URL_BASE+r,{headers:{apikey:CLAVE}}).then(x=>{if(!x.ok)throw 0;return x.json()});
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
@@ -1636,7 +1636,11 @@ function equiposImp(pid){
    la planilla no dice de qué lado jugó cada uno, así que sin mirar el plantel también sumaba la copa del rival */
 const enPlantel=(p,team)=>(ROSTER[team]||[]).includes(p)||(EX[team]||[]).includes(p);
 const jugoCon=(p,team,tId)=>enPlantel(p,team)&&jugoT(p,team,tId);
-const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||jugoCon(p,c.team,c.hid)})};
+/* listas de buena fe de Todo Torneos: quién estaba anotado en cada equipo de cada torneo viejo, aunque no haya planilla */
+let LISTAS_=null,LPID_=null;const listas=()=>LISTAS_||(LISTAS_=(()=>{try{return JSON.parse(localStorage.getItem('listas'))||{}}catch(e){return{}}})());
+const listadoEn=p=>{if(!LPID_){LPID_={};const X=listas();Object.keys(TEAMS).forEach(k=>{const T=TEAMS[k],m=/^h(\d+)[a-z]/.exec(String(T.torneo||''));if(!m)return;const L=(X[m[1]]||{})[T.nombre];if(L)L.forEach(v=>{const q=typeof v==='number'?'J-T'+v:v;(LPID_[q]=LPID_[q]||[]).push(k)})})}return LPID_[p]||[]};
+const enLista=(p,team)=>listadoEn(p).includes(team);
+const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||enLista(p,c.team)||jugoCon(p,c.team,c.hid)})};
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
 const enJuego='<span class="pill ok" style="font-size:11px;padding:2px 8px">● Torneo en juego</span>';
 const historial=L=>L.length?`<section class="card"><h3>Historial</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.torneo)} · ${esc(r.fmt)}</strong><small>${esc(r.eq)}${r.tit?' · 🏆 '+esc(r.tit):''}</small></div><div class="amt" style="font:600 13px DIN,sans-serif">${r.pj} PJ · ${r.g} ${r.g===1?'gol':'goles'}</div></li>`).join('')}</ul></section>`:'';
@@ -1646,7 +1650,7 @@ const cuentaDe=(pid,team,tId)=>{let pj=0,g=0,a=0,r=0;(FIX[tId]||[]).forEach(F=>F
 /* torneo en juego + historial, una fila por equipo y torneo */
 /* los que vinieron del reporte ahora también tienen planillas: se muestran todos sus torneos, no solo los de la temporada del reporte */
 function filasDe(pid){
-  const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),I=equiposImp(pid),jugados=demo?[]:NUEVOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).filter(k=>TEAMS[k]&&B.some(x=>x.n===TEAMS[k].nombre)&&jugoT(pid,k,TEAMS[k].torneo)),EQ=[...new Set((demo?JUGADOR.equipos:(P.teams||[]).concat(I)).concat(ex,jugados))];
+  const demo=pid==='J-000123',P=PL[pid],B=bajasDe(pid),ex=B.map(x=>x.ids[0]).filter(t=>t&&!(P.teams||[]).includes(t)),I=equiposImp(pid).concat(listadoEn(pid)),jugados=demo?[]:NUEVOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).filter(k=>TEAMS[k]&&B.some(x=>x.n===TEAMS[k].nombre)&&jugoT(pid,k,TEAMS[k].torneo)),EQ=[...new Set((demo?JUGADOR.equipos:(P.teams||[]).concat(I)).concat(ex,jugados))];
   const act=EQ.filter(t=>TEAMS[t]).map(t=>{const to=torneo(TEAMS[t].torneo),c=cuentaDe(pid,t,to.id);
     const fin=terminado(to),campeon=fin&&S.champs.some(x=>x.hid===to.id&&x.team===t&&(I.includes(t)||jugoCon(pid,t,to.id)));
     return{anio:to.anio||2026,torneo:fin?'Terminado':'En juego',tit:campeon?'Campeón':undefined,org:to.org,fmt:to.nombre,team:t,eq:TEAMS[t].nombre+(B.some(x=>x.n===TEAMS[t].nombre)&&!(P.teams||[]).includes(t)?' · baja el '+B.find(x=>x.n===TEAMS[t].nombre).f:''),pj:(demo?JUGADAS:0)+c.pj,g:((demo&&GOLES_ACT[t])||0)+c.g,a:c.a,r:c.r,act:!fin}});
