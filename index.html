@@ -286,23 +286,28 @@ details.movs summary::after{margin-left:0;font-size:22px}details.movs[open] summ
 .pos td:first-child{padding-right:4px!important}
 .pos td:first-child button{line-height:1.25}
 .card:has(>table.pos){padding-left:8px;padding-right:8px}
-.vitrina{aspect-ratio:5/3;display:flex;flex-direction:column;border:9px solid #3b2012;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 2px,transparent 2px 13px),linear-gradient(180deg,#8a5329,#5a3117);box-shadow:inset 0 0 28px rgba(0,0,0,.65);position:relative}
+.vitrina{display:flex;flex-direction:column;border:9px solid #3b2012;border-radius:12px;overflow:hidden;background:repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 2px,transparent 2px 13px),linear-gradient(180deg,#8a5329,#5a3117);box-shadow:inset 0 0 28px rgba(0,0,0,.65);position:relative}
 .vitrina::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 45% 75% at 50% 0%,rgba(255,230,170,.55),transparent 70%),linear-gradient(115deg,transparent 18%,rgba(255,255,255,.10) 24%,transparent 34%,transparent 68%,rgba(255,255,255,.07) 74%,transparent 80%);pointer-events:none}
-.vit-copas{flex:1;display:flex;align-items:flex-end;gap:14px;overflow-x:auto;padding:8px 12px 0;position:relative}
-.vit-copas>:first-child{margin-left:auto}.vit-copas>:last-child{margin-right:auto}
-.vit-copa{flex:none;display:flex;flex-direction:column;align-items:center}
+
+
+
+.vit-fila{display:grid;grid-template-columns:repeat(var(--n),minmax(0,96px));justify-content:center;gap:8px;padding:1.5cm 12px 0;position:relative}
+.vit-copa{display:flex;justify-content:center;align-items:flex-end}
+.vit-pie{display:grid;grid-template-columns:repeat(var(--n),minmax(0,96px));justify-content:center;gap:8px;padding:10px 12px;background:rgba(30,14,6,.55);position:relative}
+.vit-pie button{font-size:12px!important}
+.vit-vacia{padding:1.5cm 12px 22px;margin:0;color:#f3dcc0;position:relative}
 .vit-estante{height:9px;background:linear-gradient(180deg,rgba(220,245,240,.85),rgba(150,200,195,.45));box-shadow:0 7px 12px rgba(0,0,0,.45);position:relative}
-.vit-pie{display:flex;justify-content:center;gap:14px;overflow-x:auto;padding:10px 12px;background:rgba(30,14,6,.55);min-height:50px;position:relative}
-.vit-pie button{all:unset;cursor:pointer;flex:none;width:96px;box-sizing:border-box;text-align:center;padding:6px 0;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:rgba(20,21,28,.85);color:#fff;font-size:13px;font-weight:700}
+
+.vit-pie button{all:unset;cursor:pointer;box-sizing:border-box;width:100%;text-align:center;padding:6px 2px;line-height:1.15;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:rgba(20,21,28,.85);color:#fff;font-size:13px;font-weight:700}
 .vit-pie button:focus-visible{outline:2px solid var(--or)}
 .vit-tit{background:linear-gradient(100deg,#14151c 0%,#2a2430 50%,#6b3418 100%);color:#fff;border-radius:12px;padding:12px;margin:0 0 10px}
 .plg{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-radius:12px;padding:14px;margin:0 0 8px;font:inherit;font-size:18px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(100deg,#14151c 0%,#2a2430 50%,#6b3418 100%)}
 .plg small{font-size:13px;font-weight:400}
 .plg.sub{width:calc(100% - 14px);margin-left:14px;font-size:16px;padding:11px 14px;background:var(--card,#1a1c23);border:1px solid rgba(255,255,255,.14)}
 .plg-l{margin-left:14px}
-.vit-copas{gap:8px!important}.vit-pie{gap:8px!important}
-.vit-copa,.vit-pie button,.vit-pie>span{flex:1 1 0!important;min-width:40px;max-width:96px;width:auto!important}
-.vit-copa{display:flex;justify-content:center}.vit-copa svg{width:100%;max-width:78px;height:auto}
+
+
+.vit-copa svg{width:100%;max-width:78px;height:auto}
 .vit-copa.chica svg{width:66%;max-width:52px}
 .seg.eqt button{font-size:14px;line-height:1.2;display:flex;align-items:center;justify-content:center}
 #app button.team.selt{background:linear-gradient(100deg,#14151c 0%,#2a2430 50%,#6b3418 100%);color:#fff}#app .selt small{color:#ffffffc0}
@@ -2554,8 +2559,11 @@ const svgAsc=()=>`<svg viewBox="0 0 100 112" width="78" height="88" aria-hidden=
 const TROFEO_LIB='<svg viewBox="0 0 100 112" width="78" height="88" aria-hidden="true"><image href="trofeo-libertadores.png" width="100" height="112" preserveAspectRatio="xMidYMax meet"/></svg>';
 const TROFEO_ARG='<svg viewBox="0 0 100 112" width="78" height="88" aria-hidden="true"><image href="trofeo-argentina.png" width="100" height="112" preserveAspectRatio="xMidYMax meet"/></svg>';
 const TROFEOS={liber:['Copa Libertadores',()=>TROFEO_LIB],arg:['Copa Argentina',()=>TROFEO_ARG],liga:['Copa del torneo',()=>COPA_SVG],oro:['Copa de Oro',()=>COPA_SVG],plata:['Copa de Plata',()=>svgCopa('plateada',['#59636e','#ffffff','#b9c4cf','#454e58'])],asc:['Trofeo de ascenso',svgAsc],bronce:['Copa de Bronce',()=>svgCopa('bronce',['#7a4a22','#f3c8a0','#cd8a52','#5e3a1c'])],desafio:['Copa de Desafío',()=>svgCopa('bronce',['#7a4a22','#f3c8a0','#cd8a52','#5e3a1c'])]};
+/* la vitrina se arma en estantes de 5 copas; cada copa queda arriba de su botón */
 function vitrina(C){
-  return`<div class="vitrina"><div class="vit-copas">${C.map(c=>{const k=TROFEOS[c.k]?c.k:'liga';return`<div class="vit-copa${k==='liga'||k==='liber'||k==='arg'?'':' chica'}" role="img" aria-label="${TROFEOS[k][0]}: ${esc(c.t)}">${TROFEOS[k][1]()}</div>`}).join('')||'<p style="margin:0 auto 22px;color:#f3dcc0">Todavía sin títulos.</p>'}</div><div class="vit-estante"></div><div class="vit-pie">${C.map(c=>c.hid?`<button type="button" data-a="copa" data-v="${c.hid}" aria-label="Ver torneo: ${esc(c.t)}">Ver torneo</button>`:'<span></span>').join('')}</div></div>`;
+  if(!C.length)return`<div class="vitrina"><p class="vit-vacia">Todavía sin títulos.</p><div class="vit-estante"></div></div>`;
+  const E=[];for(let i=0;i<C.length;i+=5)E.push(C.slice(i,i+5));
+  return`<div class="vitrina">${E.map(F=>`<div class="vit-fila" style="--n:${F.length}">${F.map(c=>{const k=TROFEOS[c.k]?c.k:'liga';return`<div class="vit-copa${k==='liga'||k==='liber'||k==='arg'?'':' chica'}" role="img" aria-label="${TROFEOS[k][0]}: ${esc(c.t)}">${TROFEOS[k][1]()}</div>`}).join('')}</div><div class="vit-estante"></div><div class="vit-pie" style="--n:${F.length}">${F.map(c=>c.hid?`<button type="button" data-a="copa" data-v="${c.hid}" aria-label="Ver torneo: ${esc(c.t)}">Ver torneo</button>`:'<span></span>').join('')}</div>`).join('')}</div>`;
 }
 /* glosario: cuenta a quienes firmaron planilla en partidos cargados del equipo */
 function glosario(P){
