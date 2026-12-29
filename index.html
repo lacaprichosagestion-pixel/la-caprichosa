@@ -1466,10 +1466,10 @@ const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours
 const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
 /* jornadas avisadas de los torneos favoritos: entran como una noticia más, solo para quien los sigue */
 function jornadasAvisadas(){
-  let G=null;try{G=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
+  const XC=fixC(),G=XC.v;
   if(!G||!G.f)return[];
   const mios=new Set(favoritos().flatMap(grupoCopa));
-  return G.f.filter(f=>f.aviso&&!f.oculta&&mios.has(f.t)&&(G.c||[]).some(c=>c.f===f.id)).map(f=>({id:'jornada-'+f.id+'-'+f.aviso,ts:f.aviso,t:'📅 Jornada cargada',c:`Ya está ${f.n} de ${(torneo(f.t)||{}).nombre||'tu torneo'}. Mirá día, hora y cancha.`}));
+  return G.f.filter(f=>f.aviso&&!f.oculta&&mios.has(f.t)&&XC.cf.has(f.id)).map(f=>({id:'jornada-'+f.id+'-'+f.aviso,ts:f.aviso,t:'📅 Jornada cargada',c:`Ya está ${f.n} de ${(torneo(f.t)||{}).nombre||'tu torneo'}. Mirá día, hora y cancha.`}));
 }
 const noticias=()=>{const J=jornadasAvisadas().filter(noticiaVigente).sort((a,b)=>b.ts-a.ts),L=(S.news||[]).filter(noticiaVigente);
   J.reverse().forEach(j=>{const i=L.findIndex(n=>!n.ts||n.ts<j.ts);L.splice(i<0?L.length:i,0,j)});return L};
@@ -2801,7 +2801,7 @@ function applyOrg(){
 
 /* cada partido cargado deja en la cuenta de los dos equipos el valor del partido. Sale del fixture: si se borra o se corrige, la cuenta acompaña */
 function cargos(){
-  let X=null;try{X=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
+  const XC=fixC(),X=XC.v;
   if(!S||!S.movs)return;
   const M=S.movs.filter(m=>!m.cx);
   /* inscripción entera, apenas el equipo queda anotado. Las que entraron por la app ya tienen su cargo */
@@ -2815,7 +2815,7 @@ function cargos(){
   TORNEOS.concat(NUEVOS).forEach(to=>{const g=+to.garantia||0;if(!g||to.de||/Ejemplo/.test(to.nombre))return;
     to.equipos.forEach((n,i)=>{const t=tid(to,i);if(!TEAMS[t]||(!NUEVOS.includes(to)&&i<(ORIG[to.id]??0)))return;
       const a=(to.alta||{})[n];M.push({team:t,fecha:fshort(a?new Date(a+'T12:00:00'):today),concepto:`Garantía · ${to.nombre}`,monto:-g,cx:`g-${to.id}-${i}`})})});
-  ((X&&X.c)||[]).forEach(c=>{const f=X.f.find(f=>f.id===c.f),to=torneo(c.t);if(!f||!to||(/Ejemplo/.test(to.nombre)&&/^demo/.test(c.id)))return;
+  ((X&&X.c)||[]).forEach(c=>{const f=XC.fm.get(c.f),to=torneo(c.t);if(!f||!to||(/Ejemplo/.test(to.nombre)&&/^demo/.test(c.id)))return;
     const p=+c.p||+to.precio||0;if(!p)return;
     const rr=((X.r||{})[c.id])||{},falto=rr.ok&&rr.np;[c.home,c.away].forEach(t=>{if(TEAMS[t]&&(!falto||t===falto))M.push({team:t,fecha:fshort(new Date(c.d+'T12:00:00')),concepto:`Partido · ${f.n}${falto?' (no se presentó)':''}`,monto:-p,cx:c.id})})});
   S.movs=M;
@@ -3166,14 +3166,17 @@ window.ponerFixture=()=>{
   cargarPiloto();if(abierto)S.pm=clave().find(x=>x.id===abierto)?.k||null;redibujar();
 };
 function redibujar(){const y=scrollY;try{render()}catch(e){console.error(e);Object.assign(S,{pm:null,sub:null});render()}scrollTo(0,y)}
+/* el fixture leído una sola vez, con índices por fecha: se vuelve a leer solo si cambió */
+function fixC(){const FXC=window.__FXC||(window.__FXC={s:undefined,v:null,fm:new Map(),cf:new Map()});const s=localStorage.getItem('fixture');if(s===FXC.s)return FXC;FXC.s=s;let v=null;try{v=JSON.parse(s)}catch(e){}FXC.v=v;
+  FXC.fm=new Map(((v&&v.f)||[]).map(f=>[f.id,f]));const cf=new Map();((v&&v.c)||[]).forEach(c=>{const L=cf.get(c.f);L?L.push(c):cf.set(c.f,[c])});FXC.cf=cf;return FXC}
 function cargarPiloto(){
   try{syncT((JSON.parse(localStorage.getItem('torneos'))||[]).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]})))}catch(e){}
-  let G=null;try{G=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
+  const X=fixC(),G=X.v;
   if(!G)return;
   Object.keys(FIRMAS).forEach(k=>delete FIRMAS[k]);
-  (G.c||[]).forEach(c=>{const f=G.f.find(f=>f.id===c.f),p=((G.r||{})[c.id]||{}).pres;if(!f||!p)return;const F=FIRMAS[f.t]=FIRMAS[f.t]||{};Object.keys(p).forEach(x=>{if(p[x])F[x]=(F[x]||0)+1})});
+  (G.c||[]).forEach(c=>{const f=X.fm.get(c.f),p=((G.r||{})[c.id]||{}).pres;if(!f||!p)return;const F=FIRMAS[f.t]=FIRMAS[f.t]||{};Object.keys(p).forEach(x=>{if(p[x])F[x]=(F[x]||0)+1})});
   G.f.forEach(f=>{
-    const C=G.c.filter(c=>c.f===f.id);if(!C.length||!FIX[f.t])return;
+    const C=X.cf.get(f.id)||[];if(!C.length||!FIX[f.t])return;
     const n=FIX[f.t].length+1,[y,mm,d]=f.d.split('-').map(Number);
     FIX[f.t].push({pil:true,n,fecha:new Date(y,mm-1,d),nombre:f.n,fase:f.fase||'g',partidos:C.map((c,i)=>{
       const r=(G.r||{})[c.id];let gl=null,gv=null;
