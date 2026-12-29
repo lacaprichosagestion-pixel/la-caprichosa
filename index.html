@@ -791,8 +791,10 @@ function copaHTML(t,M){
     return burbujaCruces('cz|'+t.id+'|'+f,FASES[f],dia+esc(t.sede),filas||'<p class="muted" style="padding:12px 0">Se define al terminar la fase anterior.</p>',t.fmt)}).join('')
   +(c.campeon?`<div class="alert good">🏆 Campeón: ${esc(TEAMS[c.campeon].nombre)}</div>`:'');
 }
-const leerClubes=()=>{try{return JSON.parse(localStorage.getItem('clubes'))||[]}catch(e){return[]}};
-const clubDe=n=>leerClubes().find(c=>c.nombre===n);
+/* los clubes se leen una vez y se vuelven a leer solo si cambiaron */
+const CLB={s:undefined,v:[],m:new Map()};
+const leerClubes=()=>{const s=localStorage.getItem('clubes');if(s!==CLB.s){CLB.s=s;let v=[];try{v=JSON.parse(s)||[]}catch(e){}CLB.v=v;CLB.m=new Map();v.forEach(c=>{if(!CLB.m.has(c.nombre))CLB.m.set(c.nombre,c)})}return CLB.v};
+const clubDe=n=>{leerClubes();return CLB.m.get(n)};
 const clubId=n=>{const pub=leerEqL()[n]?.num;if(pub)return'E-'+String(pub).padStart(6,'0');const c=clubDe(n),L=[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))],i=L.indexOf(n);return'E-'+String(c?c.num:i>=0?i+1:1000+[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%900000,7)).padStart(6,'0')};
 /* un equipo creado arranca con su delegado como primer jugador */
 function plantelClub(c){if(!c.deleg)return[];const p=c.deleg.pid&&PL[c.deleg.pid]?c.deleg.pid:'J-'+(200000+c.num);PL[p]=PL[p]||{color:'#4a5560',nombre:c.deleg.nombre,dni:c.deleg.dni};return[p]}
