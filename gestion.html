@@ -258,7 +258,7 @@ if(!localStorage.getItem('ceroV1')){
   const E=lee('equipos',null),N=["Cacahuates de Nebrasca", "De Turno", "Pico y Pala", "Mecha TS", "Los Halcones", "La Bilbao FC", "El Pasaje", "Trinche", "Barón A", "Parque Avellaneda", "La Bidoneta", "Camet Norte", "Arponeros", "Carreta", "Fulbo Club Los Pibes", "La Mafilia", "Johnnie Walker", "Sartenazo", "Chocolateros", "Serrone", "Club El Palacio", "Los Crotos", "El Rejunte F.C."];if(E){N.forEach(n=>{const e=E[n];if(e&&!(e.roster||[]).length&&!Object.keys(e.pl||{}).length)delete E[n]});pon('equipos',E)}
   localStorage.setItem('ceroV1','1');
 }
-const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL','']};
+const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL',''],archivo:['fixArchivo',null]};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
 /* Caja: va a una tabla privada que solo leen los administradores */
 const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes',imped:'impedidos'};
@@ -2772,7 +2772,9 @@ function yaJugado(tId,h,a,fase){
   if(Math.max(n,L.length)<vecesDe(tId,fase))return null;
   return L.length?(S.fechas.find(f=>f.id===L[L.length-1].f)||{}).n:donde;
 }
-const guardar=()=>{try{localStorage.setItem('fixture',JSON.stringify({f:S.fechas,c:S.cruces,r:S.res,n:S.nid}))}catch(e){}};
+/* las temporadas terminadas vienen de 'archivo' y no se editan: se guarda solo lo del fixture del año */
+const guardar=()=>{try{const A=ARCH();const f=S.fechas.filter(x=>!A.fi.has(x.id)),c=S.cruces.filter(x=>!A.ci.has(x.id)),r=Object.fromEntries(Object.entries(S.res||{}).filter(([k])=>!A.ci.has(k)));
+  localStorage.setItem('fixture',JSON.stringify({f,c,r,n:S.nid}))}catch(e){}};
 function vCruces(){
   if(!S.sel)return`<h2>Armado de jornada</h2>${vElegir()}`;
   const t=torneoFx();if(S.gx)return vGrillaFx(t);const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]);
@@ -3123,7 +3125,7 @@ const ICON={
  roles:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>'
 };
 /* traer las firmas y resultados que cargan desde otro celular */
-window.refrescarFix=()=>{if(!S)return;const g=JSON.parse(localStorage.getItem('fixture'));S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};S.nid=g.n||S.nid;
+window.refrescarFix=()=>{if(!S)return;const g=fixUnido();S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};S.nid=g.n||S.nid;
   if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()};
 let sincFix=false;
 setInterval(async()=>{
@@ -3217,7 +3219,7 @@ function applyOrg(){
 
 /* cada partido cargado deja en la cuenta de los dos equipos el valor del partido. Sale del fixture: si se borra o se corrige, la cuenta acompaña */
 function cargos(){
-  let X=null;try{X=JSON.parse(localStorage.getItem('fixture'))}catch(e){}
+  let X=null;try{X=fixUnido()}catch(e){}
   if(!S||!S.movs)return;
   const M=S.movs.filter(m=>!m.cx);
   /* inscripción entera, apenas el equipo queda anotado. Las que entraron por la app ya tienen su cargo */
@@ -4010,7 +4012,13 @@ function devolverEnvios(){const L=leerEnv();let cambio=false;L.forEach(e=>{const
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="cdel"],[data-a="ntdel"],[data-a="nborrar"],[data-a="ee"][data-v="del"]');if(!b||b.dataset.seguro)return;
   e.preventDefault();e.stopImmediatePropagation();const antes=b.textContent;b.dataset.seguro='1';b.textContent='¿Seguro? Tocá otra vez';b.style.color='#ff6b6b';
   setTimeout(()=>{delete b.dataset.seguro;b.textContent=antes;b.style.color=''},4000)},true);
-const start=d=>{try{aplicarAj()}catch(e){}const b=enCero(seed());S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=JSON.parse(localStorage.getItem('fixture'));if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}render()};
+var ARCH_=null;
+function ARCH(){if(ARCH_)return ARCH_;let A=null;try{A=JSON.parse(localStorage.getItem('fixArchivo'))}catch(e){}A=A&&A.f?A:{f:[],c:[],r:{}};
+  ARCH_={a:A,fi:new Set(A.f.map(x=>x.id)),ci:new Set((A.c||[]).map(x=>x.id))};return ARCH_}
+function fixUnido(){let g=null;try{g=JSON.parse(localStorage.getItem('fixture'))}catch(e){}if(!g)return g;const A=ARCH().a;if(!A.f.length)return g;
+  const fi=new Set((g.f||[]).map(x=>x.id)),ci=new Set((g.c||[]).map(x=>x.id));
+  return{...g,f:A.f.filter(x=>!fi.has(x.id)).concat(g.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(g.c||[]),r:{...(A.r||{}),...(g.r||{})}}}
+const start=d=>{try{aplicarAj()}catch(e){}const b=enCero(seed());S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=fixUnido();if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
 </script>

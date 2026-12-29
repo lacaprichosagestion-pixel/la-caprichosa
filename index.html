@@ -418,23 +418,37 @@ Object.entries(P.equipos||{}).forEach(([n,e])=>{E[n]={...E[n],...e};if(!e.roster
 (P.torneos||[]).forEach(t=>(t.equipos||[]).forEach(n=>{if(E[n]&&!(P.equipos||{})[n]?.roster)delete E[n].roster}));
 window.LIMPIA=true;window.FIJA=F;
 /* las fechas que Gestión todavía no publicó (ojito) no se muestran */
+/* las temporadas terminadas están en 'archivo', aparte: se bajan una vez y se suman al fixture del año */
+const unirArch=window.unirArchivo=(A,G)=>{if(!A||!A.f)return G;G=G||{f:[],c:[],r:{},n:1};const fi=new Set((G.f||[]).map(x=>x.id)),ci=new Set((G.c||[]).map(x=>x.id));
+  return{...G,f:A.f.filter(x=>!fi.has(x.id)).concat(G.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(G.c||[]),r:{...(A.r||{}),...(G.r||{})}}};
 const visible=window.fechasVisibles=G=>{if(!G||!G.f)return G;const oc=new Set(G.f.filter(f=>f.oculta).map(f=>f.id));return oc.size?{...G,f:G.f.filter(f=>!oc.has(f.id)),c:(G.c||[]).filter(c=>!oc.has(c.f))}:G};
-try{localStorage.setItem('fixture',JSON.stringify(visible(P.fixture)||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''));localStorage.setItem('listas',JSON.stringify(P.listas||{}))}catch(e){}
+try{localStorage.setItem('fixture',JSON.stringify(visible(unirArch(P.archivo,P.fixture))||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''));localStorage.setItem('listas',JSON.stringify(P.listas||{}))}catch(e){}
 let guarda=false;try{localStorage.setItem('torneos',JSON.stringify(T));localStorage.setItem('equipos',JSON.stringify(E));guarda=true}catch(e){}
 const pedir=r=>fetch(URL_BASE+r,{headers:{apikey:CLAVE}}).then(x=>{if(!x.ok)throw 0;return x.json()});
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
-function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedir('publico?select=clave,datos')]).then(([torneos,equipos,pub])=>{
+/* de la base pública se baja entero solo lo que cambió desde la última vez; lo demás sale de lo guardado */
+let pubNueva={};
+async function pedirPub(){
+  const H=await pedir('publico?select=clave,actualizado');let V={};try{V=JSON.parse(localStorage.getItem('pubVer'))||{}}catch(e){}
+  const bajar=H.filter(h=>V[h.clave]!==h.actualizado||!(h.clave in P)).map(h=>h.clave);
+  const F=bajar.length?await pedir('publico?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')'):[];
+  pubNueva=Object.fromEntries(H.map(h=>[h.clave,(F.find(x=>x.clave===h.clave)||h).actualizado]));
+  return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:P[h.clave]]})),igual:!F.length};
+}
+const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva))}catch(e){}};
+function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub()]).then(([torneos,equipos,pub])=>{
   window.BASE_OK=true;if(!guarda||!torneos.length)return;
-  const n={torneos,equipos},q=Object.fromEntries(pub.map(x=>[x.clave,x.datos]));
-  if(canon(n)===canon(D)&&canon(q)===canon(P))return;
+  const n={torneos,equipos},q=pub.q;
+  if(canon(n)===canon(D)&&(pub.igual||canon(q)===canon(P))){marcarPub();return}
   localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',JSON.stringify(q));
   if(localStorage.getItem('remotoPub')!==JSON.stringify(q))return;
+  marcarPub();
   /* si solo cambiaron las noticias se redibuja en el lugar */
   const sin=o=>canon({...o,noticias:0}),soloNoticias=canon(n)===canon(D)&&sin(q)===sin(P);
   if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
   /* noticias y fixture se cambian en el lugar; solo un cambio de torneos o equipos vuelve a cargar la página */
   const base=o=>canon({...o,noticias:0,fixture:0});
-  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(q.fixture)||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
+  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(unirArch(q.archivo,q.fixture))||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
   recargar();
 }).catch(()=>{});}
 /* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
