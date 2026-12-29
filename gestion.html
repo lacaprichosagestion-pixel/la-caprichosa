@@ -353,12 +353,28 @@ function aplicar(c,datos){
 }
 const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[]),...(esSoc()?[rpc('socio_leer')]:[])])).flat();
 /* al abrir: primero solo la hora de cada dato; se baja entero solo lo que cambió desde la última vez */
+/* equipos: con una copia ya bajada, se piden solo los equipos que cambiaron (tabla equipos_cambios, una fila por equipo con su versión última) */
+const EQ_MARGEN=120000;let eqPendiente=null;
+async function equiposPorPartes(ult){
+  const EH=lee('eqHastaG',null);if(typeof EH!=='number'||!ult.equipos)return null;
+  const d=new Date(EH-EQ_MARGEN).toISOString(),L=[];
+  for(let off=0;;off+=1000){const p=await(await api('equipos_cambios?select=nombre,datos,actualizado&order=actualizado,nombre&limit=1000&offset='+off+'&actualizado=gt.'+encodeURIComponent(d))).json();if(!Array.isArray(p))throw 0;L.push(...p);if(p.length<1000)break}
+  const E=JSON.parse(ult.equipos);let h=EH;L.forEach(x=>{if(x.datos==null)delete E[x.nombre];else E[x.nombre]=x.datos;const t=Date.parse(x.actualizado);if(t>h)h=t});
+  return{datos:E,h};
+}
+/* antes de bajar la lista entera: hasta dónde llegan los cambios anotados */
+const marcaEquipos=async()=>{try{const m=await(await api('equipos_cambios?select=actualizado&order=actualizado.desc&limit=1')).json();return Array.isArray(m)?(m.length?Date.parse(m[0].actualizado):0):null}catch(e){return null}};
 const leerNubeLiviano=async(ult,ver)=>{
   const out=[];
   await Promise.all(['publico','privado'].map(async t=>{
     const H=await(await api(t+'?select=clave,actualizado')).json();if(!Array.isArray(H))throw 0;
-    const bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado)).map(h=>h.clave);
+    let bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado)).map(h=>h.clave);
     H.filter(h=>KEYS[h.clave]&&!bajar.includes(h.clave)).forEach(h=>out.push({clave:h.clave,actualizado:h.actualizado,igual:true}));
+    if(t==='publico'&&bajar.includes('equipos')){
+      let P_=null;try{P_=await equiposPorPartes(ult)}catch(e){P_=null}
+      if(P_){out.push({clave:'equipos',datos:P_.datos,actualizado:H.find(x=>x.clave==='equipos').actualizado});bajar=bajar.filter(k=>k!=='equipos');eqPendiente={h:P_.h,datos:P_.datos}}
+      else{const m=await marcaEquipos();eqPendiente=m==null?null:{h:m,datos:null}}
+    }
     if(bajar.length){const F=await(await api(t+'?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')')).json();if(!Array.isArray(F))throw 0;out.push(...F)}
   }));
   if(esEnc())out.push(...[].concat(await rpc('encargado_leer')));
@@ -405,6 +421,7 @@ async function sincronizar(){
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true}
         ult[clave]=r;ver[clave]=actualizado});
+      if(eqPendiente){const fe=filas.find(f=>f.clave==='equipos'&&!f.igual);if(fe&&ult.equipos===canon(fe.datos))pon('eqHastaG',eqPendiente.h)}eqPendiente=null;
       pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(window.ytBuscando){listo=false;return}location.reload();return}
       if(mal){hayChoque();return}
     }
@@ -418,8 +435,9 @@ async function sincronizar(){
       const sube=v;
       const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
       /* solo pisa la version que este equipo conocia */
-      const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c]),{method:'PATCH',headers:H,body:fila})
-                    :await api(tabla(c)+'?on_conflict=clave',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:fila});
+      /* la base devuelve solo la hora, no el dato entero */
+      const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c])+'&select=clave,actualizado',{method:'PATCH',headers:H,body:fila})
+                    :await api(tabla(c)+'?on_conflict=clave&select=clave,actualizado',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:fila});
       const F=await r.json();if(!F.length){hayChoque();return}
       ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver)}
     cartel('');
@@ -436,12 +454,15 @@ async function traer(c){
   try{
     /* primero solo la hora del último cambio: el fixture pesa y no hace falta bajarlo si nadie lo tocó */
     const h=(await(await api('publico?clave=eq.'+c+'&select=actualizado')).json())[0];if(!h||h.actualizado===lee('nubeVer',{})[c])return false;
-    const F=(await(await api('publico?clave=eq.'+c+'&select=datos,actualizado')).json())[0];if(!F)return false;
+    let F=null,marca=null;
+    if(c==='equipos'){let P_=null;try{P_=await equiposPorPartes(leeM('nubeUlt',{}))}catch(e){P_=null}
+      if(P_){F={datos:P_.datos,actualizado:h.actualizado};marca=P_.h}else marca=await marcaEquipos()}
+    if(!F)F=(await(await api('publico?clave=eq.'+c+'&select=datos,actualizado')).json())[0];if(!F)return false;
     const ult=leeM('nubeUlt',{}),ver=lee('nubeVer',{});
     if(F.actualizado===ver[c]||(canon(local(c))!==ult[c]&&!(esVeedor()&&c!=='fixture')))return false;
     const cambio=canon(F.datos)!==ult[c];
     if(cambio)aplicar(c,F.datos);
-    ult[c]=canon(F.datos);ver[c]=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
+    ult[c]=canon(F.datos);ver[c]=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);if(c==='equipos'&&marca!=null)pon('eqHastaG',marca);return cambio;
   }catch(e){return false}
   finally{ocupado=false}
 }

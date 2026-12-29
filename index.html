@@ -430,14 +430,28 @@ const pedir=r=>fetch(URL_BASE+r,{headers:{apikey:CLAVE}}).then(x=>{if(!x.ok)thro
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 /* de la base pública se baja entero solo lo que cambió desde la última vez; lo demás sale de lo guardado */
 let pubNueva={};
+/* equipos: con una copia ya guardada, se piden solo los equipos que cambiaron (tabla equipos_cambios, una fila por equipo con su versión última) */
+const EQ_MARGEN=120000;let eqNueva=null;
+async function equiposPorPartes(){
+  let EH=null;try{EH=JSON.parse(localStorage.getItem('eqHasta'))}catch(e){}if(typeof EH!=='number'||!P.equipos)return null;
+  const d=new Date(EH-EQ_MARGEN).toISOString(),L=[];
+  for(let off=0;;off+=1000){const p=await pedir('equipos_cambios?select=nombre,datos,actualizado&order=actualizado,nombre&limit=1000&offset='+off+'&actualizado=gt.'+encodeURIComponent(d));if(!Array.isArray(p))throw 0;L.push(...p);if(p.length<1000)break}
+  const E={...P.equipos};let h=EH;L.forEach(x=>{if(x.datos==null)delete E[x.nombre];else E[x.nombre]=x.datos;const t=Date.parse(x.actualizado);if(t>h)h=t});
+  return{E,h};
+}
 async function pedirPub(){
   const H=await pedir('publico?select=clave,actualizado');let V={};try{V=JSON.parse(localStorage.getItem('pubVer'))||{}}catch(e){}
-  const bajar=H.filter(h=>V[h.clave]!==h.actualizado||!(h.clave in P)).map(h=>h.clave);
+  let bajar=H.filter(h=>V[h.clave]!==h.actualizado||!(h.clave in P)).map(h=>h.clave),EQ=null;eqNueva=null;
+  if(bajar.includes('equipos')){
+    try{EQ=await equiposPorPartes()}catch(e){EQ=null}
+    if(EQ){bajar=bajar.filter(k=>k!=='equipos');eqNueva=EQ.h}
+    else try{const m=await pedir('equipos_cambios?select=actualizado&order=actualizado.desc&limit=1');if(Array.isArray(m))eqNueva=m.length?Date.parse(m[0].actualizado):0}catch(e){}
+  }
   const F=bajar.length?await pedir('publico?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')'):[];
   pubNueva=Object.fromEntries(H.map(h=>[h.clave,(F.find(x=>x.clave===h.clave)||h).actualizado]));
-  return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:P[h.clave]]})),igual:!F.length};
+  return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:h.clave==='equipos'&&EQ?EQ.E:P[h.clave]]})),igual:!F.length&&!EQ};
 }
-const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva))}catch(e){}};
+const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva));if(eqNueva!=null)localStorage.setItem('eqHasta',JSON.stringify(eqNueva))}catch(e){}};
 function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub(),window.RES?window.RES.bajar().catch(()=>[]):[]]).then(([torneos,equipos,pub,rc])=>{
   window.BASE_OK=true;/* la tabla vieja 'torneos' ya casi no se usa: alcanza con que la base nueva traiga torneos */
   if(!guarda||!torneos.length&&!(pub.q.torneos||[]).length)return;
