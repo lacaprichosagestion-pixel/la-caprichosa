@@ -1357,7 +1357,7 @@ const HORAS_VISIBLE=2;
 function proximos(nombre,pasados){
   const L=[];
   TORNEOS.concat(NUEVOS).forEach(t=>(FIX[t.id]||[]).filter(F=>F.nombre).forEach(F=>F.partidos.forEach((m,mi)=>{
-    if(!TEAMS[m.h]||!TEAMS[m.a]||(TEAMS[m.h].nombre!==nombre&&TEAMS[m.a].nombre!==nombre)||matchRes(t.id,F.n,mi,m))return;
+    if(m.nj||!TEAMS[m.h]||!TEAMS[m.a]||(TEAMS[m.h].nombre!==nombre&&TEAMS[m.a].nombre!==nombre)||matchRes(t.id,F.n,mi,m))return;
     const[h,min]=String(m.hora||'23:59').split(':').map(Number),ini=new Date(F.fecha);ini.setHours(h,min||0,0,0);
     if(pasados?Date.now()-ini<15*864e5:Date.now()<+ini+HORAS_VISIBLE*36e5)L.push({t,F,m,ini,k:mk3(t.id,F.n,mi)});
   })));
@@ -2283,6 +2283,7 @@ addEventListener('visibilitychange',()=>{if(!document.hidden&&favoritos().length
 function vMarcador(){
   const f=S.mfil||'todos',L=[];
   TORNEOS.concat(NUEVOS).filter(verT).forEach(t=>FIX[t.id].filter(F=>F.nombre).forEach(F=>F.partidos.forEach((m,mi)=>{
+    if(m.nj)return;
     const k=mk3(t.id,F.n,mi),res=matchRes(t.id,F.n,mi,m),vivo=!res&&!!m.vivo;
     if(!res&&!vivo&&S.cerradas[k])return;
     const sc=vivo?m.vivo:res;
@@ -3144,7 +3145,7 @@ function cargarPiloto(){
       const r=(G.r||{})[c.id];let gl=null,gv=null;
       if(r&&r.ok&&r.np){gl=r.np===c.home?0:3;gv=3-gl;S.plan[mk3(f.t,n,i)]={g:{},oc:{},t:{},exp:{},fig:'',pres:r.pres||{},pub:true,np:r.np,score:[gl,gv]}}
       else if(r&&r.ok){const oc={...r.oc};Object.entries(r.og||{}).forEach(([p,x])=>{const t=[c.home,c.away].find(k=>todos(k).includes(p));if(t&&x)oc[t]=(oc[t]||0)+x});const suma=t=>todos(t).reduce((a,p)=>a+(r.g[p]||0),0);const sg=r.sg||{};gl=suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0);gv=suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0);S.plan[mk3(f.t,n,i)]={g:r.g,sg,oc,t:r.t,exp:r.exp||{},fig:r.fig,pres:r.pres||{},pub:true}}
-      return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,gl,gv,rj:r&&(r.ok||r.vivo)?[c.home,c.away].map(t=>todos(t).filter(p=>/r/.test((r.t||{})[p]||'')).length):null,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null,yt:c.yt};
+      return{id:c.id,d:c.d,h:c.home,a:c.away,hora:c.h,cancha:c.c,nj:!!c.nj,gl,gv,rj:r&&(r.ok||r.vivo)?[c.home,c.away].map(t=>todos(t).filter(p=>/r/.test((r.t||{})[p]||'')).length):null,vivo:golesVivo(c,r),pen:r&&r.ok?r.pen:null,ps:r&&r.ok?r.ps:null,at:r&&r.ok?r.at:null,yt:c.yt};
     })});
   });
 }
