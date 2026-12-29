@@ -832,6 +832,7 @@ function traerEnvios(){
 function syncT(list){
   NUEVOS.length=0;
   /* índice torneo+nombre del equipo, para no recorrer todos los equipos por cada copa */
+  leerClubes();const CM=CLB.m;
   const IDX=new Map();Object.keys(TEAMS).forEach(k=>{const x=TEAMS[k],q=x.torneo+'|'+x.nombre;if(!IDX.has(q))IDX.set(q,k)});
   list.forEach(c=>{
     if(!c.id)return;
@@ -844,7 +845,7 @@ function syncT(list){
       TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
       const prev=c.de&&IDX.get(c.de+'|'+nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
       /* sin jugadores inventados: el plantel son los registrados */
-      ROSTER[id]=prev?ROSTER[prev].slice():clubDe(nom)?.deleg?plantelClub(clubDe(nom)):[];
+      const cl=CM.get(nom);ROSTER[id]=prev?ROSTER[prev].slice():cl?.deleg?plantelClub(cl):[];
       if(!IDX.has(t.id+'|'+nom))IDX.set(t.id+'|'+nom,id);
     });
   });
