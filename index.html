@@ -176,6 +176,8 @@ button.match:hover{background:var(--card)}button.match:focus-visible{outline:3px
 .jl{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--or);text-underline-offset:3px;cursor:pointer;text-align:left}
 .hero-j{background:linear-gradient(160deg,#111 55%,#5a2004);color:#fff;border-radius:18px;padding:22px 16px 18px;text-align:center;margin-bottom:12px}
 .hero-j>:first-child{margin:0 auto;border:3px solid var(--or);box-sizing:content-box}
+.hero-j>[data-fp]{border:0;line-height:0}
+.hero-j>[data-fp]>.av{display:inline-flex;margin:0 auto;border:3px solid var(--or);box-sizing:content-box}
 .hero-j h2{margin:12px 0 2px;color:#fff}.hero-j p{margin:0 0 10px;font-size:14px;color:#cfcfcf}
 .tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
 .tiles>div{grid-column:span 2;background:var(--card,#f4f4f1);border-radius:14px;padding:12px 6px;text-align:center}
@@ -1658,7 +1660,14 @@ const puestoDe=p=>{const x=posDe(p);return PICO[x]?x:'Comodín'};
 const puesto=p=>PICO[puestoDe(p)]+' '+puestoDe(p);
 /* los planteles se ordenan por puesto: arquero, defensa, volantes, delanteros y comodines */
 const porPuesto=L=>L.slice().sort((a,b)=>ORDEN_P.indexOf(puestoDe(a))-ORDEN_P.indexOf(puestoDe(b))||PL[a].nombre.localeCompare(PL[b].nombre));
-const heroJugador=(p,sub,pill)=>{const pos=posDe(p.id||Object.keys(PL).find(k=>PL[k]===p));return`<section class="hero-j">${av(p,112)}<h2>${esc(p.nombre)}</h2><p>${sub}</p>${pos?`<p><span class="pill">${PICO[pos]||''} ${esc(pos)}</span></p>`:''}${pill}</section>`};
+/* la foto de perfil de cada jugador se ve para todos: se pide una vez por jugador al abrir su perfil */
+const FOTOP={};
+const fotoPub=id=>{if(!id||id in FOTOP)return FOTOP[id]||null;FOTOP[id]=null;
+  fetch('https://xkgcvuidcfdhopidakdz.supabase.co/rest/v1/rpc/foto_publica',{method:'POST',headers:{apikey:'sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL','Content-Type':'application/json'},body:JSON.stringify({p_id:id})})
+    .then(r=>r.ok?r.json():null).then(f=>{if(typeof f!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(f))return;FOTOP[id]=f;
+      document.querySelectorAll('[data-fp]').forEach(el=>{if(el.dataset.fp===id)el.innerHTML=av({nombre:'',foto:f},112)})}).catch(()=>{});
+  return null};
+const heroJugador=(p,sub,pill)=>{const id=p.id||Object.keys(PL).find(k=>PL[k]===p),pos=posDe(id),f=p.foto||fotoPub(id);return`<section class="hero-j"><span data-fp="${esc(id||'')}" style="display:inline-block">${av(f?{...p,foto:f}:p,112)}</span><h2>${esc(p.nombre)}</h2><p>${sub}</p>${pos?`<p><span class="pill">${PICO[pos]||''} ${esc(pos)}</span></p>`:''}${pill}</section>`};
 document.addEventListener('click',e=>{if(!e.target.closest('[data-a="pos-ok"]'))return;
   const v=$('#mi-pos').value;try{localStorage.setItem('posiciones',JSON.stringify({...leerPos(),[JUGADOR.id]:v}))}catch(x){return toast('No se pudo guardar en este celular.')}
   S.miPos=v==='Comodín'?'':v;S.posSel=null;const y=window.scrollY;render();window.scrollTo(0,y);toast('Guardado. Tu posición ya se ve en tu perfil.')});
