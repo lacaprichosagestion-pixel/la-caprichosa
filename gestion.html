@@ -2519,15 +2519,24 @@ document.addEventListener('click',async e=>{
   try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
   catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
 });
-let JD=null,jdPide=false,jq='',jf='todos';
+let JD=null,jdPide=false,jq='',jf='todos',jlim=50,JLC=null,JLraw=null,JLjd=null,JLimp=null,JLimpn=-1;
 /* cuentas de jugadores verificadas (DNI escaneado) y sin verificar */
 const filtroJ={todos:()=>true,si:x=>x.cuenta&&x.ok,no:x=>x.cuenta&&!x.ok,sin:x=>!x.cuenta};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"]');if(b){jf=b.dataset.v;render()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"]');if(b){jf=b.dataset.v;jlim=50;render();return}
+  const m=e.target.closest('[data-a="jg-mas"]');if(m){jlim+=50;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()}});
 function cargarJD(){
   if(jdPide||!window.datosJugadores)return;jdPide=true;
   window.datosJugadores().then(d=>{JD=d;render()}).catch(()=>{JD={fichas:{},perfiles:[],error:true};render()}).finally(()=>setTimeout(()=>jdPide=false,60000));
 }
+/* la lista se arma una sola vez y se reusa mientras no cambien los datos */
 function listaJugadores(){
+  const raw=localStorage.getItem('equipos');
+  if(JLC&&raw===JLraw&&JD===JLjd&&S.imped===JLimp&&S.imped.length===JLimpn)return JLC;
+  JLC=armarListaJ();JLraw=raw;JLjd=JD;JLimp=S.imped;JLimpn=S.imped.length;
+  JLC.forEach(x=>x._q=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' ')));
+  return JLC;
+}
+function armarListaJ(){
   const J=new Map(),E=leerEq(),F=JD?.fichas||{};
   const uno=id=>J.get(id)||J.set(id,{id,nombre:'',equipos:[],dni:'',imp:'',cuenta:false,ok:false,foto:''}).get(id);
   Object.entries(E).forEach(([n,e])=>(e.roster||[]).forEach(id=>{const x=uno(id),p=e.pl?.[id]||PL[id]||{};x.nombre=x.nombre||p.nombre||id;x.imp=x.imp||p.imp||'';x.equipos.push(n)}));
@@ -2600,18 +2609,25 @@ document.addEventListener('click',async e=>{
 function vJugadores(){
   cargarJD();
   if(JE){const x=listaJugadores().find(y=>y.id===JE.id);if(x)return vJugadorEd(x);JE=null}
-  const T0=listaJugadores(),L=T0.filter(filtroJ[jf]),q=sinAc(jq);
+  const T0=listaJugadores();
   const filtros=`<div class="chips" role="group" aria-label="Verificación" style="flex-wrap:wrap">${[['todos','Todos'],['si','✓ Verificados'],['no','Sin verificar'],['sin','Sin cuenta']].map(([v,l])=>`<button type="button" class="chip" data-a="jg-f" data-v="${v}" aria-pressed="${jf===v}">${l} (${JD?T0.filter(filtroJ[v]).length:'…'})</button>`).join('')}</div><div class="sp"></div>`;
-  const fila=x=>{const T=torneosDe(x),busca=sinAc([x.nombre,x.id,x.dni,...x.equipos].join(' '));
-    return`<li data-jq="${esc(busca)}"${q&&!busca.includes(q)?' style="display:none"':''}>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
-    <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}${T.length?` · ${T.length} ${T.length===1?'torneo':'torneos'}`:''}</small>
-    <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
   return`<h2>Jugadores</h2>${nombresCard()}${tarjetaRegistro()}${JD?.error?'<div class="err">No se pudieron traer los documentos. Revisá la conexión.</div>':''}
   <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>${filtros}
-  <section class="card"><h3>${L.length} ${L.length===1?'jugador':'jugadores'}</h3><ul class="list">${L.map(fila).join('')||(jf==='todos'?'<li>Todavía no hay jugadores.</li>':'<li>No hay ninguno en este grupo.</li>')}</ul></section>`;
+  <div id="jg-lista">${listaJHTML()}</div>`;
 }
-document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;const q=sinAc(jq);
-  document.querySelectorAll('li[data-jq]').forEach(li=>li.style.display=q&&!li.dataset.jq.includes(q)?'none':'')});
+/* se dibujan de a 50: el buscador busca entre todos, pero muestra solo los primeros */
+function listaJHTML(){
+  const q=sinAc(jq),L=listaJugadores().filter(x=>filtroJ[jf](x)&&(!q||x._q.includes(q))),V=L.slice(0,jlim);
+  const fila=x=>{const T=torneosDe(x);
+    return`<li>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
+    <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}${T.length?` · ${T.length} ${T.length===1?'torneo':'torneos'}`:''}</small>
+    <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
+  const vacio=q?'<li>No hay ninguno con esa búsqueda.</li>':jf==='todos'?'<li>Todavía no hay jugadores.</li>':'<li>No hay ninguno en este grupo.</li>';
+  return`<section class="card"><h3>${L.length} ${L.length===1?'jugador':'jugadores'}${L.length>V.length?` <small style="display:inline;font-weight:400">· se ven ${V.length}</small>`:''}</h3><ul class="list">${V.map(fila).join('')||vacio}</ul>${L.length>V.length?`<div class="sp"></div><button type="button" class="btn sec" data-a="jg-mas" style="width:100%">Ver 50 más (quedan ${L.length-V.length})</button>`:''}</section>`;
+}
+let jqT=null;
+document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;clearTimeout(jqT);
+  jqT=setTimeout(()=>{jlim=50;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()},200)});
 function vEquipos2(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
