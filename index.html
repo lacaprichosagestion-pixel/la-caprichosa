@@ -2527,7 +2527,8 @@ const nombreG=t=>copaDe(t.id)?t.nombre.replace(/ · Copa de (Oro|Plata|Bronce|De
 const campeonDe=id=>{if(window.FIJA&&FIJA[id])return FIJA[id][0].id;const h=HIST.find(x=>x.id===id);return h?h.champ:(S.champs.find(c=>c.auto&&c.hid===id)||{}).team||null};
 const chipsCopa=id=>{const L=grupoCopa(id);return copaDe(id)?`<div class="chips">${L.map(x=>`<button type="button" class="chip" data-a="vert" data-v="${x}" aria-pressed="${x===id}">Copa de ${NCOPA[copaDe(x)]}</button>`).join('')}</div>`:''};
 /* en juego: falta el campeón y no se cerró */
-const sinTerminar=id=>!grupoCopa(id).every(x=>campeonDe(x)||(torneo(x)||{}).fin);
+/* los torneos traídos de Todo Torneos (h…) ya terminaron, aunque falte algún partido que no se jugó */
+const sinTerminar=id=>!/^h\d/.test(String(id))&&!grupoCopa(id).every(x=>campeonDe(x)||(torneo(x)||{}).fin);
 function selTorneo(id){
   const todas=listaTorneos().filter(t=>sinTerminar(t.id)),elegido=todas.find(t=>t.id===id)||todas[0],L=todas.filter(t=>grupoCopa(t.id)[0]===t.id),sel=L.find(t=>grupoCopa(t.id).includes(elegido.id))||elegido;
   const formato=t=>copaDe(t.id)||(torneo(t.id)||{}).tipo==='Copa de liga'?'Copa':'Liga';
