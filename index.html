@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
+<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La Caprichosa</title>
@@ -421,8 +421,10 @@ window.LIMPIA=true;window.FIJA=F;
 /* las temporadas terminadas están en 'archivo', aparte: se bajan una vez y se suman al fixture del año */
 const unirArch=window.unirArchivo=(A,G)=>{if(!A||!A.f)return G;G=G||{f:[],c:[],r:{},n:1};const fi=new Set((G.f||[]).map(x=>x.id)),ci=new Set((G.c||[]).map(x=>x.id));
   return{...G,f:A.f.filter(x=>!fi.has(x.id)).concat(G.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(G.c||[]),r:{...(A.r||{}),...(G.r||{})}}};
+/* los resultados van aparte, una fila por partido (resultados.js): se suman a las fechas y cruces */
+const conRes=F=>window.RES?window.RES.unir(F):F;
 const visible=window.fechasVisibles=G=>{if(!G||!G.f)return G;const oc=new Set(G.f.filter(f=>f.oculta).map(f=>f.id));return oc.size?{...G,f:G.f.filter(f=>!oc.has(f.id)),c:(G.c||[]).filter(c=>!oc.has(c.f))}:G};
-try{localStorage.setItem('fixture',JSON.stringify(visible(unirArch(P.archivo,P.fixture))||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''));localStorage.setItem('listas',JSON.stringify(P.listas||{}))}catch(e){}
+try{localStorage.setItem('fixture',JSON.stringify(visible(unirArch(P.archivo,conRes(P.fixture)))||{f:[],c:[],r:{},n:1}));localStorage.setItem('st_news',JSON.stringify(P.noticias||[]));localStorage.setItem('reglamentoURL',JSON.stringify(P.reglamento||''));localStorage.setItem('listas',JSON.stringify(P.listas||{}))}catch(e){}
 let guarda=false;try{localStorage.setItem('torneos',JSON.stringify(T));localStorage.setItem('equipos',JSON.stringify(E));guarda=true}catch(e){}
 const pedir=r=>fetch(URL_BASE+r,{headers:{apikey:CLAVE}}).then(x=>{if(!x.ok)throw 0;return x.json()});
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
@@ -436,19 +438,19 @@ async function pedirPub(){
   return{q:Object.fromEntries(H.map(h=>{const f=F.find(x=>x.clave===h.clave);return[h.clave,f?f.datos:P[h.clave]]})),igual:!F.length};
 }
 const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva))}catch(e){}};
-function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub()]).then(([torneos,equipos,pub])=>{
+function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub(),window.RES?window.RES.bajar().catch(()=>[]):[]]).then(([torneos,equipos,pub,rc])=>{
   window.BASE_OK=true;if(!guarda||!torneos.length)return;
   const n={torneos,equipos},q=pub.q;
-  if(canon(n)===canon(D)&&(pub.igual||canon(q)===canon(P))){marcarPub();return}
+  if(canon(n)===canon(D)&&(pub.igual||canon(q)===canon(P))){marcarPub();if(rc.length)ponerRes();return}
   localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',JSON.stringify(q));
   if(localStorage.getItem('remotoPub')!==JSON.stringify(q))return;
   marcarPub();
   /* si solo cambiaron las noticias se redibuja en el lugar */
-  const sin=o=>canon({...o,noticias:0}),soloNoticias=canon(n)===canon(D)&&sin(q)===sin(P);
+  const sin=o=>canon({...o,noticias:0}),soloNoticias=!rc.length&&canon(n)===canon(D)&&sin(q)===sin(P);
   if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
   /* noticias y fixture se cambian en el lugar; solo un cambio de torneos o equipos vuelve a cargar la página */
   const base=o=>canon({...o,noticias:0,fixture:0});
-  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(unirArch(q.archivo,q.fixture))||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
+  if(canon(n)===canon(D)&&base(q)===base(P)&&window.ponerFixture&&window.ponerNoticias){const fx=rc.length>0||canon(q.fixture)!==canon(P.fixture);P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));localStorage.setItem('fixture',JSON.stringify(window.fechasVisibles(unirArch(q.archivo,conRes(q.fixture)))||{f:[],c:[],r:{},n:1}));if(fx)window.ponerFixture();window.ponerNoticias(L);return}
   recargar();
 }).catch(()=>{});}
 /* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
@@ -461,12 +463,17 @@ function recargar(){
   ir();
 }
 addEventListener('load',()=>{let y=0;try{y=+sessionStorage.getItem('volverY');sessionStorage.removeItem('volverY')}catch(e){}if(y)setTimeout(()=>scrollTo(0,y),100)});
-/* cada 4 segundos pregunta solo la hora del último cambio; baja todo nada más si hubo uno */
+/* solo cambiaron resultados: se vuelve a armar el fixture en el lugar, sin bajar nada más */
+function ponerRes(){try{localStorage.setItem('fixture',JSON.stringify(visible(unirArch(P.archivo,conRes(P.fixture)))||{f:[],c:[],r:{},n:1}))}catch(e){}if(window.ponerFixture)window.ponerFixture()}
+/* cada 4 segundos, en un solo pedido: la hora del último cambio de cada dato y los partidos que cambiaron.
+   Baja un dato entero nada más si cambió; de los resultados vienen solo los partidos nuevos */
 let marca=null;
 async function novedades(){
   if(document.hidden)return;
-  try{const m=(await pedir('publico?select=clave,actualizado&order=clave')).map(x=>x.clave+x.actualizado).join('|');
-    if(m!==marca){const primera=marca===null;marca=m;if(!primera)traer()}}catch(e){}
+  try{const d=window.RES&&window.RES.desde(),N=await pedir('rpc/novedades'+(d?'?p_desde='+encodeURIComponent(d):''));
+    const m=(N.p||[]).map(x=>x.clave+x.actualizado).join('|'),rc=d&&Array.isArray(N.r)?window.RES.aplicar(N.r):[];
+    if(m!==marca||(N.r||[]).length>=500){const primera=marca===null;marca=m;if(!primera){traer();return}}
+    if(rc.length)ponerRes()}catch(e){}
 }
 traer();novedades();setInterval(novedades,4000);
 pedir('rpc/posiciones').then(L=>{const v=JSON.stringify(Object.fromEntries(L.map(x=>[x.lc,x.posicion])));if(v===localStorage.getItem('posiciones'))return;localStorage.setItem('posiciones',v);try{render()}catch(e){}}).catch(()=>{});addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
@@ -543,7 +550,8 @@ C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refres
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
-C.fixture=async()=>{const r=await pedir('/rest/v1/publico?select=datos&clave=eq.fixture');if(!r.ok)throw 0;return window.fechasVisibles((await r.json())[0]?.datos)};
+/* para ver si el veedor ya lo firmó: baja solo los partidos que cambiaron; las fechas y cruces ya están guardados */
+C.fixture=async()=>{await window.RES.bajar();let P={};try{P=JSON.parse(localStorage.getItem('remotoPub'))||{}}catch(e){}return P.fixture?window.fechasVisibles(window.RES.unir(P.fixture)):null};
 /* el nombre y apellido no se cambian solos: el pedido lo aprueba el dueño o el encargado */
 C.pedirNombre=async nombre=>{await enviar('rpc/pedir_cambio_nombre',{p_nombre:nombre});await C.refrescar()};
 C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});salir()};

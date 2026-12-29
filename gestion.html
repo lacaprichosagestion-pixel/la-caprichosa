@@ -241,7 +241,7 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 <nav class="tabs" id="nav" aria-label="Secciones"></nav>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script type="text/x-almacen" data-src="qr-leer.js"></script><script type="text/x-almacen">(()=>{
+<script type="text/x-almacen" data-src="resultados.js?v=1"></script><script type="text/x-almacen" data-src="qr-leer.js"></script><script type="text/x-almacen">(()=>{
 const URL_BASE='https://xkgcvuidcfdhopidakdz.supabase.co',CLAVE='sb_publishable_ANNIUj_USk3HEEzUBUhnXA_Rh6l-IxL';
 const lee=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
@@ -291,21 +291,48 @@ function mezclar(b,l,r){
   if(obj(l)&&obj(r))return Object.fromEntries([...new Set([...Object.keys(r),...Object.keys(l)])].map(k=>[k,mezclar(b?.[k],l[k],r[k])]).filter(x=>x[1]!==undefined));
   return l;
 }
+/* fechas y cruces van en publico 'fixture' (con r vacío); cada resultado va en su fila de la tabla 'resultados' */
+const sinR=o=>{if(!o||typeof o!=='object')return o;const{r,...x}=o;return x};
+const estDe=s=>sinR(s?JSON.parse(s):null)||{f:[],c:[],n:1};
+async function estructura(ver){/* trae fechas y cruces solo si cambiaron desde la última vez */
+  const h=(await(await api('publico?clave=eq.fixture&select=actualizado')).json())[0];if(!h)throw 0;
+  if(h.actualizado===ver.fixture)return null;
+  const F=(await(await api('publico?clave=eq.fixture&select=datos,actualizado')).json())[0];if(!F)throw 0;return F;
+}
 async function subirFixture(ult,ver){
-  const F0=(await(await api('publico?clave=eq.fixture&select=datos,actualizado')).json())[0];if(!F0)return false;
-  const base=ult.fixture?JSON.parse(ult.fixture):undefined,v=local('fixture');
-  let M=mezclar(base,v,F0.datos);
-  /* el veedor manda solo firmas y resultados; fechas y partidos quedan como están en la base */
-  if(esVeedor())M={...F0.datos,r:M.r||{}};
-  if(canon(M)!==canon(F0.datos)){
-    const F=await(await api('publico?clave=eq.fixture&actualizado=eq.'+encodeURIComponent(F0.actualizado),{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({clave:'fixture',datos:M,actualizado:new Date().toISOString()})})).json();
-    if(!F.length)return true;/* alguien guardó justo antes: se junta de nuevo en la próxima vuelta */
-    F0.actualizado=F[0].actualizado;
-    window.avisarPartidos?.(F0.datos,M);
+  await RES.bajar();
+  const base=ult.fixture?JSON.parse(ult.fixture):undefined,v=local('fixture'),bR=base?.r||{},lR=v.r||{},R0=RES.vista();
+  /* resultados: se manda solo cada partido que cambió en este celular, juntado con lo último de la base */
+  const filas=[],antes={},despues={};
+  new Set([...Object.keys(bR),...Object.keys(lR)]).forEach(id=>{if(canon(bR[id])===canon(lR[id]))return;
+    const m=mezclar(bR[id],lR[id],R0[id]);if(canon(m)===canon(R0[id]))return;
+    filas.push({id,r:m===undefined?null:m});if(R0[id]!==undefined)antes[id]=R0[id];if(m!==undefined)despues[id]=m});
+  if(filas.length){await RES.subir(filas,token);window.avisarPartidos?.({c:v.c,r:antes},{c:v.c,r:despues})}
+  /* fechas y cruces: el veedor no los cambia */
+  const F0=await estructura(ver);let est=F0?sinR(F0.datos):estDe(ult.fixture),verEst=F0?F0.actualizado:ver.fixture;
+  if(!esVeedor()&&canon(sinR(v))!==canon(est)){
+    const M=mezclar(base?sinR(base):undefined,sinR(v),est);
+    if(canon(M)!==canon(est)){
+      const F=await(await api('publico?clave=eq.fixture&actualizado=eq.'+encodeURIComponent(verEst)+'&select=actualizado',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({datos:{...M,r:{}},actualizado:new Date().toISOString()})})).json();
+      if(!F.length)return true;/* alguien guardó justo antes: se junta de nuevo en la próxima vuelta */
+      est=M;verEst=F[0].actualizado;
+    }
   }
-  const ahora=local('fixture'),fin=mezclar(v,ahora,M);/* por si tocaron algo mientras subía */
+  const nueva={...est,r:RES.vista()},ahora=local('fixture'),fin=mezclar(v,ahora,nueva);/* por si tocaron algo mientras subía */
   if(canon(fin)!==canon(ahora)){aplicar('fixture',fin);window.refrescarFix?.()}
-  ult.fixture=canon(M);ver.fixture=F0.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return true;
+  ult.fixture=canon(nueva);ver.fixture=verEst;pon('nubeUlt',ult);pon('nubeVer',ver);return true;
+}
+/* lo que cargan otros celulares: baja solo los partidos que cambiaron, y fechas y cruces si cambiaron */
+async function traerFix(){
+  if(!ses||!listo||ocupado||choque)return false;ocupado=true;
+  try{
+    const cam=await RES.bajar(),ver=lee('nubeVer',{}),F=await estructura(ver);if(!cam.length&&!F)return false;
+    const ult=lee('nubeUlt',{});if(canon(local('fixture'))!==ult.fixture)return false;/* hay cambios de este celular sin subir: los junta la subida */
+    const nueva={...(F?sinR(F.datos):estDe(ult.fixture)),r:RES.vista()},cn=canon(nueva),cambio=cn!==ult.fixture;
+    if(cambio)aplicar('fixture',nueva);
+    ult.fixture=cn;if(F)ver.fixture=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
+  }catch(e){return false}
+  finally{ocupado=false}
 }
 const esVeedor=()=>localStorage.getItem('sesionG')==='seba';
 /* el encargado no puede leer las cajas ajenas ni las cuentas: la base le da solo lo suyo */
@@ -360,11 +387,12 @@ async function sincronizar(){
     if(!listo){
       let cambio=false,mal=false;
       let filas;try{filas=await leerNubeLiviano(ult,ver)}catch(e){filas=await leerNube()}
+      await RES.bajar();
       filas.forEach(({clave,datos,actualizado,igual})=>{if(!KEYS[clave])return;const r=igual?ult[clave]:canon(datos),v=local(clave),l=canon(v);
         const pendiente=ult[clave]!=null&&l!==ult[clave]&&!(esVeedor()&&clave!=='fixture');
         /* el veedor no sube el resto: si en la base no cambió nada, no hay que recargar */
         if(esVeedor()&&clave!=='fixture'&&r===ult[clave]){ver[clave]=actualizado;return}
-        if(clave==='fixture'){if(!pendiente){if(r!==l){aplicar(clave,datos);window.refrescarFix?.()}ult[clave]=r;ver[clave]=actualizado}return}
+        if(clave==='fixture'){if(!pendiente){const nueva={...(igual?estDe(ult[clave]):sinR(datos)),r:RES.vista()},rv=canon(nueva);if(rv!==l){aplicar(clave,nueva);window.refrescarFix?.()}ult[clave]=rv;ver[clave]=actualizado}return}
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true}
         ult[clave]=r;ver[clave]=actualizado});
@@ -406,7 +434,7 @@ async function traer(c){
   }catch(e){return false}
   finally{ocupado=false}
 }
-window.NUBE={api,yo:()=>{try{return JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return''}},hay:()=>!!ses,lista:()=>listo,traer,token,url:URL_BASE,clave:CLAVE};
+window.NUBE={api,traerFix,yo:()=>{try{return JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return''}},hay:()=>!!ses,lista:()=>listo,traer,token,url:URL_BASE,clave:CLAVE};
 /* ingreso de verdad */
 document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=='ingreso')return;ev.preventDefault();ev.stopImmediatePropagation();
   const err=t=>{let a=f.querySelector('.err');if(!a){a=document.createElement('div');a.className='err';f.querySelector('[type=submit]').before(a)}a.textContent=t};
@@ -3130,9 +3158,9 @@ window.refrescarFix=()=>{if(!S)return;const g=fixUnido();S.fechas=g.f;S.cruces=g
 let sincFix=false;
 setInterval(async()=>{
   if(!window.NUBE?.hay()||!window.NUBE.lista()||sincFix)return;sincFix=true;
-  try{if(await NUBE.traer('fixture'))window.refrescarFix()}catch(e){}
+  try{if(await NUBE.traerFix())window.refrescarFix()}catch(e){}
   sincFix=false;
-},6000);
+},4000);
 /* ---------- cuentas del staff: usuario y contraseña los escribe el dueño ---------- */
 const CT={rol:'encargado',u:'',c:'',c2:'',lista:null,err:'',ocupado:false,pedida:0};
 async function pedirCuentas(cuerpo){
