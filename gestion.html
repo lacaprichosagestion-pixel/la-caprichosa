@@ -337,13 +337,15 @@ async function traerFix(){
 const esVeedor=()=>localStorage.getItem('sesionG')==='seba';
 /* el encargado no puede leer las cajas ajenas ni las cuentas: la base le da solo lo suyo */
 const esEnc=()=>localStorage.getItem('sesionG')==='pablo';
+/* el socio (Mariano, Joaquín) lee y guarda solo la caja y los movimientos de su modalidad */
+const esSoc=()=>['mariano','joaquin'].includes(localStorage.getItem('sesionG'));
 const POR_RPC=['cajas','cfg'],rpc=async(fn,b)=>(await api('rpc/'+fn,{method:'POST',body:JSON.stringify(b||{})})).json();
 function aplicar(c,datos){
   let v=datos;
   if(c==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
   if(!pon(KEYS[c][0],v))throw 0;
 }
-const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[])])).flat();
+const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[]),...(esSoc()?[rpc('socio_leer')]:[])])).flat();
 /* al abrir: primero solo la hora de cada dato; se baja entero solo lo que cambió desde la última vez */
 const leerNubeLiviano=async(ult,ver)=>{
   const out=[];
@@ -354,6 +356,7 @@ const leerNubeLiviano=async(ult,ver)=>{
     if(bajar.length){const F=await(await api(t+'?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')')).json();if(!Array.isArray(F))throw 0;out.push(...F)}
   }));
   if(esEnc())out.push(...[].concat(await rpc('encargado_leer')));
+  if(esSoc())out.push(...[].concat(await rpc('socio_leer')));
   return out;
 };
 function hayChoque(){
@@ -403,6 +406,8 @@ async function sincronizar(){
       if(c==='fixture'&&await subirFixture(ult,ver))continue;
       if(esVeedor())continue;
       if(esEnc()&&c==='otros')continue;
+      if(esSoc()&&c==='cfg')continue;
+      if(esSoc()&&(c==='cajas'||c==='otros')){const F=await rpc('socio_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       if(esEnc()&&POR_RPC.includes(c)){const F=await rpc('encargado_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       const sube=v;
       const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
@@ -443,11 +448,11 @@ document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=
     const r=await fetch(URL_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:CLAVE,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
     if(!r.ok){err('Correo o contraseña incorrectos.');return}
     guardarSes(await r.json());
-    const a=await(await api('admins?select=rol')).json();
+    const a=await(await api('admins?select=rol,modalidad')).json();
     const v=a.length?[]:await(await api('veedores?select=user_id')).json();
     if(!a.length&&!v.length){salir();err('Ese usuario no tiene acceso a Gestión.');return}
     if(!a.length||a[0].rol!=='dueno')['st_cajas','st_otros','st_cfg','nubeUlt','nubeVer'].forEach(k=>localStorage.removeItem(k));
-    localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':'lucho');location.reload();
+    localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':a[0].rol==='socio'?(a[0].modalidad==='F11'?'mariano':'joaquin'):'lucho');location.reload();
   }catch(e){salir();err('No se pudo conectar. Probá de nuevo.')}
 },true);
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir"]'))salir()},true);
@@ -750,7 +755,7 @@ const nomFmt=f=>'Fútbol '+f.slice(1);
 const MEDIOS=['Efectivo','Mercado Pago','Transferencia'];
 const G8={'Canchas':270000,'Árbitros':135000,'Veedores':60000,'Médica':45000,'Fotos':40000,'Filmación':45000,'Encargado':50000,'Mario':40000,'Botiquín':10000,'Buffet':20000,'Ubers':15000,'Otros':0};
 const G11={'Cancha AEFIP':450000,'Deuda AEFIP':100000,'Árbitros':210000,'Ambulancia':90000,'Foto':40000,'Video':50000,'Gazebos':30000,'Encargado':60000,'Veedores':60000,'Alcanzapelotas':20000,'Parrillas':25000,'Hielo y agua':15000,'Plus Mariano':40000,'Otros':0};
-const SOCIOS={lucho:{n:'Lucho',t:null,txt:'ve todo, gastos comunes incluidos'},mariano:{n:'Mariano',t:['f11s'],txt:'ve solo F11'},joaquin:{n:'Joaquín',t:['f8s','f8m'],txt:'ve solo F8'}};
+const SOCIOS={lucho:{n:'Lucho',t:null,txt:'ve todo, gastos comunes incluidos'},mariano:{n:'Mariano',f:'F11',txt:'ve solo F11'},joaquin:{n:'Joaquín',f:'F8',txt:'ve solo F8'}};
 const REPARTO={F11:['Lucho','Mariano'],F8:['Lucho','Joaquín']};
 
 function seed(){
@@ -904,15 +909,15 @@ const isPlayer=()=>!isStaff();
 const isDel=()=>S.role==='delegado'&&S.team&&S.dels[S.team]===JUGADOR.id;
 const ENC_T=['f8s','f8m'];
 const TORN=()=>TORNEOS.filter(t=>t.org===S.org);
-const scopeT=()=>{const L=S.role==='encargado'?TORN().filter(t=>ENC_T.includes(t.id)):S.role==='dueno'&&SOCIOS[S.socio].t?TORN().filter(t=>SOCIOS[S.socio].t.includes(t.id)):TORN(),v=L.filter(t=>t.fmt==='F8'||t.equipos.length>(ORIG[t.id]??0));return v.length?v:L};
+const scopeT=()=>{const L=S.role==='encargado'?TORN().filter(t=>ENC_T.includes(t.id)):S.role==='dueno'&&SOCIOS[S.socio].f?TORN().filter(t=>t.fmt===SOCIOS[S.socio].f):TORN(),v=L.filter(t=>t.fmt==='F8'||t.equipos.length>(ORIG[t.id]??0));return v.length?v:L};
 const inScope=team=>scopeT().some(t=>t.id===TEAMS[team].torneo);
 /* las inscripciones son plata que entra: se ven todas las del socio, de fútbol 8, 11 o 5 */
-const inscVisible=id=>{if(S.role==='encargado')return ENC_T.includes(id)||NUEVOS.some(t=>t.id===id);const s=S.role==='dueno'&&SOCIOS[S.socio].t;return!s||s.includes(id)||NUEVOS.some(t=>t.id===id)};
+const inscVisible=id=>{if(S.role==='encargado')return ENC_T.includes(id)||NUEVOS.some(t=>t.id===id);const s=S.role==='dueno'&&SOCIOS[S.socio].f;return!s||torneo(id)?.fmt===s||NUEVOS.some(t=>t.id===id)};
 const compScope=c=>c.kind==='insc'?inscVisible(c.torneo):inScope(c.team)||NUEVOS.some(t=>t.id===TEAMS[c.team]?.torneo);
 const pagosPend=()=>(S.comps||[]).filter(c=>c.estado==='rev'&&compScope(c)&&(S.role!=='encargado'||c.medio==='Efectivo')&&!(S.role==='dueno'&&c.kind==='insc'));
 const itemEco=()=>S.role==='encargado'?itemC('eco','💰 Deudas de equipos','Lo que debe cada equipo'):itemC('eco','💰 Economía de equipos','Lo que pagó y lo que debe cada equipo');
 const itemPagos=()=>itemC('pagos','🧾 Pagos a revisar',S.role==='encargado'?'Efectivo que mandan los delegados e historial':'Transferencias y efectivo que mandan los delegados',punto(pagosPend().length));
-const fmtsVis=()=>SOCIOS[S.socio]?.t?[...new Set(scopeT().map(t=>t.fmt))]:['F11','F8','F5'];
+const fmtsVis=()=>SOCIOS[S.socio]?.f?[SOCIOS[S.socio].f]:['F11','F8','F5'];
 const conPlata=id=>S.cajas.some(c=>c.tId===id&&c.estado==='ok')||leerHC().some(h=>h.t===id);
 const tabT=()=>[...new Map(scopeT().concat(LT(),TORN().concat(NUEVOS).filter(t=>fmtsVis().includes(t.fmt)&&conPlata(t.id))).map(t=>[t.id,t])).values()];
 /* plata que entra: cada pago aprobado (en cualquier medio) más lo cargado a mano en las cajas aprobadas */
@@ -2752,7 +2757,7 @@ function reglaUrl(){let u='';try{u=JSON.parse(localStorage.getItem('reglamentoUR
 document.addEventListener('click',e=>{if(!e.target.closest('[data-a="regurl"]'))return;const u=document.getElementById('reg-oficial').value.trim();
   if(u&&!/^https?:\/\//i.test(u))return toast('El link tiene que empezar con http:// o https://');
   localStorage.setItem('reglamentoURL',JSON.stringify(u));render();toast(u?'Reglamento publicado':'Reglamento quitado')});
-const LT=()=>(S.role==='veedor'?TORNEOS.filter(t=>t.org==='lcap').concat(NUEVOS):scopeT().concat(NUEVOS.filter(t=>S.role==='encargado'||!SOCIOS[S.socio]?.t||scopeT().some(x=>x.fmt===t.fmt)))).filter(t=>!window.LIMPIA||NUEVOS.includes(t));
+const LT=()=>(S.role==='veedor'?TORNEOS.filter(t=>t.org==='lcap').concat(NUEVOS):scopeT().concat(NUEVOS.filter(t=>S.role==='encargado'||!SOCIOS[S.socio]?.f||scopeT().some(x=>x.fmt===t.fmt)))).filter(t=>!window.LIMPIA||NUEVOS.includes(t));
 const FMTS=[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']];
 /* un desplegable: botón y, si está abierto, lo de adentro */
 const pliegue=(a,v,abierto,titulo,sub,cuerpo)=>`<button type="button" class="team tn" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><div style="flex:1"><strong>${titulo}</strong>${sub?`<small>${sub}</small>`:''}</div><span aria-hidden="true">${abierto?'▲':'▼'}</span></button>${abierto?`<div style="padding-left:8px;border-left:3px solid var(--or);margin-bottom:6px">${cuerpo}</div>`:''}`;
@@ -3175,22 +3180,22 @@ function tarjetaRegistro(){
 function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas')render()})}
-  const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor'};
+  const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor',socio:'Socio'};
   const editar=x=>`<li style="display:block"><form data-f="cuenta-editar" autocomplete="off" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Editar ${esc(x.usuario)}</h3>
-    <label>Tipo</label>${chips('ce-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.ed.rol)}
+    ${x.rol==='socio'?'':`<label>Tipo</label>${chips('ce-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.ed.rol)}`}
     <label for="ce-u">Usuario</label><input id="ce-u" autocapitalize="none" autocorrect="off" maxlength="30" value="${esc(CT.ed.u)}">
     <label for="ce-c">Contraseña nueva (dejala vacía para no cambiarla)</label><input id="ce-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c)}">
     <label for="ce-c2">Repetí la contraseña nueva</label><input id="ce-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c2)}">
     ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row"><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button><button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
   return`<h2>Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
   <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
-    <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.rol)}
-    <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':'Encargado: arma, fixture, caja y noticias.'}</p>
+    <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor'],['socio_f11','Socio F11'],['socio_f8','Socio F8']],CT.rol)}
+    <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':/^socio/.test(CT.rol)?'Socio: dueño de una sola modalidad. Ve el tablero, la caja y los movimientos de '+(CT.rol==='socio_f11'?'F11':'F8')+'; no ve lo de la otra modalidad ni los gastos comunes, y no maneja cuentas.':'Encargado: arma, fixture, caja y noticias.'}</p>
     <label for="ct-u">Usuario</label><input id="ct-u" autocapitalize="none" autocorrect="off" maxlength="30" placeholder="Ej.: veedor1" value="${esc(CT.u)}">
     <label for="ct-c">Contraseña (8 o más)</label><input id="ct-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c)}">
     <label for="ct-c2">Repetí la contraseña</label><input id="ct-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c2)}">
     ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
-  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;
@@ -3233,7 +3238,7 @@ function tabs(){
   if(isStaff()&&S.org!=='lcap')return[];
   if(S.role==='veedor')return[['fixture','Fixture'],['faq','FAQ']];
   if(S.role==='encargado')return[['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias']];
-  if(S.role==='dueno')return[['fin','Tablero'],['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias'],['cuentas','Cuentas']];
+  if(S.role==='dueno')return[['fin','Tablero'],['armar','Armar'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias'],...(SOCIOS[S.socio]?.f?[]:[['cuentas','Cuentas']])];
   if(S.view!=='app')return[];
   return[['home','Inicio'],['qr','Mi QR'],['pagos','Pagos'],['torneo','Torneos'],['ficha','Mi ficha']];
 }
