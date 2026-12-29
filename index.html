@@ -439,7 +439,8 @@ async function pedirPub(){
 }
 const marcarPub=()=>{try{localStorage.setItem('pubVer',JSON.stringify(pubNueva))}catch(e){}};
 function traer(){Promise.all([pedir('torneos?select=*&order=id'),pedir('equipos?select=*&order=id'),pedirPub(),window.RES?window.RES.bajar().catch(()=>[]):[]]).then(([torneos,equipos,pub,rc])=>{
-  window.BASE_OK=true;if(!guarda||!torneos.length)return;
+  window.BASE_OK=true;/* la tabla vieja 'torneos' ya casi no se usa: alcanza con que la base nueva traiga torneos */
+  if(!guarda||!torneos.length&&!(pub.q.torneos||[]).length)return;
   const n={torneos,equipos},q=pub.q;
   if(canon(n)===canon(D)&&(pub.igual||canon(q)===canon(P))){marcarPub();if(rc.length)ponerRes();return}
   localStorage.setItem('remoto',JSON.stringify(n));localStorage.setItem('remotoPub',JSON.stringify(q));
@@ -1508,13 +1509,13 @@ function estadoJugador(){
 /* qué pagaron completo y qué deben, separado por concepto */
 function resumenEco(id){
   const to=torneo(TEAMS[id].torneo),D=deudas(id),cat=m=>{const c=m.concepto;return m.manual||m.dp?'d':/multa/i.test(c)?'o':/inscrip/i.test(c)?'i':/garant/i.test(c)?'g':/partido|fecha|cancha/i.test(c)?'f':'o'};
-  const F={i:['Inscripción',0,0],f:['Fechas',0,0],g:['Garantía',0,0],d:['Deudas',0,0],o:['Multas y otros',0,0]};
+  const F={i:['Inscripción',0,0],f:['Fechas',0,0],g:['Garantía',0,0],d:['Deudas anteriores',0,0],o:['Multas y otros',0,0]};
   D.forEach(c=>{const x=F[cat(c)];x[1]+=-c.monto;x[2]+=c.falta});
   const P=planDe(id),cuotas=P&&F.i[2]>0;
   return`<ul class="list">${['i','f','g','d','o'].map(k=>{const[n,total,falta]=F[k];if(k==='o'&&!total)return'';
     let det,pill;
     if(k==='i'&&cuotas){det=`Pagado ${money(total-falta)} de ${money(total)} · en ${P.n} cuotas`;pill=`<span class="pill rev">Debe ${money(falta)}</span>`}
-    else if(k==='d'){det=total?`Pagado ${money(total-falta)} de ${money(total)}`:'No tienen deudas';pill=falta?`<span class="pill rech">Debe ${money(falta)}</span>`:'<span class="pill ok">$0</span>'}
+    else if(k==='d'){det=total?`Pagado ${money(total-falta)} de ${money(total)}`:'No tienen deudas anteriores';pill=falta?`<span class="pill rech">Debe ${money(falta)}</span>`:'<span class="pill ok">$0</span>'}
     else if(!total){det=k==='g'&&!to.garantia?'Este torneo no tiene':'Sin cargos todavía';pill='<span class="pill">—</span>'}
     else{det=`Pagado ${money(total-falta)} de ${money(total)}`;pill=falta?`<span class="pill rech">Debe ${money(falta)}</span>`:'<span class="pill ok">Completo</span>'}
     return`<li style="align-items:center"><div><strong>${n}</strong><small>${det}</small></div>${pill}</li>`}).join('')}</ul>`;
