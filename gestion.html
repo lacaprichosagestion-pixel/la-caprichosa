@@ -322,8 +322,8 @@ const leerNubeLiviano=async(ult,ver)=>{
   const out=[];
   await Promise.all(['publico','privado'].map(async t=>{
     const H=await(await api(t+'?select=clave,actualizado')).json();if(!Array.isArray(H))throw 0;
-    const bajar=H.filter(h=>!KEYS[h.clave]||ult[h.clave]==null||ver[h.clave]!==h.actualizado).map(h=>h.clave);
-    H.filter(h=>!bajar.includes(h.clave)).forEach(h=>out.push({clave:h.clave,actualizado:h.actualizado,igual:true}));
+    const bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado)).map(h=>h.clave);
+    H.filter(h=>KEYS[h.clave]&&!bajar.includes(h.clave)).forEach(h=>out.push({clave:h.clave,actualizado:h.actualizado,igual:true}));
     if(bajar.length){const F=await(await api(t+'?select=clave,datos,actualizado&clave=in.('+bajar.map(encodeURIComponent).join(',')+')')).json();if(!Array.isArray(F))throw 0;out.push(...F)}
   }));
   if(esEnc())out.push(...[].concat(await rpc('encargado_leer')));
