@@ -3500,7 +3500,7 @@ function misFirmas(){
 function vQRReal(){
   const p=PL[JUGADOR.id],n=S.team&&TEAMS[S.team]?.nombre,x=n&&proximos(n)[0];qrDibujado='';
   const foto=(extra('misAjustes',null)||{}).foto||p.foto,ini=String(p.nombre||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-  const cu=window.CUENTA&&window.CUENTA.jugador(),sv=!!cu&&!cu.escaneado,imp=impedidoP(JUGADOR.id),hoy=new Date(),anio=hoy.getFullYear()+(hoy.getMonth()===11&&hoy.getDate()>=20?1:0);
+  const eqs=[...new Set((JUGADOR.equipos||[]).map(k=>TEAMS[k]?.nombre).filter(Boolean).concat(n?[n]:[]))].sort((x,y)=>x.localeCompare(y)),const cu=window.CUENTA&&window.CUENTA.jugador(),sv=!!cu&&!cu.escaneado,imp=impedidoP(JUGADOR.id),hoy=new Date(),anio=hoy.getFullYear()+(hoy.getMonth()===11&&hoy.getDate()>=20?1:0);
   return`<h2>Mi QR</h2><p class="muted" style="margin:6px 0 14px">Mostráselo a la organización para firmar la planilla. Es el mismo en todos tus equipos y torneos.</p>
   <section class="cred" aria-label="Tu carnet para firmar la planilla">
     <div class="cred-top"><img src="logo-cabecera.png" alt="La Caprichosa"></div><div class="cred-line"></div>
@@ -3509,7 +3509,7 @@ function vQRReal(){
       <div class="cred-fila">
         <div class="cred-foto"><div>${foto&&/^data:image\/(jpeg|png|webp);base64,/.test(foto)?`<img src="${foto}" alt="">`:esc(ini)}</div><small>FOTO DEL JUGADOR</small></div>
         <div class="cred-dat"><div class="nom">${esc(p.nombre)}</div><div class="id">ID: ${esc(p.id)}</div>
-          <p class="k">Equipo: ${n?esc(n):'Sin equipo'}</p>
+          <p class="k">${eqs.length>1?'Equipos':'Equipo'}: ${eqs.length?eqs.map(esc).join(' · '):'Sin equipo'}</p>
           <p class="k">Estado: ${imp||sv?'<span class="bad">No habilitado</span>':'<span class="ok">Habilitado</span>'}</p>
           <p class="sub">${imp?esc(imp.motivo||'Impedido por la organización'):sv?(cu.dni_via==='miarg'?'Falta verificar el DNI: mostrale al veedor el QR de tu DNI de Mi Argentina':'Falta verificar el DNI: escanealo desde tu Ficha'):'Firma de planilla'}</p></div>
       </div>
