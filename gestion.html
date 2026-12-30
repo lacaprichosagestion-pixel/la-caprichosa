@@ -602,9 +602,9 @@ function copaHTML(t,M){
   +['4','2','1'].map(f=>`<section class="card"><h3>${FASES[f]}</h3>${c.ll[f].length?`<ul class="list">${c.ll[f].map(p=>{const m=M.find(m=>m.fase===f&&m.x!=null&&((m.h===p[0]&&m.a===p[1])||(m.h===p[1]&&m.a===p[0]))),r=m?(m.h===p[0]?m.x+' - '+m.y:m.y+' - '+m.x):'vs';return`<li><div>${n(p[0])} <strong>${r}</strong> ${n(p[1])}</div></li>`}).join('')}</ul>`:'<p class="muted">Se define al terminar la fase anterior.</p>'}</section>`).join('')
   +(c.campeon?`<div class="alert good">🏆 Campeón: ${esc(TEAMS[c.campeon].nombre)}</div>`:'');
 }
-const leerClubes=()=>{try{return JSON.parse(localStorage.getItem('clubes'))||[]}catch(e){return[]}};
-const clubDe=n=>leerClubes().find(c=>c.nombre===n);
-const clubId=n=>{const c=clubDe(n),L=[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))],i=L.indexOf(n);return'E-'+String(c?c.num:i>=0?i+1:1000+[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%900000,7)).padStart(6,'0')};
+const leerClubes=()=>{if(RC&&RC.cl)return RC.cl;let v;try{v=JSON.parse(localStorage.getItem('clubes'))||[]}catch(e){v=[]}if(RC)RC.cl=v;return v};
+const clubDe=n=>{if(!RC)return leerClubes().find(c=>c.nombre===n);if(!RC.cm){RC.cm=new Map();leerClubes().forEach(c=>{if(!RC.cm.has(c.nombre))RC.cm.set(c.nombre,c)})}return RC.cm.get(n)};
+const clubId=n=>{const c=clubDe(n);let i;if(RC){if(!RC.li){RC.li=new Map();[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))].forEach((x,j)=>{if(!RC.li.has(x))RC.li.set(x,j)})}i=RC.li.has(n)?RC.li.get(n):-1}else{const L=[...new Set(TORNEOS.flatMap(t=>t.equipos).concat('Albiceleste'))];i=L.indexOf(n)}return'E-'+String(c?c.num:i>=0?i+1:1000+[...n].reduce((a,c)=>(a*31+c.charCodeAt(0))%900000,7)).padStart(6,'0')};
 /* un equipo creado arranca con su delegado como primer jugador */
 function plantelClub(c){if(!c.deleg)return[];const p=c.deleg.pid&&PL[c.deleg.pid]?c.deleg.pid:'J-'+(200000+c.num);PL[p]=PL[p]||{color:'#4a5560',nombre:c.deleg.nombre,dni:c.deleg.dni};return[p]}
 /* cambios de Gestión sobre los torneos que ya estaban en juego */
@@ -705,7 +705,10 @@ JUGADOR.equipos.filter(id=>id!=='f8s-0').forEach(id=>{ROSTER[id]=ROSTER[id].map(
 JUGADOR.equipos=['f8s-0'];PL[JUGADOR.id].teams=['f8s-0'];
 TEAMS['alb-0']={id:'alb-0',nombre:'Albiceleste',torneo:'f8s',color:'#4a9fe0',c2:'#ffffff'};ROSTER['alb-0']=Array.from({length:9},()=>addP('alb-0'));
 /* escudos, planteles y cuentas que se editan en Gestión */
-function leerEq(){try{return JSON.parse(localStorage.getItem('equipos'))||{}}catch(e){return{}}}
+/* mientras se dibuja una pantalla larga (la lista de equipos) se leen una sola vez los datos guardados; fuera de eso, como siempre */
+let RC=null;
+const conCache=f=>{const antes=RC;RC=RC||{};try{return f()}finally{RC=antes}};
+function leerEq(){if(RC&&RC.eq)return RC.eq;let v;try{v=JSON.parse(localStorage.getItem('equipos'))||{}}catch(e){v={}}if(RC)RC.eq=v;return v}
 const EX={},todos=t=>ROSTER[t].concat(EX[t]||[]),conDatos=(t,r)=>ROSTER[t].concat((EX[t]||[]).filter(p=>JSON.stringify(r).includes('"'+p+'"')));
 function aplicarEquipos(){
   const E=leerEq(),D={Masterclass:{c1:'#1f4fbf',c2:'#ffd200'}};
@@ -1681,7 +1684,7 @@ function solCard(){
 }
 /* cada equipo queda en la base con su ID, y el ID viaja a la app */
 const claveEq=n=>sinAc(String(n).replace(/\u2060/g,'').trim());
-const gemelos=n=>todosClubes().filter(x=>claveEq(x)===claveEq(n));
+const gemelos=n=>{if(!RC)return todosClubes().filter(x=>claveEq(x)===claveEq(n));if(!RC.gm){RC.gm=new Map();todosClubes().forEach(x=>{const k=claveEq(x);RC.gm.has(k)?RC.gm.get(k).push(x):RC.gm.set(k,[x])})}return(RC.gm.get(claveEq(n))||[]).slice()};
 function delegadoDni(n){const e=leerEq()[n]||{},p=e.del&&(e.pl?.[e.del]||PL[e.del]);return String(p?.dni||clubDe(n)?.deleg?.dni||'').replace(/\D/g,'')}
 /* jugadores que se repiten entre equipos con el mismo nombre */
 function repetidos(n){
@@ -2705,10 +2708,13 @@ function listaJHTML(){
 let jqT=null;
 document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;clearTimeout(jqT);
   jqT=setTimeout(()=>{jlim=50;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()},200)});
-function vEquipos2(){
+function vEquipos2(){return conCache(vEquipos2_)}
+function vEquipos2_(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
-  const fila=n=>{const k=NUEVOS.concat(TORNEOS).filter(t=>t.equipos.includes(n)),t=Object.values(TEAMS).find(x=>x.nombre===n),c=clubDe(n),g=leerEq()[n]||{};
+  /* índices armados una vez para toda la lista */
+  const TN=new Map(),TT=new Map();NUEVOS.concat(TORNEOS).forEach(t=>new Set(t.equipos).forEach(n=>{TN.has(n)?TN.get(n).push(t):TN.set(n,[t])}));Object.values(TEAMS).forEach(x=>{if(!TT.has(x.nombre))TT.set(x.nombre,x)});
+  const fila=n=>{const k=TN.get(n)||[],t=TT.get(n),c=clubDe(n),g=leerEq()[n]||{};
     return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong>${ESC[n]?' '+punto(1):''}${repetidos(n).length?' <span class="pill rech" style="font-size:11px;padding:1px 7px">¿Duplicado?</span>':''}<small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
   return`<h2>Equipos</h2>
   ${S.nq?`<form class="card" data-f="nuevoeq"><h3>Crear equipo</h3>
