@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
+<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">/* si la entrada con Google se pidió desde Gestión, la vuelta sigue allá (sin que la app de jugadores lea la sesión) */
+var __volverG=false;try{const g=+sessionStorage.getItem("volverGestion")||0;sessionStorage.removeItem("volverGestion");if(g&&Date.now()-g<900000&&/access_token=|error_description=/.test(location.hash)){sessionStorage.setItem("hashGestion",location.hash);__volverG=true}}catch(e){}
+if(__volverG){history.replaceState(null,"",location.pathname);location.replace(location.pathname.replace(/[^/]*$/,"")+"gestion.html")}
+else if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La Caprichosa</title>

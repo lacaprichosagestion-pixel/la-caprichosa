@@ -475,13 +475,42 @@ document.addEventListener('submit',async ev=>{const f=ev.target;if(f.dataset.f!=
     const r=await fetch(URL_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:CLAVE,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
     if(!r.ok){err('Correo o contraseña incorrectos.');return}
     guardarSes(await r.json());
-    const a=await(await api('admins?select=rol,modalidad')).json();
-    const v=a.length?[]:await(await api('veedores?select=user_id')).json();
-    if(!a.length&&!v.length){salir();err('Ese usuario no tiene acceso a Gestión.');return}
-    if(!a.length||a[0].rol!=='dueno')['st_cajas','st_otros','st_cfg','nubeUlt','nubeVer'].forEach(k=>localStorage.removeItem(k));
-    localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':a[0].rol==='socio'?(a[0].modalidad==='F11'?'mariano':'joaquin'):'lucho');location.reload();
+    if(!(await entrarConRol()).ok){salir();err('Ese usuario no tiene acceso a Gestión.');return}
   }catch(e){salir();err('No se pudo conectar. Probá de nuevo.')}
 },true);
+/* con la sesión ya guardada: si la cuenta tiene rol entra; si no, avisa */
+async function entrarConRol(){
+  const a=await(await api('admins?select=rol,modalidad')).json();
+  const v=a.length?[]:await(await api('veedores?select=user_id')).json();
+  if(!a.length&&!v.length)return{ok:false};
+  if(!a.length||a[0].rol!=='dueno')['st_cajas','st_otros','st_cfg','nubeUlt','nubeVer'].forEach(k=>localStorage.removeItem(k));
+  localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':a[0].rol==='socio'?(a[0].modalidad==='F11'?'mariano':'joaquin'):'lucho');location.reload();
+  return{ok:true};
+}
+/* entrar con Google: la vuelta pasa por la app de jugadores (es la dirección que Google ya tiene permitida) y sigue acá */
+document.addEventListener('click',e=>{if(!e.target.closest('[data-a="g-google"]'))return;e.preventDefault();e.stopImmediatePropagation();
+  try{sessionStorage.setItem('volverGestion',String(Date.now()))}catch(x){}
+  location.href=URL_BASE+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname.replace(/gestion\.html$/,''));
+},true);
+window.MSG_ING=localStorage.getItem('msgIngreso')||'';localStorage.removeItem('msgIngreso');
+(async()=>{
+  let hg='';try{hg=sessionStorage.getItem('hashGestion')||'';sessionStorage.removeItem('hashGestion')}catch(x){}
+  if(!hg&&/access_token=|error_description=/.test(location.hash))hg=location.hash;
+  if(!hg)return;
+  history.replaceState(null,'',location.pathname);
+  const q=new URLSearchParams(hg.replace(/^#/,''));
+  const fin=m=>{if(m)localStorage.setItem('msgIngreso',m);location.reload()};
+  if(!q.get('access_token'))return fin('No se pudo entrar con Google. Probá de nuevo.');
+  try{
+    guardarSes({access_token:q.get('access_token'),refresh_token:q.get('refresh_token'),expires_in:Number(q.get('expires_in')||3600)});
+    if((await entrarConRol()).ok)return;
+    const r=await fetch(URL_BASE+'/functions/v1/cuentas',{method:'POST',headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({accion:'pedir'})});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.tiene){if((await entrarConRol()).ok)return}
+    salir();
+    fin(r.ok?'Listo, le pedimos al dueño que te dé acceso. Cuando lo apruebe, volvé a tocar Entrar con Google.':'No se pudo mandar el pedido. Probá de nuevo.');
+  }catch(x){salir();fin('No se pudo conectar. Probá de nuevo.')}
+})();
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir"]'))salir()},true);
 })();
 </script>
@@ -924,12 +953,16 @@ const USERS={
  joaquin:{n:'Joaquín',rol:'dueno',socio:'joaquin'}
 };
 function vIngreso(){
-  return`<h2>Ingresar</h2><p class="muted" style="margin:6px 0 4px">Entrá con tu usuario y contraseña.</p>
+  const m=window.MSG_ING||'';
+  return`<h2>Ingresar</h2>${m?`<div class="alert ${/^Listo/.test(m)?'good':'bad'}" role="status" style="display:block;margin:8px 0">${esc(m)}</div>`:''}
+  <p class="muted" style="margin:6px 0 8px">Entrá con tu cuenta de Google. La primera vez, el dueño tiene que aprobarla y darte un rol.</p>
+  <button class="btn" type="button" data-a="g-google" style="width:100%">Entrar con Google</button>
+  <p class="muted" style="margin:16px 0 4px">O con usuario y contraseña:</p>
   <form data-f="ingreso">
    <label for="usuario">Usuario o correo</label><input id="usuario" type="text" autocomplete="username" autocapitalize="none">
    <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="off">
    ${S.err?`<div class="err">${esc(S.err)}</div>`:''}
-   <div class="sp"></div><button class="btn" type="submit">Entrar</button>
+   <div class="sp"></div><button class="btn sec" type="submit">Entrar</button>
   </form>
   `;
 }
@@ -3456,10 +3489,10 @@ setInterval(async()=>{
   sincFix=false;
 },4000);
 /* ---------- cuentas del staff: usuario y contraseña los escribe el dueño ---------- */
-const CT={rol:'encargado',u:'',c:'',c2:'',lista:null,err:'',ocupado:false,pedida:0};
+const CT={rol:'encargado',u:'',c:'',c2:'',lista:null,err:'',ocupado:false,pedida:0,pedidos:[],pp:{}};
 async function pedirCuentas(cuerpo){
   const r=await fetch(NUBE.url+'/functions/v1/cuentas',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify(cuerpo)});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw j.error||'No se pudo. Probá de nuevo.';return j.cuentas;
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw j.error||'No se pudo. Probá de nuevo.';if(j.pedidos)CT.pedidos=j.pedidos;return j.cuentas;
 }
 /* registro de jugadores: está en Jugadores, solo lo ve el dueño */
 function tarjetaRegistro(){
@@ -3470,21 +3503,26 @@ function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas'||S.cs==='roles')render()})}
   const N={dueno:'Dueño',encargado:'Encargado',veedor:'Veedor',socio:'Socio'};
-  const editar=x=>`<li style="display:block"><form data-f="cuenta-editar" autocomplete="off" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Editar ${esc(x.usuario)}</h3>
+  const TIP=[['encargado','Encargado'],['veedor','Veedor'],['socio_f11','Socio F11'],['socio_f8','Socio F8']];
+  const pedidos=(CT.pedidos||[]).length?`<section class="card" style="border:2px solid var(--or)"><h3>Piden entrar con Google (${CT.pedidos.length})</h3><p class="hint">Elegí qué rol le das y aprobá. Si no la conocés, rechazala.</p><ul class="list">${CT.pedidos.map(x=>`<li style="display:block"><div><strong>${esc(x.nombre||x.correo)}</strong><small>${esc(x.correo)} · pidió el ${esc(fshort(new Date(x.creado)))}</small></div>${chips('cp-rol',x.id,TIP,CT.pp[x.id]||'')}<div class="row" style="margin-top:6px"><button type="button" class="btn ok" data-a="cp-ok" data-v="${x.id}"${CT.pp[x.id]?'':' disabled'}>${CT.ocupado===x.id?'Aprobando…':'Aprobar'}</button><button type="button" class="btn sec" data-a="cp-no" data-v="${x.id}">Rechazar</button></div></li>`).join('')}</ul></section>`:'';
+  const editarG=x=>`<li style="display:block"><form data-f="cuenta-editar" autocomplete="off" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Editar ${esc(x.usuario)}</h3><p class="hint">Entra con su propia cuenta: acá solo cambiás el rol.</p>
+    ${x.rol==='socio'?'<p class="muted">A un socio no se le cambia el tipo.</p>':`<label>Tipo</label>${chips('ce-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.ed.rol)}`}
+    ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row">${x.rol==='socio'?'':`<button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button>`}<button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
+  const editar=x=>x.externa?editarG(x):`<li style="display:block"><form data-f="cuenta-editar" autocomplete="off" style="border:2px dashed var(--or);border-radius:12px;padding:12px"><h3>Editar ${esc(x.usuario)}</h3>
     ${x.rol==='socio'?'':`<label>Tipo</label>${chips('ce-rol','',[['encargado','Encargado'],['veedor','Veedor']],CT.ed.rol)}`}
     <label for="ce-u">Usuario</label><input id="ce-u" autocapitalize="none" autocorrect="off" maxlength="30" value="${esc(CT.ed.u)}">
     <label for="ce-c">Contraseña nueva (dejala vacía para no cambiarla)</label><input id="ce-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c)}">
     <label for="ce-c2">Repetí la contraseña nueva</label><input id="ce-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c2)}">
     ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row"><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button><button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
-  return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. El usuario y la contraseña los ponés vos y se los pasás a la persona.</p>
-  <form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
+  return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. Lo más seguro: que la persona toque Entrar con Google y vos apruebes su pedido acá. También podés crearle usuario y contraseña.</p>
+  ${pedidos}<form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
     <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor'],['socio_f11','Socio F11'],['socio_f8','Socio F8']],CT.rol)}
     <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':/^socio/.test(CT.rol)?'Socio: dueño de una sola modalidad. Ve el tablero, la caja y los movimientos de '+(CT.rol==='socio_f11'?'F11':'F8')+'; no ve lo de la otra modalidad ni los gastos comunes, y no maneja cuentas.':'Encargado: arma, fixture, caja y noticias.'}</p>
     <label for="ct-u">Usuario</label><input id="ct-u" autocapitalize="none" autocorrect="off" maxlength="30" placeholder="Ej.: veedor1" value="${esc(CT.u)}">
     <label for="ct-c">Contraseña (8 o más)</label><input id="ct-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c)}">
     <label for="ct-c2">Repetí la contraseña</label><input id="ct-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c2)}">
     ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
-  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):''}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;
@@ -3501,6 +3539,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
   if(e.target.dataset.f!=='cuenta-editar'||!CT.ed||CT.ocupado)return;e.preventDefault();e.stopImmediatePropagation();
   const d=CT.ed,u=d.u.trim().toLowerCase(),falla=t=>{d.err=t;render()};
+  if(CT.lista?.find(y=>y.id===d.id)?.externa){CT.ocupado=true;d.err='';render();
+    pedirCuentas({accion:'editar',id:d.id,rol:d.rol}).then(L=>{CT.lista=L;CT.ed=null;toast('Cambios guardados.')}).catch(x=>{d.err=typeof x==='string'?x:'No se pudo conectar. Probá de nuevo.'}).then(()=>{CT.ocupado=false;render()});return}
   if(!/^[a-z0-9._-]{3,30}$/.test(u))return falla('El usuario va sin espacios: letras, números, punto o guion.');
   if(d.c&&d.c.length<8)return falla('La contraseña tiene que tener 8 caracteres o más.');
   if(d.c!==d.c2)return falla('Las contraseñas no coinciden.');
@@ -3508,6 +3548,15 @@ document.addEventListener('submit',e=>{
   pedirCuentas({accion:'editar',id:d.id,usuario:u,rol:d.rol,clave:d.c}).then(L=>{CT.lista=L;CT.ed=null;toast('Cambios guardados.')}).catch(x=>{d.err=typeof x==='string'?x:'No se pudo conectar. Probá de nuevo.'}).then(()=>{CT.ocupado=false;render()});
 },true);
 document.addEventListener('input',e=>{const k={'ct-u':'u','ct-c':'c','ct-c2':'c2'}[e.target.id];if(k)CT[k]=e.target.value});
+document.addEventListener('click',e=>{
+  const r=e.target.closest('[data-a="cp-rol"]');if(r){CT.pp[r.dataset.k]=r.dataset.v;render();return}
+  const ok=e.target.closest('[data-a="cp-ok"]'),no=e.target.closest('[data-a="cp-no"]');if((!ok&&!no)||CT.ocupado)return;
+  const id=(ok||no).dataset.v,x=(CT.pedidos||[]).find(y=>y.id===id);if(!x)return;
+  if(no&&!no.dataset.seguro){no.dataset.seguro='1';no.textContent='¿Seguro? Tocá otra vez';setTimeout(()=>{delete no.dataset.seguro;no.textContent='Rechazar'},4000);return}
+  if(ok&&!CT.pp[id])return toast('Elegí primero el rol.');
+  CT.ocupado=id;render();
+  pedirCuentas(ok?{accion:'aprobar',id,rol:CT.pp[id]}:{accion:'rechazar',id}).then(L=>{CT.lista=L;delete CT.pp[id];toast(ok?'Listo: '+(x.nombre||x.correo)+' ya puede entrar a Gestión.':'Pedido rechazado.')}).catch(y=>toast(String(y.message||y))).then(()=>{CT.ocupado=false;render()});
+});
 document.addEventListener('click',e=>{
   const r=e.target.closest('[data-a="ct-rol"]');if(r){CT.rol=r.dataset.v;CT.err='';render();return}
   const q=e.target.closest('[data-a="ct-quitar"]');if(!q||CT.ocupado)return;
