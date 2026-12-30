@@ -598,6 +598,21 @@ C.refrescar=async()=>{
 };
 const enviar=async(ruta,d)=>{await listo();const r=await pedir('/rest/v1/'+ruta,{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(d)});if(!r.ok)throw 0};
 C.pagar=async d=>{await enviar('comprobantes',d);await C.refrescar()};
+/* avisos de altas y bajas de su equipo (para el delegado) */
+C.avisoPersona=async quitar=>{
+  if(!('serviceWorker' in navigator)||!window.PushManager||!window.Notification)return'no';
+  if(!ses)return'sesion';
+  if(!quitar&&Notification.permission==='default')await Notification.requestPermission();
+  if(!quitar&&Notification.permission!=='granted')return'denegado';
+  const llamar=async d=>{const r=await pedir('/functions/v1/avisos',{method:'POST',body:JSON.stringify(d)});if(!r.ok)throw 0;return r.json()};
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(quitar){if(sub)await llamar({accion:'persona',sub:sub.toJSON(),quitar:true});return'ok'}
+  const crear=async()=>{const k=(await llamar({accion:'clave'})).clave;return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))})};
+  if(!sub)sub=await crear();
+  let r=await llamar({accion:'persona',sub:sub.toJSON()});
+  if(r.renovar){await sub.unsubscribe();sub=await crear();r=await llamar({accion:'persona',sub:sub.toJSON()})}
+  return r.ok?'ok':'error';
+};
 C.invitar=async(equipo,numero)=>{await enviar('rpc/delegado_invita',{p_equipo:equipo,p_numero:numero});await C.refrescar()};
 C.responder=async(id,ok)=>{await enviar('rpc/responder_invitacion',{p_sol:id,p_ok:ok});await C.refrescar()};
 C.resolver=(id,ok)=>enviar('rpc/delegado_resuelve',{p_sol:id,p_ok:ok});
@@ -1519,11 +1534,20 @@ function terminado(t){
   if(t.tipo==='Copa de liga')return!!copaInfo(t,partidosDe(t.id)).campeon;
   return divisiones(t).every(([d,ids])=>{const J=(FIX[t.id]||[]).flatMap(F=>F.partidos.filter(m=>m.gl!=null&&ids.includes(m.h)&&ids.includes(m.a)).map(m=>({h:m.h,a:m.a,x:m.gl,y:m.gv})));return!!campeon(...paraCampeon(t,ids,J),t.reg.des)});
 }
+let avDel=false;
+const avisosDelCard=()=>{const on=localStorage.getItem('avisosAB')==='1';
+  return`<section class="card"><strong>🔔 Avisos de altas y bajas</strong><p class="muted" style="margin:6px 0 8px">Te avisamos cada vez que alguien entra o sale de tu plantel.</p>${on?`<p style="margin:0 0 8px">✅ Este celular recibe los avisos.</p><button type="button" class="btn sec" data-a="avdel" data-v="no">Dejar de recibirlos</button>`:`<button type="button" class="btn" data-a="avdel" data-v="si">${avDel?'Activando…':'Avisarme en este celular'}</button>`}</section>`};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="avdel"]');if(!b||avDel)return;const si=b.dataset.v==='si';
+  avDel=true;render();let r='error';try{r=await window.CUENTA.avisoPersona(!si)}catch(x){}avDel=false;
+  if(r==='ok'){localStorage.setItem('avisosAB',si?'1':'');toast(si?'Listo: te va a llegar un aviso de prueba.':'Ya no te llegan esos avisos.')}
+  else toast(r==='denegado'?'Para recibirlos, permití las notificaciones de la app.':r==='no'?(/iphone|ipad|ipod/i.test(navigator.userAgent)?'En iPhone, primero agregá la app a la pantalla de inicio.':'Este navegador no recibe avisos.'):r==='sesion'?'Entrá con tu cuenta para activarlos.':'No se pudo. Probá de nuevo.');
+  render()});
 function vEquipo(){
   const id=S.team,t=TEAMS[id],m=EQ.find(x=>x[0]===S.eq);
   const cab=`<div class="row" style="align-items:center;flex-wrap:nowrap;margin-bottom:12px">${crest(t,48)}<h2>${esc(t.nombre)}</h2></div>`;
   if(!m){const to=proximo(id).t;return`<div class="row" style="align-items:center;flex-wrap:nowrap;margin-bottom:12px">${crest(t,48)}<div style="flex:1"><h2 style="margin:0">${esc(t.nombre)}</h2><div class="muted" style="font-size:14px">${(idsDe(t.nombre).length?idsDe(t.nombre):[id]).map(k=>torneo(TEAMS[k].torneo)).filter(x=>!terminado(x)).map(x=>esc(x.nombre)).join('<br>')||'Sin torneos en juego'}</div>${isDel()?'<span class="pill ok">Sos el delegado</span>':''}</div><button class="link" style="flex:none" data-a="cambiar-eq">${misClubes().length>1?'Cambiar':'+ Otro equipo'}</button></div>`
     +cuentaEquipo(id)+proxCard(id)+EQ.map(([k,n,d])=>`<button class="team" data-a="eq" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')
+    +(isDel()&&window.CUENTA?.jugador?.()?avisosDelCard():'')
     +(isDel()?`<section class="card"><strong>Traé un equipo nuevo</strong><p class="muted" style="margin:6px 0 8px">Si se anota un equipo que traen ustedes, los dos tienen 50% de descuento en la inscripción. Pasales su código.</p><div class="row" style="align-items:center;flex-wrap:nowrap"><span class="big" style="flex:1">${esc(refCode(id))}</span><button class="btn sec" style="flex:none;width:auto" data-a="copy-ref">Copiar</button></div></section>`:'')
     +'<p class="hint">¿Dudas con la garantía o las tarjetas? <button class="link" data-a="go-tab" data-v="faq">Mirá el FAQ</button></p>'}
   const body=S.eq==='horario'?vHz():S.eq==='cuenta'?vPagos():S.eq==='fecha'?(isDel()?waCard()||'<p class="muted">No hay una fecha para confirmar.</p>':'<p class="muted">La fecha la confirma el delegado.</p>'):S.eq==='delegado'?delCard():isDel()?plantelCard()+bolsaCard():`<section class="card"><ul class="list">${porPuesto(ROSTER[id]).map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong></div></li>`).join('')}</ul></section>`;
