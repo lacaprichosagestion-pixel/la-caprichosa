@@ -1817,7 +1817,7 @@ async function cuentasNube(){
       if(TEAMS[r.team]?.nombre!==r.equipo)continue;
       const id='app-'+r.id,c=S.comps.find(x=>x.id===id);
       if(r.img&&!IMGS[id]&&c?.estado!=='ok'){IMGS[id]=r.img;nuevo=true}
-      if(!c){S.comps.push({id,team:r.team,monto:r.monto,medio:r.medio,op:r.op||'',fecha:fshort(new Date(r.creado)),quien:r.quien||'',estado:'rev',archivo:r.archivo||'',nube:r.id});nuevo=true}
+      if(!c){S.comps.push({id,team:r.team,monto:r.monto,medio:r.medio,op:r.op||'',creado:r.creado,fecha:fshort(new Date(r.creado)),quien:r.quien||'',estado:'rev',archivo:r.archivo||'',nube:r.id});nuevo=true}
       else if(c.estado!=='rev')await NUBE.api('comprobantes?id=eq.'+r.id+'&estado=eq.rev',{method:'PATCH',body:JSON.stringify({estado:c.estado==='ok'?'ok':'rech',motivo:String(c.motivo||'').slice(0,120)||null})});
     }
     if(nuevo&&(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)))render();
@@ -1830,7 +1830,9 @@ const LECT={};let lector=null,colaLectura=Promise.resolve();
 const crearLector=()=>lector||(lector=(async()=>{
   const u=x=>new URL(x,location.href).href;
   if(!window.Tesseract)await new Promise((ok,mal)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=ok;s.onerror=()=>{s.remove();mal()};document.head.append(s)});
-  return Tesseract.createWorker('eng',1,{workerPath:u('ocr/worker.min.js'),corePath:u('ocr'),langPath:u('ocr')});
+  const w=await Tesseract.createWorker('eng',1,{workerPath:u('ocr/worker.min.js'),corePath:u('ocr'),langPath:u('ocr')});
+  try{await w.setParameters({tessedit_pageseg_mode:'4'})}catch(e){}
+  return w;
 })().catch(e=>{lector=null;throw e}));
 function apareceNumero(texto,op){
   const n=String(op).toUpperCase().replace(/[^0-9A-Z]/g,''),t=String(texto).toUpperCase();
@@ -1838,19 +1840,67 @@ function apareceNumero(texto,op){
   if(/^\d+$/.test(n))V.push(...V.map(x=>x.replace(/O/g,'0').replace(/[I|L]/g,'1')));
   return new RegExp('(^|[^0-9A-Z])'+n+'($|[^0-9A-Z])').test(V.join('\n'))||(/^\d+$/.test(n)&&new RegExp('(^|\\D)'+n+'($|\\D)').test(V.join('\n')));
 }
+const leerComp=(()=>{
+/* lee los datos de un comprobante a partir del texto del OCR. Nunca devuelve CBU, CVU, alias ni CUIT. */
+const MES={ene:1,enero:1,feb:2,febrero:2,mar:3,marzo:3,abr:4,abril:4,may:5,mayo:5,jun:6,junio:6,jul:7,julio:7,ago:8,agosto:8,sep:9,sept:9,set:9,septiembre:9,setiembre:9,oct:10,octubre:10,nov:11,noviembre:11,dic:12,diciembre:12};
+const sinAc=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function leerComp(texto){
+  const L=String(texto).split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean),N=L.map(x=>sinAc(x).toLowerCase());
+  const sensible=s=>/\b(cbu|cvu|cuit|cuil|alias|dni)\b/i.test(sinAc(s))||/(^|\D)\d{2}-\d{8}-\d(\D|$)/.test(s)||/\d{20,}/.test(s.replace(/\s/g,''));
+  const r={};
+  /* entidad */
+  const ENT=[['Mercado Pago',/mercado ?pago/],['Ualá',/\buala\b/],['Brubank',/brubank/],['Naranja X',/naranja ?x/],['Personal Pay',/personal ?pay/],['Cuenta DNI',/cuenta ?dni/],['MODO',/\bmodo\b/],['Banco Nación',/banco (de la )?nacion|\bbna\b/],['Galicia',/galicia/],['Santander',/santander/],['BBVA',/bbva/],['Macro',/\bmacro\b/],['Banco Provincia',/provincia/],['ICBC',/icbc/],['Credicoop',/credicoop/],['Patagonia',/patagonia/],['Supervielle',/supervielle/],['HSBC',/hsbc/],['Ciudad',/banco ciudad/],['Lemon',/\blemon\b/],['Prex',/\bprex\b/]];
+  const top=N.slice(0,8).join(' ');r.entidad=(ENT.find(([,re])=>re.test(top))||ENT.find(([,re])=>re.test(N.join(' ')))||[''])[0];
+  /* monto: el primer $ con número */
+  for(const x of L){const m=x.match(/\$\s?([\d.]+(?:,\d{1,2})?)/);if(m){const v=+m[1].replace(/\./g,'').replace(',','.');if(v>0){r.monto=Math.round(v);break}}}
+  /* fecha y hora */
+  for(const x of N){let m=x.match(/(\d{1,2})\s?(?:\/|de|-|\s)\s?([a-z]{3,10})\.?\s?(?:\/|de|-|\s)\s?(\d{4})/);let d,mo,y;
+    if(m&&MES[m[2]]){d=+m[1];mo=MES[m[2]];y=+m[3]}else{m=x.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);if(m){d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000}}
+    if(d&&mo>=1&&mo<=12&&d<=31&&y>2000){r.fecha=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const h=x.match(/(\d{1,2}):(\d{2})/);if(h)r.hora=h[1].padStart(2,'0')+':'+h[2];break}}
+  /* número de operación: en la línea de la etiqueta o en la siguiente */
+  const ETQ=/(n\.?\s?[°ºo]?\s?(de )?operaci|numero de operaci|nro\.? de operaci|id de (la )?(operaci|transacci)|numero de transacci|nro\.? (de )?transacci|codigo de operaci|n[°º] de comprobante|numero de comprobante|nro\.? (de )?comprobante|id transacci|transaccion n)/;
+  for(let i=0;i<N.length;i++){if(!ETQ.test(N[i]))continue;
+    for(const x of [L[i].replace(/^.*?(operaci[oó]n|transacci[oó]n|comprobante)[^:\d]*:?/i,''),L[i+1]||'']){const m=x.replace(/[ .]/g,'').match(/[0-9A-Z]{6,}/);if(m&&!sensible(x)){r.op=m[0];break}}
+    if(r.op)break}
+  /* quién paga y a quién: después de "Origen", "De", "Ordenante"; destino después de "Destino", "Para", "A" */
+  const esNombre=s=>/^[A-ZÁÉÍÓÚÑa-záéíóúñ' .]{5,60}$/.test(s)&&s.split(' ').length>=2&&!sensible(s)&&!ENT.some(([,re])=>re.test(sinAc(s).toLowerCase()))&&!/comprobante|transferencia|origen|destino|motivo|operaci|transacci|codigo|fecha|importe|enviada|recibida/i.test(sinAc(s));
+  const limpio=s=>s.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ]+/,'').replace(/^A(?=[A-ZÁÉÍÓÚÑ] )/,'').trim();
+  const nombres=[];const io=N.findIndex(x=>/origen|^de:?$|^de |ordenante|quien envia|enviaste a|titular/.test(x));
+  for(let i=Math.max(0,io);i<L.length&&nombres.length<2;i++){const s=limpio(L[i]);if(esNombre(s))nombres.push(s)}
+  /* si el comprobante dice "De/Desde" y "Para", eso manda */
+  const rot=(re)=>{for(let i=0;i<L.length;i++){const m=L[i].match(re);if(!m)continue;const s=limpio(m[1]||L[i+1]||'');if(esNombre(s))return s}return''};
+  const de=rot(/^(?:de|desde|origen|ordenante)\b:?\s*(.*)$/i),para=rot(/^(?:para|a|destino|destinatario|beneficiario)\b:?\s*(.*)$/i);
+  if(de)r.pagador=de;else if(nombres[0]&&nombres[0]!==para)r.pagador=nombres[0];
+  if(para)r.destino=para;else if(nombres[1])r.destino=nombres[1];
+  if(r.pagador&&r.pagador===r.destino)delete r.destino;
+  return r;
+}
+return leerComp})();
+/* lo leído de cada comprobante: quién pagó, a quién, fecha, monto, banco y número. Nunca CBU, CVU ni CUIT */
+const opN=x=>String(x||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+function opRepetido(c,op){const n=opN(op);if(n.length<6)return null;
+  const h=leerHC().find(x=>x.id!==c.id&&(opN(x.op)===n||opN(x.lc?.op)===n));if(h)return`el pago de ${h.nombre} aprobado el ${fdmy(new Date(h.acept))}`;
+  const o=(S.comps||[]).find(x=>x.id!==c.id&&x.estado==='rev'&&(opN(x.op)===n||opN(LECT[x.id]?.d?.op)===n));if(o)return`otro comprobante en revisión de ${TEAMS[o.team]?.nombre||o.nombre||'otro equipo'}`;
+  return null}
 function lecturaHTML(c){
   const x=LECT[c.id];
-  const[clase,txt]=x===true?['good','✅ El número de operación aparece en la imagen.']
-    :x===false?['bad',`⚠️ No encontré el número ${c.op} en la imagen. Abrila y miralo vos.`]
-    :x==='error'?['','No se pudo leer la imagen. Revisá el número vos.']
-    :['','🔎 Leyendo el número en la imagen…'];
-  return`<div class="alert ${clase}" data-lee="${esc(c.id)}">${esc(txt)}</div>`;
+  if(x==null)return`<div class="alert" data-lee="${esc(c.id)}">🔎 Leyendo el comprobante…</div>`;
+  if(x==='error')return`<div class="alert" data-lee="${esc(c.id)}">No se pudo leer la imagen. Revisá los datos vos.</div>`;
+  const d=x.d||{},A=[],fila=(k,v)=>v?`<div class="rk"><span>${k}</span><span style="color:inherit">${esc(v)}</span></div>`:'';
+  if(c.op)A.push(x.ok?['good','✅ El número de operación que cargó el delegado aparece en la imagen.']:['bad',`⚠️ No encontré el número ${c.op} en la imagen. Abrila y miralo vos.`]);
+  if(d.monto&&d.monto!==c.monto)A.push(['bad',`⚠️ La imagen dice ${money(d.monto)} y el delegado cargó ${money(c.monto)}.`]);
+  if(d.fecha){const f=fDeISO(d.fecha),sub=c.creado?new Date(c.creado):today,dias=Math.round((sub-f)/864e5);
+    if(dias>30)A.push(['bad',`⚠️ La transferencia es del ${fdmy(f)}, ${dias} días antes de que la subieran.`]);else if(dias<-1)A.push(['bad',`⚠️ La fecha de la imagen (${fdmy(f)}) es posterior a cuando la subieron.`])}
+  const rep=opRepetido(c,d.op||c.op);if(rep)A.push(['bad',`⚠️ Ese número de operación ya figura en ${rep}.`]);
+  const nada=!d.pagador&&!d.fecha&&!d.op&&!d.monto;
+  return`<div data-lee="${esc(c.id)}">${A.map(([k,t])=>`<div class="alert ${k}">${esc(t)}</div>`).join('')}
+   ${nada?`<div class="alert">No pude sacar datos de la imagen. Revisalos vos.</div>`:`<div class="receipt" style="margin-top:6px"><p class="muted" style="margin:0 0 4px">Lo que dice el comprobante</p>${fila('Pagó',d.pagador)}${fila('Para',d.destino)}${fila('Fecha',d.fecha?fdmy(fDeISO(d.fecha))+(d.hora?' '+d.hora:''):'')}${d.monto?`<div class="rk"><span>Monto</span><strong>${money(d.monto)}</strong></div>`:''}${fila('Banco o billetera',d.entidad)}${fila('N° de operación',d.op)}</div>`}</div>`;
 }
 function leerNumero(c){
-  const id=c.id,img=IMGS[id];if(!c.op||!img||img.startsWith('data:application/pdf'))return'';
+  const id=c.id,img=IMGS[id];if(!img||img.startsWith('data:application/pdf'))return'';
   if(!(id in LECT)){LECT[id]=null;
     colaLectura=colaLectura.then(async()=>{
-      try{const w=await crearLector(),r=await w.recognize(img);LECT[id]=apareceNumero(r.data.text,c.op)}catch(e){LECT[id]='error'}
+      try{const w=await crearLector(),r=await w.recognize(img),t=r.data.text;LECT[id]={ok:c.op?apareceNumero(t,c.op):null,d:leerComp(t)}}catch(e){LECT[id]='error'}
       document.querySelectorAll('[data-lee]').forEach(el=>{if(el.dataset.lee===id)el.outerHTML=lecturaHTML(c)});
     });}
   return lecturaHTML(c);
@@ -2793,8 +2843,9 @@ document.addEventListener('submit',e=>{
 /* ---------- historial de comprobantes aceptados ---------- */
 const leerHC=()=>{try{return JSON.parse(localStorage.getItem('histComp'))||[]}catch(e){return[]}};
 function anotarComp(c){
+  const LD=LECT[c.id]?.d,lc=LD?Object.fromEntries(['pagador','destino','fecha','hora','entidad','op','monto'].filter(k=>LD[k]).map(k=>[k,LD[k]])):null;
   const L=leerHC().filter(x=>x.id!==c.id),ins=c.kind==='insc',t=ins?c.torneo:TEAMS[c.team].torneo;
-  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'&&S.role==='encargado'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||''});
+  L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'&&S.role==='encargado'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||'',...(lc&&Object.keys(lc).length?{lc}:{})});
   try{localStorage.setItem('histComp',JSON.stringify(L))}catch(e){}
 }
 /* la inscripción aprobada deja en la cuenta del equipo el valor total y lo que pagaron: la diferencia queda como deuda */
@@ -3150,8 +3201,8 @@ async function bajarExcelMes(mk){
   X.utils.book_append_sheet(wb,hoja('Ingresos de '+nom,['Fecha','Formato','Torneo','Tipo','Detalle','Medio','Cobró','Monto','Factura','Monotributo'],ING,[11,9,18,16,34,14,12,13,16,12],[7],[0]),'Ingresos');
   const GAS=R.filter(r=>r.clase==='gasto').sort((a,b)=>a.fecha-b.fecha).map(r=>[dia(r.fecha),r.fmt,r.torneo||'',r.tipo,r.concepto||'',r.medio||'',r.quien||'',r.monto]);
   X.utils.book_append_sheet(wb,hoja('Gastos de '+nom,['Fecha','Formato','Torneo','Rubro','Detalle','Medio','Pagó','Monto'],GAS,[11,9,18,20,40,14,12,13],[7],[0]),'Gastos');
-  const PAG=pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)&&mesK(new Date(h.acept))===mk).sort((a,b)=>String(a.acept).localeCompare(String(b.acept))).map(h=>[dia(new Date(h.acept)),h.nombre||'',torneo(h.t).corto,h.ins?'Inscripción':'Pago',h.medio||'',h.op||'',h.monto,h.por||'',facN('p:'+h.id)[0]]);
-  X.utils.book_append_sheet(wb,hoja('Pagos de los equipos aprobados en '+nom,['Fecha','Equipo','Torneo','Tipo','Medio','N° de operación','Monto','Aprobó','Factura'],PAG,[11,26,18,12,14,18,13,12,16],[6],[0]),'Pagos de equipos');
+  const PAG=pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)&&mesK(new Date(h.acept))===mk).sort((a,b)=>String(a.acept).localeCompare(String(b.acept))).map(h=>[dia(new Date(h.acept)),h.nombre||'',torneo(h.t).corto,h.ins?'Inscripción':'Pago',h.medio||'',h.op||h.lc?.op||'',h.monto,h.por||'',h.lc?.pagador||'',h.lc?.fecha?dia(fDeISO(h.lc.fecha)):'',h.lc?.hora||'',h.lc?.entidad||'',facN('p:'+h.id)[0]]);
+  X.utils.book_append_sheet(wb,hoja('Pagos de los equipos aprobados en '+nom,['Fecha aprobado','Equipo','Torneo','Tipo','Medio','N° de operación','Monto','Aprobó','Pagó (titular)','Fecha de la transferencia','Hora','Banco o billetera','Factura'],PAG,[13,26,18,12,14,18,13,12,26,14,7,16,16],[6],[0,9]),'Pagos de equipos');
   const I=imputar(),JOR=S.cajas.filter(c=>c.estado==='ok'&&fm.includes(fmtCaja(c))&&mesK(cajaFecha(c))===mk).sort((a,b)=>cajaFecha(a)-cajaFecha(b)).map(c=>{const B=balJ(c,I);return[dia(cajaFecha(c)),cajaTit(c),fmtCaja(c),B.cob,B.gas,B.res,c.tiene||'']});
   X.utils.book_append_sheet(wb,hoja('Jornadas aprobadas de '+nom,['Fecha','Jornada','Formato','Cobrado','Gastos','Resultado','Tiene la plata'],JOR,[11,34,9,13,13,13,16],[3,4,5],[0]),'Jornadas');
   const TR=R.filter(r=>r.clase==='transfer').sort((a,b)=>a.fecha-b.fecha).map(r=>[dia(r.fecha),r.fmt,r.quien||'',r.recibe||'',r.monto,r.medio||'']);
