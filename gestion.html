@@ -973,10 +973,15 @@ function waDeuda(k){
 }
 document.addEventListener('input',e=>{const x=e.target,n=x.dataset?.cel;if(!n)return;try{localStorage.setItem('cels',JSON.stringify({...leerCels(),[n]:x.value}))}catch(y){}let v=x.value.replace(/\D/g,'').replace(/^0/,'');if(v&&!v.startsWith('54'))v='549'+v;const a=$('#wa-a');a.href=a.href.replace(/wa\.me\/\d*/,'wa.me/'+v)});
 /* deuda que viene de antes: la anota el dueño a mano sobre la cuenta del equipo */
+/* cada equipo una sola vez (por su ID), no repetido por torneo: la deuda va a su torneo más nuevo, y si hay uno sin terminar, a ese */
+function deudaEquipos(TT){return conCache(()=>{
+  const L=TT.filter(t=>!window.LIMPIA||NUEVOS.some(x=>x.id===t.id)).sort((a,b)=>anioT(b)-anioT(a)),M=new Map();
+  L.forEach(t=>t.equipos.forEach((n,i)=>{const k=tid(t,i);if(!TEAMS[k])return;const x=M.get(n);if(!x)M.set(n,{k,fin:!!t.fin});else if(x.fin&&!t.fin&&anioT(t)===anioT(torneo(TEAMS[x.k].torneo)))M.set(n,{k,fin:false})}));
+  return[...M].map(([n,x])=>[n,x.k,clubId(n)]).sort((a,b)=>a[0].localeCompare(b[0]))})}
 function deudaForm(TT){
   if(S.role!=='dueno')return'';
   if(!S.deu)return'<button type="button" class="btn" data-a="deu-abrir" style="margin:8px 0">➕ Cargar deuda</button>';
-  return`<form data-f="deuda" class="card"><h3>➕ Cargar deuda</h3><label for="de-eq">Equipo</label><select id="de-eq"><option value="">Elegí el equipo</option>${TT.filter(t=>!window.LIMPIA||NUEVOS.some(x=>x.id===t.id)).sort((a,b)=>anioT(b)-anioT(a)).map(t=>`<optgroup label="${esc(t.nombre)}">${t.equipos.map((n,i)=>`<option value="${tid(t,i)}">${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select><label for="de-m">Monto</label><input id="de-m" inputmode="numeric" autocomplete="off" placeholder="Ej.: 50000"><label for="de-c">Motivo</label><input id="de-c" maxlength="80" autocomplete="off" placeholder="Ej.: deuda del torneo anterior"><div class="sp"></div><div class="row"><button type="submit" class="btn">Guardar deuda</button><button type="button" class="btn sec" data-a="deu-no">Cancelar</button></div></form>`;
+  return`<form data-f="deuda" class="card"><h3>➕ Cargar deuda</h3><label for="de-eq">Equipo</label><select id="de-eq"><option value="">Elegí el equipo</option>${deudaEquipos(TT).map(([n,k,id])=>`<option value="${k}">${esc(n)} · ${id}</option>`).join('')}</select><p class="hint">Cada equipo aparece una vez, con su ID. La deuda se anota en su torneo más nuevo.</p><label for="de-m">Monto</label><input id="de-m" inputmode="numeric" autocomplete="off" placeholder="Ej.: 50000"><label for="de-c">Motivo</label><input id="de-c" maxlength="80" autocomplete="off" placeholder="Ej.: deuda del torneo anterior"><div class="sp"></div><div class="row"><button type="submit" class="btn">Guardar deuda</button><button type="button" class="btn sec" data-a="deu-no">Cancelar</button></div></form>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="deu-abrir"],[data-a="deu-no"],[data-a="deu-quitar"]');if(!b||S.role!=='dueno')return;
   if(b.dataset.a!=='deu-quitar'){quieto(()=>{S.deu=b.dataset.a==='deu-abrir'});return}
