@@ -264,7 +264,7 @@ if(!localStorage.getItem('ceroV1')){
 const KEYS={torneos:['torneos',[]],fixture:['fixture',{f:[],c:[],r:{},n:1}],equipos:['equipos',{}],noticias:['st_news',[]],reglamento:['reglamentoURL',''],archivo:['fixArchivo',null]};
 Object.values(KEYS).forEach(([k,d])=>{if(localStorage.getItem(k)==null)pon(k,d)});
 /* Caja: va a una tabla privada que solo leen los administradores */
-const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes',imped:'impedidos'};
+const PRIV={cajas:'st_cajas',movs:'st_movs',otros:'st_otros',garantias:'st_garantias',cfg:'st_cfg',gente:'st_gente',staff:'st_staff',inscs:'st_inscs',comps:'st_comps',pagos:'histComp',cuotas:'planes',clubes:'clubes',imped:'impedidos',facts:'st_facts'};
 Object.entries(PRIV).forEach(([c,k])=>KEYS[c]=[k,null]);
 const tabla=c=>PRIV[c]?'privado':'publico';
 /* a internet solo va lo publico: nunca DNI, fotos ni nada de caja */
@@ -285,7 +285,7 @@ async function token(){
   if(!r.ok)throw 0;guardarSes(await r.json());return ses.access_token;
 }
 function guardarSes(j){ses={access_token:j.access_token,refresh_token:j.refresh_token,vence:Date.now()+(j.expires_in||3600)*1000};pon('sesionNube',ses)}
-function salir(){ses=null;['st_cajas','st_otros','st_cfg'].forEach(k=>localStorage.removeItem(k));localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
+function salir(){ses=null;['st_cajas','st_otros','st_cfg','st_facts'].forEach(k=>localStorage.removeItem(k));localStorage.removeItem('sesionNube');localStorage.removeItem('sesionG');localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer')}
 const api=async(ruta,op={})=>{const r=await fetch(URL_BASE+'/rest/v1/'+ruta,{...op,headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json',...op.headers}});if(!r.ok)throw 0;return r};
 function cartel(t){let d=document.getElementById('nube');if(!t){d?.remove();return}if(!d){d=document.createElement('div');d.id='nube';d.setAttribute('role','status');d.style.cssText='position:fixed;left:8px;right:8px;bottom:96px;z-index:9999;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px;text-align:center;font:14px sans-serif';document.body.appendChild(d)}d.textContent=t}
 let listo=false,ocupado=false,choque=false;
@@ -753,14 +753,16 @@ function ledger(F){
   const neto=ing-gas,dueP=pp*neto,dueL=neto-dueP,pos=(hand[P]||0)-dueP,otros=Object.keys(hand).filter(k=>k!=='Lucho'&&k!==P&&Math.abs(hand[k])>0.5);
   return{F,P,ing,gas,neto,dueP,dueL,hand,pos,otros,pp};
 }
+/* id fijo de un movimiento cargado a mano: los nuevos traen el suyo */
+const idOtro=o=>o.id||[o.fecha instanceof Date?o.fecha.toISOString():String(o.fecha||''),o.tipo,o.monto,o.mt,o.det,o.quien].join('|');
 function movRows(){
   const R=[],fm=fmtsVis(),luc=S.socio==='lucho';
   S.cajas.filter(c=>c.estado==='ok'&&fm.includes(torneo(c.tId).fmt)).forEach(c=>{const t=torneo(c.tId),f=cajaFecha(c),tit=c.day?'Jornada '+fdate(f):'Jornada '+t.corto+' fecha '+c.fn;
-    MEDIOS.forEach(k=>{const m=(c.cob[k]||0)-(k==='Efectivo'?efC(c):0);if(m)R.push({fecha:f,fmt:t.fmt,torneo:t.corto,tipo:'Partido',concepto:tit,clase:'ingreso',monto:m,medio:k,quien:c.tiene})});
+    MEDIOS.forEach(k=>{const m=(c.cob[k]||0)-(k==='Efectivo'?efC(c):0);if(m)R.push({id:'c:'+c.id+':'+k,fecha:f,fmt:t.fmt,torneo:t.corto,tipo:'Partido',concepto:tit,clase:'ingreso',monto:m,medio:k,quien:c.tiene})});
     Object.entries(c.gas).forEach(([k,v])=>{if(v)R.push({partes:c.day?partes(c):null,fecha:f,fmt:t.fmt,torneo:t.corto,tipo:k,concepto:tit,clase:'gasto',monto:v,medio:'Efectivo',quien:c.tiene})})});
-  pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)).forEach(h=>{const t=torneo(h.t),f=new Date(h.acept);f.setHours(0,0,0,0);R.push({fecha:f,fmt:t.fmt,torneo:t.corto,tipo:h.ins?'Inscripción':'Pago de equipo',concepto:h.nombre,clase:'ingreso',monto:h.monto,medio:h.medio,quien:h.por})});
+  pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)).forEach(h=>{const t=torneo(h.t),f=new Date(h.acept);f.setHours(0,0,0,0);R.push({id:'p:'+h.id,op:h.op||'',fecha:f,fmt:t.fmt,torneo:t.corto,tipo:h.ins?'Inscripción':'Pago de equipo',concepto:h.nombre,clase:'ingreso',monto:h.monto,medio:h.medio,quien:h.por})});
   S.otros.filter(o=>fm.includes(o.fmt)||(luc&&o.fmt==='Común')).forEach(o=>{const tr=o.tipo==='Transferencia entre socios';
-    R.push({man:!o.caja,fecha:o.fecha||today,fmt:o.fmt,torneo:o.caja?torneo(S.cajas.find(c=>c.id===o.caja)?.tId)?.corto||'':'',tipo:o.tipo,concepto:tr?'':o.det||'',clase:tr?'transfer':o.monto>0?'ingreso':'gasto',monto:tr?o.mt:Math.abs(o.monto),medio:o.medio||'',quien:o.quien||'Lucho',recibe:o.recibe||'',nota:tr?'':''})});
+    R.push({id:'o:'+idOtro(o),man:!o.caja,fecha:o.fecha||today,fmt:o.fmt,torneo:o.caja?torneo(S.cajas.find(c=>c.id===o.caja)?.tId)?.corto||'':'',tipo:o.tipo,concepto:tr?'':o.det||'',clase:tr?'transfer':o.monto>0?'ingreso':'gasto',monto:tr?o.mt:Math.abs(o.monto),medio:o.medio||'',quien:o.quien||'Lucho',recibe:o.recibe||'',nota:tr?'':''})});
   return R.sort((a,b)=>b.fecha-a.fecha);
 }
 const fdmy=d=>`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
@@ -2065,7 +2067,7 @@ function trResumen(c){const L=pendC(c),n=L.reduce((a,x)=>a+trDe(c,x.i,x),0),s=L.
 function trForm(c){const L=pendC(c);return L.length?`<div class="dayh">Se quedó debiendo</div><p class="hint" style="margin-top:0">Cargá lo que pagás vos por transferencia.</p>${L.map(x=>{const id='tr-'+c.id+'-'+x.i;return`<div style="margin-bottom:10px"><label for="${id}">${esc(x.k)} · ${esc(x.nombre)} · debe ${money(x.debe)}</label><div style="display:flex;gap:8px;align-items:center"><input id="${id}" data-tr="${c.id}" data-max="${x.debe}" inputmode="numeric" placeholder="Transferencia $" value="${esc(S.draft[id]||'')}" style="flex:1;min-width:0"><button type="button" class="mini" style="flex:none" data-a="tr-todo" data-v="${id}">Pagar todo</button></div></div>`}).join('')}`:''}
 function pagarTransf(c){const q=USERS[S.user]?.n||'Lucho',t=torneo(c.tId);
   const N=pendC(c).map(x=>({i:x.i,k:x.k,nombre:x.nombre,monto:trDe(c,x.i,x),debe:x.debe,quien:q})).filter(x=>x.monto);
-  c.transf=[...(c.transf||[]),...N];N.forEach(x=>S.otros.push({tipo:x.k,fmt:fmtCaja(c),monto:-x.monto,mt:x.monto,det:`Transferencia ${x.nombre==='Cancha'?'por la cancha':'a '+x.nombre} · Jornada ${c.day?fdate(cajaFecha(c)):t.corto+' fecha '+c.fn}`,quien:q,medio:'Transferencia',fecha:today,caja:c.id}));
+  c.transf=[...(c.transf||[]),...N];N.forEach((x,j)=>S.otros.push({id:'o-'+Date.now()+'-'+j,tipo:x.k,fmt:fmtCaja(c),monto:-x.monto,mt:x.monto,det:`Transferencia ${x.nombre==='Cancha'?'por la cancha':'a '+x.nombre} · Jornada ${c.day?fdate(cajaFecha(c)):t.corto+' fecha '+c.fn}`,quien:q,medio:'Transferencia',fecha:today,caja:c.id}));
   Object.keys(S.draft).filter(k=>k.startsWith('tr-'+c.id)).forEach(k=>delete S.draft[k])}
 document.addEventListener('input',e=>{const x=e.target,id=x.dataset?.tr;if(!id)return;let v=x.value.replace(/\D/g,'');if(+v>+x.dataset.max)v=x.dataset.max;x.value=v;S.draft[x.id]=v;const c=S.cajas.find(y=>y.id===id);$('#trs-'+id).innerHTML=trResumen(c)});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="tr-todo"]');if(!b)return;const i=document.getElementById(b.dataset.v);i.value=i.dataset.max;i.dispatchEvent(new Event('input',{bubbles:true}))});
@@ -3037,6 +3039,129 @@ function resMes(){
     const gas=C.reduce((a,c)=>a+sumO(c.gas),0)-O.filter(o=>o.monto<0).reduce((a,o)=>a+o.monto,0)-comun*parteCom(f)/100;
     return{f,ing,gas,res:ing-gas}}).concat([{comun}]);
 }
+
+/* ---------- facturación: registro a mano, sin conexión con ARCA ----------
+   Las facturas se hacen afuera. Acá se anota cada una (número, fecha, monotributo, a nombre de quién)
+   y qué cobros del libro cubre, para saber qué falta facturar y cuánto lleva cada monotributo. */
+const FAC_DEF={F11:'Estefi',F8:'Lucho',F5:'Lucho','Común':'Lucho'};
+function FAC(){const x=S.facts&&typeof S.facts==='object'&&!Array.isArray(S.facts)?S.facts:{};
+  return{f:Array.isArray(x.f)?x.f:[],em:Array.isArray(x.em)&&x.em.length?x.em:[{id:'Lucho',n:'Lucho',tope:0},{id:'Estefi',n:'Estefi',tope:0}],def:{...FAC_DEF,...(x.def||{})}}}
+const ponFAC=o=>{S.facts={...FAC(),...o}};
+const facDe=id=>FAC().f.find(x=>(x.cob||[]).includes(id));
+const fISO=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fDeISO=s=>new Date(String(s)+'T12:00:00');
+const mesK=d=>d.getFullYear()*12+d.getMonth();
+const mesNom=m=>`${MESES[m%12]} ${Math.floor(m/12)}`;
+/* 00001-00000045 y 1-45 son el mismo número */
+const nFac=n=>String(n||'').split(/\D+/).filter(Boolean).map(x=>String(+x)).join('-');
+const facVis=x=>S.socio==='lucho'||(x.fmts||[]).some(f=>fmtsVis().includes(f));
+function vFac(){
+  const F=FAC(),fm=fmtsVis(),luc=S.socio==='lucho',R=movRows().filter(r=>r.clase==='ingreso'&&r.id),FV=F.f.filter(facVis);
+  const M=[...new Set([...R.map(r=>mesK(r.fecha)),...FV.map(x=>mesK(fDeISO(x.fecha))),mesK(today)])].sort((a,b)=>b-a),sel=M.includes(S.fmes)?S.fmes:M[0];
+  const RM=R.filter(r=>mesK(r.fecha)===sel),sin=RM.filter(r=>!facDe(r.id)),hechas=FV.filter(x=>mesK(fDeISO(x.fecha))===sel).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||String(b.n).localeCompare(String(a.n)));
+  const cob=RM.reduce((a,r)=>a+r.monto,0),fal=sin.reduce((a,r)=>a+r.monto,0);
+  const E=sin.filter(r=>(S.facSel||[]).includes(r.id)),sumE=E.reduce((a,r)=>a+r.monto,0),fE=[...new Set(E.map(r=>r.fmt))],d=S.draft;
+  const emD=F.em.some(e=>e.n===d['fa-em'])?d['fa-em']:fE.length===1&&F.em.some(e=>e.n===F.def[fE[0]])?F.def[fE[0]]:F.em[0].n;
+  const desde=new Date(today);desde.setFullYear(desde.getFullYear()-1);
+  const emV=luc?F.em:F.em.filter(e=>fm.some(f=>F.def[f]===e.n));
+  const tot12=n=>F.f.filter(x=>x.em===n&&fDeISO(x.fecha)>desde).reduce((a,x)=>a+x.monto,0),totM=n=>hechas.filter(x=>x.em===n).reduce((a,x)=>a+x.monto,0);
+  const h4=t=>`<h4 style="margin:14px 0 6px;color:var(--orink)">${t}</h4>`;
+  const aNom=E.length===1&&E[0].tipo!=='Partido'&&E[0].concepto?E[0].concepto:'Consumidor final';
+  return`<section class="card"><h3>🧾 Facturación</h3>
+  <p class="muted" style="margin:4px 0 8px">Las facturas las siguen haciendo ustedes, como hasta ahora. Acá anotás el número de cada una y qué cobros cubre, y queda a la vista lo que falta facturar.</p>
+  <div class="chips" role="group" aria-label="Mes">${M.map(m=>`<button type="button" class="chip" data-a="fmes" data-v="${m}" aria-pressed="${m===sel}">${mesNom(m)}</button>`).join('')}</div>
+  <div class="stats"><div><span>Cobrado en ${mesNom(sel)}</span><strong>${money(cob)}</strong></div><div><span>Falta facturar</span><strong>${money(fal)}</strong></div></div>
+  ${h4('Por monotributo')}<ul class="list">${emV.map(e=>{const t=tot12(e.n),p=e.tope?t/e.tope:0;
+    return`<li><div><strong>${esc(e.n)}</strong><small>Facturó ${money(totM(e.n))} en ${mesNom(sel)} · ${money(t)} en los últimos 12 meses${e.tope?` de ${money(e.tope)} (${Math.round(p*100)}%)`:''}</small>${p>=.8?`<small style="color:var(--bad)">${p>=1?'Ya pasó el tope que cargaste para su categoría.':'Está cerca del tope que cargaste para su categoría.'}</small>`:''}</div></li>`}).join('')}</ul>
+  ${sin.length?`${h4(`Sin facturar en ${mesNom(sel)} (${sin.length})`)}<p class="hint" style="margin-top:0">Tocá los cobros que entran en una misma factura.</p>
+   ${sin.map(r=>{const on=E.some(x=>x.id===r.id);return`<button type="button" class="team" data-a="fsel" data-v="${esc(r.id)}" aria-pressed="${on}" style="margin:0 0 6px"><span aria-hidden="true" style="font-size:20px">${on?'☑':'☐'}</span><div style="flex:1;min-width:0"><strong>${esc(r.tipo)}${r.concepto?' · '+esc(r.concepto):''}</strong><small>${fdmy(r.fecha)} · ${esc(r.fmt)}${r.torneo?' · '+esc(r.torneo):''}${r.medio?' · '+esc(r.medio):''}</small></div><div class="amt">${money(r.monto)}</div></button>`}).join('')}
+   ${E.length?`<form data-f="factura" style="margin-top:10px"><p style="margin:0 0 8px"><strong>${E.length} ${E.length===1?'cobro':'cobros'} elegidos · ${money(sumE)}</strong></p>
+    <div class="row"><div><label for="fa-n">Número de factura</label><input id="fa-n" autocomplete="off" placeholder="00001-00000123" value="${esc(d['fa-n']||'')}"></div><div><label for="fa-f">Fecha de la factura</label><input id="fa-f" type="date" value="${esc(d['fa-f']||fISO(today))}"></div></div>
+    <div class="row"><div><label for="fa-em">Monotributo</label><select id="fa-em">${F.em.map(e=>`<option${e.n===emD?' selected':''}>${esc(e.n)}</option>`).join('')}</select></div><div><label for="fa-a">A nombre de</label><input id="fa-a" value="${esc(d['fa-a']??aNom)}"></div></div>
+    <label for="fa-m">Monto de la factura</label><input id="fa-m" inputmode="numeric" value="${esc(d['fa-m']??String(sumE))}">
+    ${S.ferr?`<div class="err">${esc(S.ferr)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">Guardar factura</button></form>`:''}`
+   :`<p class="muted" style="margin:10px 0 0">${RM.length?`Todo lo cobrado en ${mesNom(sel)} ya tiene factura.`:`No hay cobros en ${mesNom(sel)}.`}</p>`}
+  ${hechas.length?`${h4(`Facturas de ${mesNom(sel)}`)}<ul class="list">${hechas.map(x=>`<li><div style="flex:1;min-width:0"><strong>${esc(x.n)} · ${esc(x.a)}</strong><small>${fdmy(fDeISO(x.fecha))} · ${esc(x.em)} · ${(x.cob||[]).length} ${(x.cob||[]).length===1?'cobro':'cobros'}${x.por?' · la cargó '+esc(x.por):''}</small>
+    ${S.facX===x.id?`<div class="row" style="margin-top:6px"><button type="button" class="btn sec" data-a="fac-xs" data-v="${esc(x.id)}">Sí, quitarla</button><button type="button" class="btn sec" data-a="fac-xn">No</button></div>`:`<button type="button" class="link" data-a="fac-x" data-v="${esc(x.id)}">Quitar</button>`}</div><div class="amt">${money(x.monto)}</div></li>`).join('')}</ul>`:''}
+  ${luc?`<div class="row" style="justify-content:space-between;align-items:center;margin-top:12px"><strong>Monotributos y topes</strong><button type="button" class="link" data-a="fac-aj">${S.facAj?'Cerrar':'Cambiar'}</button></div>
+   <p class="muted" style="margin:4px 0 0">${['F11','F8','F5'].map(f=>`${f}: ${esc(F.def[f])}`).join(' · ')}</p>
+   ${S.facAj?`<form data-f="facaj">${F.em.map((e,i)=>`<label for="fe-t${i}">Tope anual de ${esc(e.n)} (el de su categoría)</label><input id="fe-t${i}" inputmode="numeric" placeholder="$" value="${e.tope?esc(String(e.tope)):''}">`).join('')}
+    <label for="fe-nuevo">Sumar otro monotributo (nombre)</label><input id="fe-nuevo" autocomplete="off" value="">
+    <div class="row">${['F11','F8','F5'].map(f=>`<div><label for="fd-${f}">Factura ${f}</label><select id="fd-${f}">${F.em.map(e=>`<option${e.n===F.def[f]?' selected':''}>${esc(e.n)}</option>`).join('')}</select></div>`).join('')}</div>
+    <p class="hint">El tope lo sacás de la categoría de cada uno en ARCA. Cuando pasa el 80% te avisa acá.</p><div class="sp"></div><button class="btn" type="submit">Guardar</button></form>`:''}`:''}
+  </section>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="fmes"],[data-a="fsel"],[data-a="fac-x"],[data-a="fac-xs"],[data-a="fac-xn"],[data-a="fac-aj"],[data-a="fac-xls"]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
+  if(S.role!=='dueno')return;
+  if(a==='fac-xls'){bajarExcelMes(+v);return}
+  if(a==='fmes')quieto(()=>{S.fmes=+v;S.facSel=[];S.ferr='';delete S.draft['fa-m']});
+  else if(a==='fsel')quieto(()=>{const L=S.facSel||[];S.facSel=L.includes(v)?L.filter(x=>x!==v):[...L,v];S.ferr='';delete S.draft['fa-m'];delete S.draft['fa-a']});
+  else if(a==='fac-x')quieto(()=>{S.facX=v});
+  else if(a==='fac-xn')quieto(()=>{S.facX=null});
+  else if(a==='fac-xs'){const F=FAC(),x=F.f.find(y=>y.id===v);quieto(()=>{ponFAC({f:F.f.filter(y=>y.id!==v)});S.facX=null});if(x)toast(`Quitaste la factura ${x.n}. Sus cobros volvieron a sin facturar.`)}
+  else if(a==='fac-aj')quieto(()=>{S.facAj=!S.facAj})});
+document.addEventListener('submit',e=>{const f=e.target.dataset?.f;if(f!=='factura'&&f!=='facaj')return;e.preventDefault();if(S.role!=='dueno')return;const F=FAC(),val=id=>(document.getElementById(id)?.value??'').trim();
+  if(f==='facaj'){if(S.socio!=='lucho')return;const em=F.em.map((x,i)=>({...x,tope:num(val('fe-t'+i))})),nu=val('fe-nuevo').replace(/\s+/g,' ');
+    if(nu&&!em.some(x=>x.n.toLowerCase()===nu.toLowerCase()))em.push({id:nu,n:nu,tope:0});
+    const def={...F.def};['F11','F8','F5'].forEach(k=>{const v=val('fd-'+k);if(em.some(x=>x.n===v))def[k]=v});
+    quieto(()=>{ponFAC({em,def});S.facAj=!!nu});toast(nu?`Sumaste el monotributo de ${nu}. Cargale el tope.`:'Monotributos guardados.');return}
+  const R=movRows().filter(r=>r.clase==='ingreso'&&r.id&&!facDe(r.id)),E=R.filter(r=>(S.facSel||[]).includes(r.id));
+  const n=val('fa-n').replace(/\s+/g,' '),fe=val('fa-f'),em=F.em.some(x=>x.n===val('fa-em'))?val('fa-em'):F.em[0].n,a=val('fa-a').replace(/\s+/g,' ')||'Consumidor final',m=num(val('fa-m')),dig=nFac(n);
+  const err=t=>{S.ferr=t;S.draft['fa-n']=n;S.draft['fa-a']=a;S.draft['fa-m']=val('fa-m');S.draft['fa-f']=fe;S.draft['fa-em']=em;render()};
+  if(!E.length)return err('Elegí al menos un cobro.');
+  if(!n)return err('Poné el número de la factura.');
+  if(!/^\d{4}-\d\d-\d\d$/.test(fe))return err('Poné la fecha de la factura.');
+  if(!m)return err('Poné el monto de la factura.');
+  if(dig&&F.f.some(x=>x.em===em&&nFac(x.n)===dig))return err(`${em} ya tiene cargada la factura ${n}.`);
+  quieto(()=>{ponFAC({f:[...F.f,{id:'fa-'+Date.now(),n,fecha:fe,em,a,monto:m,cob:E.map(r=>r.id),fmts:[...new Set(E.map(r=>r.fmt))],por:USERS[S.user]?.n||''}]});S.facSel=[];S.ferr='';['fa-n','fa-a','fa-m','fa-f','fa-em'].forEach(k=>delete S.draft[k])});
+  toast(`Factura ${n} guardada.`)});
+
+/* ---------- Excel del mes: balance, cobros, gastos, pagos, jornadas, transferencias, facturas y deudas ---------- */
+async function bajarExcelMes(mk){
+  if(!Number.isFinite(mk))mk=mesK(today);
+  try{await leerXLS()}catch(e){toast('No se pudo preparar el Excel. Revisá la conexión y probá de nuevo.');return}
+  const X=window.XLSX,fm=fmtsVis(),luc=S.socio==='lucho',F=FAC(),R=movRows().filter(r=>mesK(r.fecha)===mk),nom=mesNom(mk);
+  const PESOS='"$"#,##0;-"$"#,##0',FECHA='dd/mm/yyyy',dia=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);
+  const hoja=(titulo,enc,filas,anchos,dinero,fechas)=>{const ws=X.utils.aoa_to_sheet([[titulo],[],enc,...filas]);ws['!cols']=anchos.map(w=>({wch:w}));
+    if(filas.length)ws['!autofilter']={ref:X.utils.encode_range({s:{c:0,r:2},e:{c:enc.length-1,r:2+filas.length}})};
+    for(let r=3;r<3+filas.length;r++){(dinero||[]).forEach(c=>{const x=ws[X.utils.encode_cell({c,r})];if(x&&x.t==='n')x.z=PESOS});(fechas||[]).forEach(c=>{const x=ws[X.utils.encode_cell({c,r})];if(x&&x.t==='n')x.z=FECHA})}
+    return ws};
+  const tot=(L,c)=>L.filter(r=>r.clase===c).reduce((a,r)=>a+r.monto,0);
+  const facN=id=>{const x=facDe(id);return x?[x.n,x.em]:['','']};
+  /* Resumen: lo mismo que el cierre mensual del tablero */
+  const L=R.filter(r=>r.clase!=='transfer'),com=L.filter(r=>r.fmt==='Común'),Z=[];
+  Z.push(['La Caprichosa · Balance de '+nom],['Armado el '+fdmy(new Date())+(fm.length===1?' · solo '+nomFmt(fm[0]):'')],[]);
+  Z.push(['Formato','Entró','Salió','Quedó','Le toca a Lucho','Le toca al socio','Socio']);
+  let tI=0,tG=0;
+  fm.forEach(f=>{const FF=L.filter(r=>r.fmt===f),c=(tot(com,'gasto')-tot(com,'ingreso'))*parteCom(f)/100,ing=tot(FF,'ingreso'),gas=tot(FF,'gasto')+c,res=ing-gas,pp=parteSoc(f);tI+=ing;tG+=gas;
+    if(ing||gas)Z.push([nomFmt(f),ing,Math.round(gas),Math.round(res),Math.round(res*(100-pp)/100),SOCF(f)?Math.round(res*pp/100):0,SOCF(f)||'—'])});
+  Z.push(['Total',tI,Math.round(tG),Math.round(tI-tG)]);
+  if(luc&&com.length)Z.push([],['Gastos comunes (ya repartidos arriba)',tot(com,'ingreso'),tot(com,'gasto'),tot(com,'ingreso')-tot(com,'gasto')]);
+  const grupo=(t,c,k)=>{const g={};L.filter(r=>r.clase===c).forEach(r=>{const q=r[k]||'Sin dato';g[q]=(g[q]||0)+r.monto});const A=Object.entries(g).sort((a,b)=>b[1]-a[1]);if(A.length)Z.push([],[t,'Monto'],...A)};
+  grupo('Ingresos por tipo','ingreso','tipo');grupo('Ingresos por medio de pago','ingreso','medio');grupo('Gastos por rubro','gasto','tipo');
+  const ingM=R.filter(r=>r.clase==='ingreso'&&r.id),sinF=ingM.filter(r=>!facDe(r.id)).reduce((a,r)=>a+r.monto,0),fM=F.f.filter(facVis).filter(x=>mesK(fDeISO(x.fecha))===mk);
+  Z.push([],['Facturación','Monto'],...F.em.map(e=>['Facturó '+e.n,fM.filter(x=>x.em===e.n).reduce((a,x)=>a+x.monto,0)]).filter(x=>x[1]||luc),['Cobros sin facturar',sinF]);
+  const deben=tabT().flatMap(t=>t.equipos.map((_,i)=>{const k=tid(t,i),s=saldo(k);return s<0?[TEAMS[k]?.nombre||k,t.corto,nomFmt(t.fmt),-s]:null}).filter(Boolean)).sort((a,b)=>b[3]-a[3]);
+  Z.push([],['Lo que deben los equipos, a hoy',deben.reduce((a,x)=>a+x[3],0)]);
+  const wsR=X.utils.aoa_to_sheet(Z);wsR['!cols']=[{wch:40},{wch:14},{wch:14},{wch:14},{wch:16},{wch:16},{wch:12}];
+  Object.keys(wsR).forEach(a=>{if(a[0]!=='!'&&wsR[a].t==='n')wsR[a].z=PESOS});
+  const wb=X.utils.book_new();X.utils.book_append_sheet(wb,wsR,'Resumen');
+  const ING=R.filter(r=>r.clase==='ingreso').sort((a,b)=>a.fecha-b.fecha).map(r=>[dia(r.fecha),r.fmt,r.torneo||'',r.tipo,r.concepto||'',r.medio||'',r.quien||'',r.monto,...(r.id?facN(r.id):['',''])]);
+  X.utils.book_append_sheet(wb,hoja('Ingresos de '+nom,['Fecha','Formato','Torneo','Tipo','Detalle','Medio','Cobró','Monto','Factura','Monotributo'],ING,[11,9,18,16,34,14,12,13,16,12],[7],[0]),'Ingresos');
+  const GAS=R.filter(r=>r.clase==='gasto').sort((a,b)=>a.fecha-b.fecha).map(r=>[dia(r.fecha),r.fmt,r.torneo||'',r.tipo,r.concepto||'',r.medio||'',r.quien||'',r.monto]);
+  X.utils.book_append_sheet(wb,hoja('Gastos de '+nom,['Fecha','Formato','Torneo','Rubro','Detalle','Medio','Pagó','Monto'],GAS,[11,9,18,20,40,14,12,13],[7],[0]),'Gastos');
+  const PAG=pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)&&mesK(new Date(h.acept))===mk).sort((a,b)=>String(a.acept).localeCompare(String(b.acept))).map(h=>[dia(new Date(h.acept)),h.nombre||'',torneo(h.t).corto,h.ins?'Inscripción':'Pago',h.medio||'',h.op||'',h.monto,h.por||'',facN('p:'+h.id)[0]]);
+  X.utils.book_append_sheet(wb,hoja('Pagos de los equipos aprobados en '+nom,['Fecha','Equipo','Torneo','Tipo','Medio','N° de operación','Monto','Aprobó','Factura'],PAG,[11,26,18,12,14,18,13,12,16],[6],[0]),'Pagos de equipos');
+  const I=imputar(),JOR=S.cajas.filter(c=>c.estado==='ok'&&fm.includes(fmtCaja(c))&&mesK(cajaFecha(c))===mk).sort((a,b)=>cajaFecha(a)-cajaFecha(b)).map(c=>{const B=balJ(c,I);return[dia(cajaFecha(c)),cajaTit(c),fmtCaja(c),B.cob,B.gas,B.res,c.tiene||'']});
+  X.utils.book_append_sheet(wb,hoja('Jornadas aprobadas de '+nom,['Fecha','Jornada','Formato','Cobrado','Gastos','Resultado','Tiene la plata'],JOR,[11,34,9,13,13,13,16],[3,4,5],[0]),'Jornadas');
+  const TR=R.filter(r=>r.clase==='transfer').sort((a,b)=>a.fecha-b.fecha).map(r=>[dia(r.fecha),r.fmt,r.quien||'',r.recibe||'',r.monto,r.medio||'']);
+  X.utils.book_append_sheet(wb,hoja('Transferencias entre socios en '+nom,['Fecha','Formato','De','A','Monto','Medio'],TR,[11,9,12,12,13,14],[4],[0]),'Entre socios');
+  const FA=fM.sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha))).map(x=>[dia(fDeISO(x.fecha)),x.n,x.em,x.a,x.monto,(x.cob||[]).length,(x.fmts||[]).join(', '),x.por||'']);
+  X.utils.book_append_sheet(wb,hoja('Facturas de '+nom,['Fecha','Número','Monotributo','A nombre de','Monto','Cobros','Formato','La cargó'],FA,[11,18,12,26,13,8,10,12],[4],[0]),'Facturas');
+  X.utils.book_append_sheet(wb,hoja('Lo que deben los equipos, a hoy '+fdmy(new Date()),['Equipo','Torneo','Formato','Debe'],deben,[26,18,12,13],[3],[]),'Deudas a hoy');
+  X.writeFile(wb,`La Caprichosa - ${MESES[mk%12]} ${Math.floor(mk/12)}${fm.length===1?' '+fm[0]:''}.xlsx`);
+  toast(`Bajó el Excel de ${nom}.`);
+}
 /* cierre de cada mes, por formato y por torneo */
 function vInscT(T){
   const L=imputar().filter(x=>/^Inscrip/.test(x.m.concepto)&&T.some(t=>t.id===TEAMS[x.team].torneo));if(!L.length)return'';
@@ -3049,6 +3174,7 @@ function vCierre(){
   const R=movRows().filter(r=>r.clase!=='transfer'),key=d=>d.getFullYear()*12+d.getMonth(),M=[...new Set(R.map(r=>key(r.fecha)))].sort((a,b)=>b-a);if(!M.length)return'';
   const sel=M.includes(S.cmes)?S.cmes:M[0],L=R.filter(r=>key(r.fecha)===sel).flatMap(r=>r.partes?Object.entries(r.partes).map(([id,p])=>({...r,torneo:torneo(id)?.corto||'',monto:Math.round(r.monto*p)})):[r]),nom=m=>`${MESES[m%12]} ${Math.floor(m/12)}`,tot=(F,c)=>F.filter(r=>r.clase===c).reduce((a,r)=>a+r.monto,0),com=L.filter(r=>r.fmt==='Común');
   return`<section class="card"><h3>📆 Cierre mensual</h3><div class="chips" role="group" aria-label="Mes">${M.map(m=>`<button type="button" class="chip" data-a="cmes" data-v="${m}" aria-pressed="${m===sel}">${nom(m)}</button>`).join('')}</div>
+  <button type="button" class="btn sec" style="margin:6px 0 4px" data-a="fac-xls" data-v="${sel}">Bajar el Excel de ${nom(sel)}</button>
   ${fmtsVis().map(f=>{const F=L.filter(r=>r.fmt===f),parte=parteCom(f)/100,c=(tot(com,'gasto')-tot(com,'ingreso'))*parte,ing=tot(F,'ingreso'),gas=tot(F,'gasto')+c,res=ing-gas,pp=parteSoc(f),T=[...new Set(F.map(r=>r.torneo||'Sin torneo'))];
     return`<h4 style="margin:12px 0 6px;color:var(--orink)">${nomFmt(f)}</h4><table class="fin"><thead><tr><th>Torneo</th><th>Entró</th><th>Salió</th><th>Quedó</th></tr></thead><tbody>${T.map(t=>{const x=F.filter(r=>(r.torneo||'Sin torneo')===t);return`<tr><td>${esc(t)}</td><td>${money(tot(x,'ingreso'))}</td><td>${money(tot(x,'gasto'))}</td><td>${smoney(tot(x,'ingreso')-tot(x,'gasto'))}</td></tr>`}).join('')}${c?`<tr><td>Parte de gastos comunes</td><td>—</td><td>${money(c)}</td><td>${smoney(-c)}</td></tr>`:''}<tr><td><strong>Total</strong></td><td><strong>${money(ing)}</strong></td><td><strong>${money(gas)}</strong></td><td><strong>${smoney(res)}</strong></td></tr></tbody></table><p style="margin:6px 0 0">Lucho <strong>${smoney(res*(100-pp)/100)}</strong> · ${SOCF(f)} <strong>${smoney(res*pp/100)}</strong></p>`}).join('')}</section>`;
 }
@@ -3087,6 +3213,7 @@ function vFin(){
    ${L.otros.length?`<div class="alert bad">Hay plata de ${r.f} en mano de ${esc(L.otros.join(', '))}, que no es socio de este formato. Hasta que se la pase a un socio, la cuenta no cierra.</div>`:''}
    ${Math.round((()=>S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Encargado').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0))())&&PERS(r.f).includes(USERS[S.user]?.n)?(()=>{const m=S.cajas.filter(c=>c.estado==='ok'&&torneo(c.tId).fmt===r.f&&c.tiene==='Encargado').reduce((a,c)=>a+sumO(c.cob)-sumO(c.gas),0);return`<p style="margin:8px 0 4px">${m>0?`El encargado tiene ${money(m)} de jornadas aprobadas.`:`Al encargado hay que devolverle ${money(-m)}.`}</p><button type="button" class="btn sec" data-a="recibir" data-v="${r.f}">${m>0?'Me lo entregó':'Ya se lo devolví'}</button>`})():''}
    <p class="hint">Lo que aprobás por transferencia o Mercado Pago cuenta como plata en tu mano. Saldo a hoy con lo que ya se transfirieron. Cuando uno le pasa plata al otro, se carga en Caja, en Transferir.</p></section>`}).join('')}
+  ${vFac()}
   ${vCierre()}
   ${(()=>{const g={};S.cajas.filter(c=>c.estado==='ok'&&fm.includes(torneo(c.tId).fmt)).forEach(c=>Object.entries(c.gas).forEach(([k,v])=>{if(v)g[k]=(g[k]||0)+v}));
     S.otros.filter(o=>o.monto<0&&(fm.includes(o.fmt)||(luc&&o.fmt==='Común'))).forEach(o=>g[o.tipo]=(g[o.tipo]||0)-o.monto);
@@ -3103,7 +3230,7 @@ function vFin(){
    ${refs.length?`<ul class="list">${refs.map(x=>{const t=torneo(x.torneo);return`<li><div><strong>${esc(TEAMS[x.ref].nombre)} trajo a ${esc(x.nombre)}</strong><small>${esc(t.nombre)} · ${money(t.insc/2)} de descuento para cada uno</small></div><div class="amt neg">-${money(t.insc)}</div></li>`}).join('')}</ul>
    <p class="hint">Descuentos dados: ${money(desc)}.</p>`:'<p class="muted">Todavía no hay referidos en tus formatos.</p>'}</section>
   <section class="card"><h3>Tus datos</h3><p class="muted" style="margin:6px 0 10px">Al arrancar se importan los equipos, jugadores e historial de Todo Torneos y de las planillas, para no cargar nada dos veces. Y todo se puede exportar cuando quieran.</p>
-  <div class="row"><button class="btn sec" data-a="importar">Importar datos</button><button class="btn sec" data-a="export">Exportar todo a Excel</button></div></section>`;
+  <div class="row"><button class="btn sec" data-a="importar">Importar datos</button><button class="btn sec" data-a="export">Bajar el Excel del mes</button></div></section>`;
 }
 const CAN=[
  ['Mostrar su QR para firmar','jugador delegado'],
@@ -3578,7 +3705,7 @@ document.addEventListener('click',e=>{
   if(a==='vid-asig'){const sel=$('#vs-'+v);S.videos[+v].asig=sel.value;render();toast('Video asignado. Les llega el aviso a los jugadores del partido.')}
   if(a==='votar'){S.voto[S.torneo]=+v;render();toast('Gracias por votar.')}
   if(a==='importar')toast('En la versión real se importan los equipos, jugadores e historial al arrancar.');
-  if(a==='export')toast('En la versión real baja un Excel con todo esto.');
+  if(a==='export')bajarExcelMes(S.cmes??mesK(today));
   if(a==='reset')go(()=>{const r=S.role,u=S.user,so=S.socio;S=seed();S.role=r;S.user=u;S.socio=so;S.tab=defTab(r);toast('Listo, el prototipo volvió a empezar.')});
 });
 document.addEventListener('input',e=>{const t=e.target;
@@ -3650,7 +3777,7 @@ document.addEventListener('submit',e=>{
   if(f==='otro'){const d=S.draft,m=num(d['o2-monto']),md=d['o2-mode']||'ingreso',luc=S.socio==='lucho',ff=md==='transfer'?fmtsVis():[...fmtsVis(),...(luc?['Común']:[])],fx=ff.includes(d['o2-fmt'])?d['o2-fmt']:ff[0],ps=PERS(fx),q=ps.includes(d['o2-q'])?d['o2-q']:ps[0],tp=md==='transfer'?'Transferencia entre socios':(OTIPOS[md].includes(d['o2-tipo'])?d['o2-tipo']:OTIPOS[md][0]);
     if(!m){S.oerr='Poné el monto.';render();return}
     if(md==='gasto'&&tp==='Impuestos'&&fx==='F8'&&/monotrib/i.test(d['o2-det']||'')){S.oerr='En F8 los monotributos no se cargan.';render();return}
-    const o={tipo:tp,fmt:fx,monto:md==='ingreso'?m:md==='gasto'?-m:0,mt:m,det:(d['o2-det']||'').trim(),quien:q,medio:d['o2-medio']||'Efectivo',fecha:today};
+    const o={id:'o-'+Date.now(),tipo:tp,fmt:fx,monto:md==='ingreso'?m:md==='gasto'?-m:0,mt:m,det:(d['o2-det']||'').trim(),quien:q,medio:d['o2-medio']||'Efectivo',fecha:today};
     if(md==='transfer'){o.recibe=ps.find(x=>x!==q);o.det=q+' a '+o.recibe}
     S.otros.push(o);S.oerr='';['o2-monto','o2-det'].forEach(k=>delete d[k]);render();toast(md==='transfer'?`Transferencia cargada: ${o.det}.`:'Movimiento cargado.');return}
   if(f==='sinapp'){const d=S.draft,n=(d['sa-n']||'').trim(),dni=String(d['sa-d']||'').replace(/\D/g,''),team=$('#sa-t').value,ft=$('#sa-f').files[0];
@@ -4110,7 +4237,7 @@ window.refrescar=()=>{try{(JSON.parse(localStorage.getItem('pedidos'))||[]).forE
 /* ---------- lo que tiene que sobrevivir al recargar ---------- */
 const canon=v=>JSON.stringify(v,function(k,x){const o=this[k];if(o instanceof Date)return o.toISOString();return x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x});
 const leerSt=k=>{try{return JSON.parse(localStorage.getItem('st_'+k),(_,v)=>typeof v==='string'&&/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v)?new Date(v):v)}catch(e){return null}};
-const ST_CLAVES=['gente','cajas','movs','otros','garantias','cfg','dels','news','staff','altas','inscs','comps'],ST_ULT={};
+const ST_CLAVES=['gente','cajas','movs','otros','garantias','cfg','dels','news','staff','altas','inscs','comps','facts'],ST_ULT={};
 let listoSt=false;
 function guardarSt(){if(!listoSt)return;ST_CLAVES.forEach(k=>{if(S[k]===undefined)return;const s=canon(S[k]);if(s===ST_ULT[k])return;try{localStorage.setItem('st_'+k,s);ST_ULT[k]=s}catch(e){}})}
 function restaurarSt(){ST_CLAVES.forEach(k=>{const v=leerSt(k);if(v!=null){S[k]=k==='dels'?{...S.dels,...v}:v;ST_ULT[k]=canon(S[k])}});listoSt=true}
