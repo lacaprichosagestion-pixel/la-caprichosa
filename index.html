@@ -346,6 +346,15 @@ button.rk-h{width:100%;border:0;font:inherit;cursor:pointer;text-align:left}.rk-
 .burbuja.copag.copaa .b-mod{background:#5b9fd8;color:#0e1c2e}.burbuja.copag.copaa .b-fle{color:#fff}
 .burbuja.copag.copaa .b-cab,#app button.team.selt.copag.copaa,#app button.team.copag.copaa,#app button.plg.sub.copag.copaa{background:linear-gradient(90deg,rgba(14,28,46,.35),rgba(14,28,46,0)),url(copa-arg-franja.webp) right center/cover}
 .copa-v.copa-a .burbuja .b-cab,#app .copa-v.copa-a button.team.selt.rf,.copa-v.copa-a .pos thead tr,.copa-v.copa-a .pos tr:first-child,.copa-v.copa-a .rk-h:not(.gol):not(.fig){background:linear-gradient(90deg,rgba(14,28,46,.35),rgba(14,28,46,0)),url(copa-arg-franja.webp) right center/cover}
+/* Torneo de Verano: banner de inscripciones e imágenes propias (noche, arena y naranja) */
+.ver-banner{display:block;width:calc(100% - 32px);max-width:560px;margin:6px auto 10px;padding:0;border:0;border-radius:14px;overflow:hidden;background:#141518;cursor:pointer;box-shadow:0 2px 10px #0006}
+.ver-banner img{display:block;width:100%;height:auto}.ver-banner:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.hero.prox.verano{background:linear-gradient(180deg,rgba(8,8,12,.3),rgba(8,8,12,.55)),url(verano-fondo.webp) center/cover;border-color:#ff5a00;text-shadow:0 1px 3px #000c}
+.hero.prox.verano small,.hero.prox.verano .facts span{color:#e8c48a}
+.burbuja.verano .b-mod{background:#ff5a00;color:#fff;text-shadow:none}.burbuja.verano .b-fle{color:#e8c48a}
+.burbuja.verano .b-cab,#app button.team.selt.verano,#app button.team.verano,#app button.plg.sub.verano{background:linear-gradient(90deg,rgba(20,21,24,.94) 0%,rgba(20,21,24,.72) 50%,rgba(20,21,24,0) 100%),url(verano-franja.webp) right center/cover;color:#fff;text-shadow:0 1px 3px #000}
+#app button.team.verano small,#app button.plg.sub.verano small{color:#ffffffc0}
+.ver-v .burbuja .b-cab,#app .ver-v button.team.selt.rf,.ver-v .pos thead tr,.ver-v .pos tr:first-child,.ver-v .rk-h:not(.gol):not(.fig){background:linear-gradient(90deg,rgba(20,21,24,.94) 0%,rgba(20,21,24,.72) 50%,rgba(20,21,24,0) 100%),url(verano-franja.webp) right center/cover;color:#fff;text-shadow:0 1px 3px #000}
 .ytbtn{display:block;text-align:center;margin:10px 0;padding:14px;border-radius:14px;background:#c4302b;color:#fff;font-weight:800;text-decoration:none}
 .ytbtn.no{width:100%;border:0;font:inherit;font-weight:800;background:#2a2d36;color:#ffffff99}.ytbtn.no small{display:block;font-weight:500;font-size:12px;margin-top:4px;color:#fff}
 .chips.fmts{display:inline-flex;gap:2px;padding:3px;margin:2px 0 10px;border:1px solid var(--line);border-radius:10px;overflow:visible}
@@ -393,6 +402,7 @@ button.fav[aria-pressed="true"] svg{fill:#fff;stroke:#fff;animation:favpop .35s 
   </header>
   <div class="busca" id="busca" hidden><button type="button" data-a="buscar"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Buscar equipo, jugador, partido…</span></button></div>
   <div class="sponsors" style="text-align:center;padding:6px 16px 4px"><small style="display:block;font-size:10px;font-weight:700;letter-spacing:.22em;color:var(--mut);margin-bottom:5px">SPONSORS</small><img src="sponsor-ftl.png" alt="FTL" width="90" height="33" style="display:inline-block;height:auto"></div>
+<button type="button" class="ver-banner" data-a="verano-insc" aria-label="Torneo de Verano: inscripciones abiertas"><img src="verano-inscripciones.webp" alt="Torneo de Verano · Inscripciones abiertas" width="1200" height="520"></button>
   <div class="rolebar" id="rolebar"></div>
   <main id="app"></main>
 </div>
@@ -850,7 +860,7 @@ function cruce(a,b,x,y,key,hora='—',cancha='',pen=null,ps=null){
 }
 function burbujaCruces(clave,titulo,sub,filas,mod){
   const cerrado=leerPlegados().includes(clave);
-  return`<section class="burbuja${cerrado?' cerrada':''}${clave.startsWith('cz|')?' am':clave.startsWith('rf|')?' rfb':''}${clave.startsWith('cz|')?copaG((torneo(clave.split('|')[1])||{}).nombre):''}"><button type="button" class="b-cab" data-a="plegar" data-v="${clave}" aria-expanded="${!cerrado}"><span class="b-mod${mod==='F11'?' once':''}" aria-hidden="true">${mod}</span><div><h3>${titulo}</h3><p>${sub}</p></div><span class="b-fle" aria-hidden="true">${cerrado?'▸':'▾'}</span></button>${cerrado?'':filas}</section>`;
+  return`<section class="burbuja${cerrado?' cerrada':''}${clave.startsWith('cz|')?' am':clave.startsWith('rf|')?' rfb':''}${clave.startsWith('cz|')?estG((torneo(clave.split('|')[1])||{}).nombre):''}"><button type="button" class="b-cab" data-a="plegar" data-v="${clave}" aria-expanded="${!cerrado}"><span class="b-mod${mod==='F11'?' once':''}" aria-hidden="true">${mod}</span><div><h3>${titulo}</h3><p>${sub}</p></div><span class="b-fle" aria-hidden="true">${cerrado?'▸':'▾'}</span></button>${cerrado?'':filas}</section>`;
 }
 function llavesDe(t,M,c){
   const K=M.filter(m=>m.fase&&m.fase!=='g'),fin=K.filter(m=>m.fase==='1'),ambas=m=>/Oro y Plata/.test(m.nombre||'');
@@ -1500,7 +1510,7 @@ function proxCard(id){
   /* si en la misma semana juega más de una vez (dos torneos), van todos */
   const sem=L.filter(x=>x.ini-L[0].ini<7*864e5);
   const una=({t,F,m,ini},i)=>{const eq=x=>`<div style="flex:1;text-align:center">${crest(TEAMS[x],64)}<div><strong>${esc(TEAMS[x].nombre)}</strong></div></div>`;
-    return`<section class="hero prox${copaG(t.nombre)}" aria-label="Próximo partido"><small>${esc(t.nombre)} · ${esc(F.nombre)} · ${atrasado?'falta cargar el resultado':Date.now()>=+ini?'jugándose ahora':sem.length>1?`partido ${i+1} de ${sem.length}`:'próximo partido'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(m.h)}<strong>VS</strong>${eq(m.a)}</div><div class="facts"><div><span>Día</span><strong>${fdate(F.fecha)}</strong></div><div><span>Hora</span><strong>${m.hora||'A confirmar'}</strong></div><div><span>${esc(t.sede)}</span><strong>${esc(m.cancha||'A confirmar')}</strong></div></div></section>`};
+    return`<section class="hero prox${estG(t.nombre)}" aria-label="Próximo partido"><small>${esc(t.nombre)} · ${esc(F.nombre)} · ${atrasado?'falta cargar el resultado':Date.now()>=+ini?'jugándose ahora':sem.length>1?`partido ${i+1} de ${sem.length}`:'próximo partido'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(m.h)}<strong>VS</strong>${eq(m.a)}</div><div class="facts"><div><span>Día</span><strong>${fdate(F.fecha)}</strong></div><div><span>Hora</span><strong>${m.hora||'A confirmar'}</strong></div><div><span>${esc(t.sede)}</span><strong>${esc(m.cancha||'A confirmar')}</strong></div></div></section>`};
   const luego=L.slice(sem.length,sem.length+3);
   return`${sem.length>1?`<h3 style="margin:14px 0 6px">${sem.length} próximos partidos</h3>`:''}${sem.map(una).join('')}
   ${luego.length?`<section class="card"><strong>Después</strong><ul class="list">${luego.map(x=>`<li><div><strong>${esc(TEAMS[x.m.h].nombre)} vs ${esc(TEAMS[x.m.a].nombre)}</strong><small>${esc(x.t.nombre)} · ${fdate(x.F.fecha)} · ${x.m.hora||'a confirmar'}</small></div></li>`).join('')}</ul></section>`:''}`;
@@ -2448,7 +2458,7 @@ function vMarcador(){
   const h=(G.size>1?`<p class="b-todo"><button type="button" class="link" data-a="plegar" data-v="${todos_?'-':'+'}" data-g="${[...G.keys()].join(',')}">${todos_?'Abrir todos':'Contraer todos'}</button></p>`:'')+[...G.entries()].map(([g,P])=>{const cerrado=plegados.includes(g);
     const{t,F}=P[0],d=F.fecha,mod=(t.nombre.match(/F\s?(\d+)|F[úu]tbol\s?(\d+)/i)||[]).slice(1).find(Boolean);
     const juega=sinTerminar(t.id);
-    return`<section class="burbuja${cerrado?' cerrada':''}${copaG(t.nombre)}" style="position:relative">${juega?estrella(t.id,'position:absolute;top:12px;right:30px;z-index:1'):''}<button type="button" class="b-cab" data-a="plegar" data-v="${g}" aria-expanded="${!cerrado}"><span class="b-mod${mod==='11'?' once':''}" aria-hidden="true">${mod?'F'+mod:'⚽'}</span><div${juega?' style="padding-right:36px"':''}><h3>${esc(t.nombre)}</h3><p>${DIASL[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}${F.nombre?' · '+esc(F.nombre):''} · ${esc(t.sede)}${t.org!=='lcap'?' · '+esc(org(t.org).nombre):''} · ${P.length} ${P.length===1?'partido':'partidos'}</p></div><span class="b-fle" aria-hidden="true">${cerrado?'▸':'▾'}</span></button>
+    return`<section class="burbuja${cerrado?' cerrada':''}${estG(t.nombre)}" style="position:relative">${juega?estrella(t.id,'position:absolute;top:12px;right:30px;z-index:1'):''}<button type="button" class="b-cab" data-a="plegar" data-v="${g}" aria-expanded="${!cerrado}"><span class="b-mod${mod==='11'?' once':''}" aria-hidden="true">${mod?'F'+mod:'⚽'}</span><div${juega?' style="padding-right:36px"':''}><h3>${esc(t.nombre)}</h3><p>${DIASL[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}${F.nombre?' · '+esc(F.nombre):''} · ${esc(t.sede)}${t.org!=='lcap'?' · '+esc(org(t.org).nombre):''} · ${P.length} ${P.length===1?'partido':'partidos'}</p></div><span class="b-fle" aria-hidden="true">${cerrado?'▸':'▾'}</span></button>
     ${cerrado?'':P.map(x=>{const g=x.sc?Math.sign(x.sc[0]-x.sc[1]):0;
       const ps=x.sc&&!g&&x.m.ps,pn=id=>ps?` <small>(${ps[id]})</small>`:'';
       const eq=(id,pierde,roj)=>`<span class="b-eq${pierde?' pierde':''}">${crest(TEAMS[id],22)}<span>${esc(TEAMS[id].nombre)}</span>${roj?`<span role="img" aria-label="${roj} ${roj===1?'expulsado':'expulsados'}" style="flex:none;min-width:10px;height:14px;padding:0 1px;border-radius:2px;background:#e53935;color:#fff;font:800 9px/14px DIN,sans-serif;text-align:center">${roj>1?roj:''}</span>`:''}</span>`;
@@ -2479,9 +2489,11 @@ function stats(id){
 }
 const jl=(p,team,tId)=>PL[p]?`<button type="button" class="jl" data-a="perfil" data-v="${p}" data-team="${team||''}" data-t="${tId||(team?TEAMS[team].torneo:'')}">${esc(PL[p].nombre)}</button>`:'';
 const copaG=n=>/Copa Libertadores/i.test(n||'')?' copag copal':/Copa Argentina/i.test(n||'')?' copag copaa':'';
+/* Torneo de Verano: solo cambia cómo se ve (fondo, franja y colores) */
+const veranoG=n=>!copaG(n)&&/Verano/i.test(n||'')?' verano':'',estG=n=>copaG(n)||veranoG(n);
 function heroPartido(h,a,res,titulo,dia,hora,lugar,cancha,vivo){
   const eq=x=>`<button type="button" data-a="vereq" data-v="${x}" style="flex:1 1 0;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:center;align-self:flex-start">${crest(TEAMS[x],64)}<div><strong>${esc(TEAMS[x].nombre)}</strong></div></button>`;
-  return`<section class="hero prox${copaG(titulo)}" aria-label="Partido"><small>${esc(titulo)} · ${vivo?'🔴 En vivo':res?'🏁 Final':'🕒 Por jugar'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(h)}<strong style="white-space:nowrap;font-size:${res?30:18}px">${res?res.join(' - '):'VS'}</strong>${eq(a)}</div>${dia==='—'?'':`<div class="facts"><div><span>Día</span><strong>${dia}</strong></div><div><span>Hora</span><strong>${hora}</strong></div><div><span>${esc(lugar)}</span><strong>${esc(cancha)}</strong></div></div>`}</section>`;
+  return`<section class="hero prox${estG(titulo)}" aria-label="Partido"><small>${esc(titulo)} · ${vivo?'🔴 En vivo':res?'🏁 Final':'🕒 Por jugar'}</small><div style="display:flex;align-items:center;gap:8px;margin:10px 0;position:relative;z-index:1">${eq(h)}<strong style="white-space:nowrap;font-size:${res?30:18}px">${res?res.join(' - '):'VS'}</strong>${eq(a)}</div>${dia==='—'?'':`<div class="facts"><div><span>Día</span><strong>${dia}</strong></div><div><span>Hora</span><strong>${hora}</strong></div><div><span>${esc(lugar)}</span><strong>${esc(cancha)}</strong></div></div>`}</section>`;
 }
 /* partidos de las copas terminadas de ejemplo */
 function vDetalleHist(){
@@ -2673,7 +2685,7 @@ function selTorneo(id){
   /* solo se elige la modalidad */
   const fmtDe=t=>(torneo(t.id)||{}).fmt||'F8',fmts=['F11','F5','F8'],fm=fmts.includes(S.afm)?S.afm:fmtDe(sel),delFmt=L.filter(t=>fmtDe(t)===fm).sort((a,b)=>esFav(b.id)-esFav(a.id));
   const estado=t=>{const g=grupoCopa(t.id),c=g.map(campeonDe);return c.every(Boolean)?g.map((x,i)=>'🏆 '+(g.length>1?NCOPA[copaDe(x)]+': ':'')+esc(TEAMS[c[i]].nombre)).join(' · '):g.every(x=>(torneo(x)||{}).fin)?'Terminado':'<span style="color:#1f8a4c">● En juego</span>'};
-  return`<div style="position:relative">${estrella(sel.id,'position:absolute;top:50%;right:40px;transform:translateY(-50%);z-index:1')}<button type="button" class="team selt${copaG(nombreG(sel))}" data-a="selt" aria-expanded="${!!S.selT}" style="padding-right:16px"><div style="flex:1;padding-right:42px"><strong>${esc(nombreG(sel))}${sel.nombre.includes(sel.anio)?'':' '+sel.anio}</strong><small>${formato(sel)} · ${estado(sel)}</small></div><span aria-hidden="true">${S.selT?'▲':'▼'}</span></button></div>
+  return`<div style="position:relative">${estrella(sel.id,'position:absolute;top:50%;right:40px;transform:translateY(-50%);z-index:1')}<button type="button" class="team selt${estG(nombreG(sel))}" data-a="selt" aria-expanded="${!!S.selT}" style="padding-right:16px"><div style="flex:1;padding-right:42px"><strong>${esc(nombreG(sel))}${sel.nombre.includes(sel.anio)?'':' '+sel.anio}</strong><small>${formato(sel)} · ${estado(sel)}</small></div><span aria-hidden="true">${S.selT?'▲':'▼'}</span></button></div>
   ${S.selT?`<section class="card"><div class="chips fmts" role="group" aria-label="Modalidad">${fmts.map(x=>`<button type="button" class="chip" data-a="nav" data-k="afm" data-v="${x}" aria-pressed="${fm===x}">Fútbol ${x.slice(1)}</button>`).join('')}</div>${delFmt.length?'':`<p class="muted">No hay torneos de fútbol ${fm.slice(1)} en juego.</p>`}${delFmt.map(t=>`<div style="position:relative">${estrella(t.id,'position:absolute;top:50%;right:10px;transform:translateY(-50%);z-index:1')}<button type="button" class="team${copaG(t.nombre)}" data-a="vert" data-v="${t.id}" style="background-color:var(--bg)"><div style="padding-right:40px"><strong>${esc(nombreG(t))}</strong><small>${formato(t)} · ${estado(t)}</small></div></button></div>`).join('')}</section>`:''}`;
 }
 const apilar=()=>{S.volver=(Array.isArray(S.volver)?S.volver:[]).concat({view:S.view,tab:S.tab,sec:S.sec,it:S.it,ie:S.ie,ij:S.ij,tt:S.tt,pm:S.pm,busc:!!S.busc})};
@@ -2801,7 +2813,7 @@ function vTablas(solo){
   if(!solo&&listaTorneos().length&&!listaTorneos().some(t=>sinTerminar(t.id)))return'<h2>Tablas</h2><div class="card">No hay torneos en juego. Los terminados están en Información.</div>';
   const v=tablasDe(solo),id=solo||S.ttVisto;
   const g=copaG((torneo(id)||{}).nombre);
-  return g?`<div class="copa-v${g.includes('copal')?' copa-l':g.includes('copaa')?' copa-a':''}">${v}</div>`:v;
+  return g?`<div class="copa-v${g.includes('copal')?' copa-l':g.includes('copaa')?' copa-a':''}">${v}</div>`:veranoG((torneo(id)||{}).nombre)?`<div class="ver-v">${v}</div>`:v;
 }
 function tablasDe(solo){
   if(!listaTorneos().length)return'<h2>Tablas</h2><div class="card">Todavía no hay torneos cargados.</div>';
@@ -2861,12 +2873,12 @@ function vInfo(){
   A.forEach(x=>{x.ult=Math.max(0,...grupoCopa(x.id).flatMap(i=>(FIX[i]||[]).filter(F=>F.partidos.some(m=>m.gl!=null)).map(F=>+F.fecha)))});
   A.sort((a,b)=>b.anio-a.anio||b.ult-a.ult||orden(b)-orden(a));
   const nombre=x=>{const n=nombreG(x);return n.includes(x.anio)?n:n+' '+x.anio};
-  const item=x=>`<button class="team${copaG(x.nombre)}" data-a="nav" data-k="it" data-v="${x.id}"><div><strong>${esc(nombre(x))}</strong><small>${esc(x.sub)}${x.ult?' · terminó el '+fdate(new Date(x.ult)):''}</small></div></button>`;
+  const item=x=>`<button class="team${estG(x.nombre)}" data-a="nav" data-k="it" data-v="${x.id}"><div><strong>${esc(nombre(x))}</strong><small>${esc(x.sub)}${x.ult?' · terminó el '+fdate(new Date(x.ult)):''}</small></div></button>`;
   /* modalidad → año → temporada */
   const tempDe=x=>(x.t&&x.t.temp)||(/Clausura/.test(x.nombre)?'Clausura':'Apertura');
   const pliegue=(a,v,abierto,titulo,n,cls)=>`<button type="button" class="${cls}" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><span>${titulo}</span><small>${n} ${n===1?'torneo':'torneos'} ${abierto?'▲':'▼'}</small></button>`;
   const porTemp=(Y,k)=>[...new Set(Y.map(tempDe))].map(tp=>{const T=Y.filter(x=>tempDe(x)===tp),v=k+'|'+tp,ab=S.itm===v;
-    return pliegue('itm',v,ab,tp,T.length,'plg sub'+(/^Copa /.test(tp)?(copaG(tp)||' copag'):''))+(ab?`<div class="plg-l">${T.map(item).join('')}</div>`:'')}).join('');
+    return pliegue('itm',v,ab,tp,T.length,'plg sub'+(/^Copa /.test(tp)?(copaG(tp)||' copag'):tp==='Verano'?' verano':''))+(ab?`<div class="plg-l">${T.map(item).join('')}</div>`:'')}).join('');
   return`<h2>Información</h2>${reglaOficial()}<p class="muted" style="margin:10px 0">Torneos terminados. El último que se jugó aparece primero.</p>${[['F11','Fútbol 11'],['F8','Fútbol 8'],['F5','Fútbol 5']].map(([f,n])=>{const M=A.filter(x=>(x.fmt||'F8')===f),ab=S.im===f;
     return pliegue('im',f,ab,'⚽ '+n,M.length,'plg')+(ab?`<div class="plg-l">${[...new Set(M.map(x=>x.anio))].map(y=>{const Y=M.filter(x=>x.anio===y),k=f+'|'+y,ay=S.ian===k;
       return pliegue('ian',k,ay,'📆 '+y,Y.length,'plg sub')+(ay?`<div class="plg-l">${porTemp(Y,k)}</div>`:'')}).join('')}</div>`:'');
@@ -3104,6 +3116,8 @@ document.addEventListener('click',e=>{
   if(a==='alta-ok'){const x=S.altas.find(x=>x.id===v);x.estado='ok';render();toast(x.base?`${x.nombre} se sumó al plantel con su mismo perfil.`:`${x.nombre} verificado. Ya tiene su QR.`)}
   if(a==='alta-no'){const x=S.altas.find(x=>x.id===v);x.estado='rech';render();toast(x.grave?`${x.nombre} no se sumó al plantel.`:'Rechazado. Le avisamos para que suba la foto o el DNI de nuevo.')}
   if(a==='go-login')go(()=>{S.view='login';S.loginMode=null;S.err='';S.sinPlantel=false;S.alta=null;S.altaAs=null});
+  /* banner del Torneo de Verano: con cuenta abre Anotar un equipo; sin cuenta, Ingresar */
+  if(a==='verano-insc')go(()=>{S.err='';S.busc=false;if(['app','equipos','insc','join'].includes(S.view))S.view='insc';else{S.view='login';S.loginMode=null;S.sinPlantel=false;S.alta=null;S.altaAs=null}});
   if(a==='guest')go(()=>{S.view='guest';S.org='lcap';S.torneo='f11s';S.ttab='fixture'});
   if(a==='alta-scan')go(()=>{S.alta={step:'datos'}});
   if(a==='bolsa-pos'){S.bolsaPos=v;render()}
