@@ -1110,7 +1110,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="imp-pag
   if(S.impPago!==b.dataset.v){S.impPago=b.dataset.v;render();return}
   S.impPago=null;const m=x.monto;S.movs=S.movs.filter(c=>c.dp!==claveImp(x));acreditarImp(x,m);guardarI();guardarSt();render();toast(`Pagado. ${x.nombre} ya puede jugar.`)});
 document.addEventListener('change',e=>{if(e.target.id!=='imp-pct')return;const p=Math.round(+e.target.value);if(!(p>0&&p<=100)){toast('Poné un porcentaje entre 1 y 100.');return}S.cfg={...S.cfg,pctDeuda:p};guardarSt();render();toast(`Listo: cada jugador excluido por deuda carga el ${p}%.`)});
-const impedidoP=pid=>S.imped.find(x=>vigente(x)&&(x.pid===pid||(PL[pid]&&PL[pid].dni&&x.dni===PL[pid].dni)))||impDeuda().jug.get(pid);
+const impedidoP=pid=>S.imped.find(x=>vigente(x)&&(x.pid===pid||(PL[pid]&&PL[pid].dni&&x.dni===PL[pid].dni)))||impDeuda().jug.get(pid)||(S.role==='veedor'?IMPV.pid.get(pid)||(PL[pid]&&PL[pid].dni?IMPV.dni.get(String(PL[pid].dni)):undefined):undefined);
+/* el veedor no puede leer la parte privada: la base le pasa solo la lista de impedidos (cargados a mano y de equipos con deuda) */
+let IMPV={pid:new Map(),dni:new Map()},impvT=0,impvOk=false;
+async function traerImpVeedor(){
+  if(!S||S.role!=='veedor'||!window.NUBE?.hay()||!window.NUBE.lista()||(impvOk&&Date.now()-impvT<60000))return;impvT=Date.now();
+  try{const r=await(await NUBE.api('rpc/impedidos_cancha',{method:'POST',body:'{}'})).json();const P=new Map(),D=new Map();
+    (r.manual||[]).forEach(x=>{if(x.pid)P.set(x.pid,{...x});else if(x.dni)D.set(String(x.dni),{...x})});
+    (r.deuda||[]).forEach(x=>{if(x.pid&&!P.has(x.pid))P.set(x.pid,{pid:x.pid,nombre:x.nombre,eq:x.eq,motivo:'Deuda del equipo',auto:1})});
+    const cambio=JSON.stringify([...P.keys(),...D.keys()])!==JSON.stringify([...IMPV.pid.keys(),...IMPV.dni.keys()]);IMPV={pid:P,dni:D};impvOk=true;
+    if(cambio&&!(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)))render()}catch(e){}}
+setInterval(traerImpVeedor,15000);setTimeout(traerImpVeedor,2500);
 /* jugadores de equipos con una deuda cargada a mano que todavía no se pagó: quedan impedidos solos y se levanta solo cuando el equipo la paga.
    Los pagos del equipo cancelan primero esa deuda (es la más vieja) */
 let IDC={s:null,v:null};
