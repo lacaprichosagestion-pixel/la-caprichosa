@@ -994,16 +994,20 @@ document.addEventListener('submit',e=>{if(e.target.dataset?.f!=='deuda')return;e
   S.movs.push({id:'man-'+Date.now(),manual:1,team:k,fecha:fshort(today),concepto:c,monto:-m});
   const t=torneo(TEAMS[k].torneo);S.deu=false;S.ecoY=anioT(t);S.ecoT=t.id;S.ecoE=k;guardar();render();toast(`Deuda cargada a ${TEAMS[k].nombre}.`)});
 function vEco(){
-  const TT=(S.role==='encargado'?LT():tabT()).filter(t=>t.equipos.length&&(!/Ejemplo/.test(t.nombre)||t.equipos.some((_,i)=>S.movs.some(m=>m.team===tid(t,i))))),Y=[...new Set(TT.map(anioT))].sort((a,b)=>b-a),y=Y.includes(S.ecoY)?S.ecoY:Y.includes(today.getFullYear())?today.getFullYear():Y[0],T=TT.filter(t=>anioT(t)===y);
+  const TT=(S.role==='encargado'?LT():tabT()).filter(t=>t.equipos.length&&(!/Ejemplo/.test(t.nombre)||t.equipos.some((_,i)=>S.movs.some(m=>m.team===tid(t,i))))),Y=[...new Set(TT.map(anioT))].sort((a,b)=>b-a),Yd=S.ecoF!==''?Y.filter(a=>TT.some(t=>anioT(t)===a&&t.equipos.some((_,i)=>debeE(tid(t,i))))):[],y=Y.includes(S.ecoY)?S.ecoY:Yd.length?Yd[0]:Y.includes(today.getFullYear())?today.getFullYear():Y[0],T=TT.filter(t=>anioT(t)===y);
+  /* al entrar se ven solo los que deben, en Fútbol 11 y Fútbol 8 */
+  const solo=S.ecoF!=='',MOD2=['Fútbol 11','Fútbol 8'],modo2=t=>t.fmt==='F11'?MOD2[0]:MOD2[1];
   const otros=TT.filter(t=>anioT(t)!==y).map(t=>({y:anioT(t),d:t.equipos.reduce((a,_,i)=>a+debeE(tid(t,i)),0)})).filter(x=>x.d);
   const ids=t=>t.equipos.map((_,i)=>tid(t,i)),pago=k=>S.movs.filter(m=>m.team===k&&m.monto>0&&!m.traspaso).reduce((a,m)=>a+m.monto,0),sum=(L,f)=>L.reduce((a,k)=>a+f(k),0),all=T.flatMap(ids);
-  const equipo=k=>{const d=debeE(k),s=saldo(k),ab=S.ecoE===k,L=S.movs.filter(m=>m.team===k);
-    return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong>${S.role==='encargado'?'':`<small>Pagó ${money(pago(k))}</small>`}</div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(S.role==='encargado'?'':L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div>${m.manual&&S.role==='dueno'?`<button type="button" class="btn sec" data-a="deu-quitar" data-v="${m.id}" style="width:auto;margin-left:8px">Quitar</button>`:''}</li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
+  const equipo=(k,t)=>{const d=debeE(k),s=saldo(k),ab=S.ecoE===k,L=S.movs.filter(m=>m.team===k);
+    return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong>${t||S.role!=='encargado'?`<small>${t?esc(t.nombre):''}${t&&S.role!=='encargado'?' · ':''}${S.role==='encargado'?'':'Pagó '+money(pago(k))}</small>`:''}</div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(S.role==='encargado'?'':L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div>${m.manual&&S.role==='dueno'?`<button type="button" class="btn sec" data-a="deu-quitar" data-v="${m.id}" style="width:auto;margin-left:8px">Quitar</button>`:''}</li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
   return`${volverC('','Caja')}<h2>💰 ${S.role==='encargado'?'Deudas de equipos':'Economía de equipos'}</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats">${S.role==='encargado'?'':`<div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div>`}<div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
-  <div class="chips" role="group" aria-label="Filtro"><button type="button" class="chip" data-a="eco-f" data-v="" aria-pressed="${!S.ecoF}">Todos</button><button type="button" class="chip" data-a="eco-f" data-v="1" aria-pressed="${!!S.ecoF}">Solo los que deben</button></div>
+  <div class="chips" role="group" aria-label="Filtro"><button type="button" class="chip" data-a="eco-f" data-v="1" aria-pressed="${solo}">Solo los que deben</button><button type="button" class="chip" data-a="eco-f" data-v="" aria-pressed="${!solo}">Todos los torneos</button></div>
   ${deudaForm(TT)}
-  ${MODS.map(m=>{const L=T.filter(t=>modaT(t)===m);return L.length?`<h3 style="margin:16px 0 6px">${m}</h3>${L.map(t=>{const ab=S.ecoT===t.id,E=ids(t),n=E.filter(k=>debeE(k)).length;
-    return`<button type="button" class="team tn" data-a="eco-t" data-v="${t.id}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(t.nombre)}</strong><small>${n?`${n} de ${E.length} deben ${money(sum(E,debeE))}`:'Nadie debe'}</small></div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${ab?E.filter(k=>!S.ecoF||debeE(k)).sort((a,b)=>debeE(b)-debeE(a)).map(equipo).join(''):''}`}).join('')}`:''}).join('')}`;
+  ${solo?MOD2.map(m=>{const D=T.filter(t=>modo2(t)===m).flatMap(t=>ids(t).filter(k=>debeE(k)).map(k=>[k,t])).sort((a,b)=>debeE(b[0])-debeE(a[0]));
+    return`<h3 style="margin:16px 0 6px">${m}${D.length?` <small style="display:inline;font-weight:400">· ${D.length} ${D.length===1?'debe':'deben'} ${money(D.reduce((a,x)=>a+debeE(x[0]),0))}</small>`:''}</h3>${D.length?D.map(([k,t])=>equipo(k,t)).join(''):`<p class="muted">Nadie debe en ${m}.</p>`}`}).join(''):
+  MOD2.map(m=>{const L=T.filter(t=>modo2(t)===m);return L.length?`<h3 style="margin:16px 0 6px">${m}</h3>${L.map(t=>{const ab=S.ecoT===t.id,E=ids(t),n=E.filter(k=>debeE(k)).length;
+    return`<button type="button" class="team tn" data-a="eco-t" data-v="${t.id}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(t.nombre)}</strong><small>${n?`${n} de ${E.length} deben ${money(sum(E,debeE))}`:'Nadie debe'}</small></div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${ab?E.sort((a,b)=>debeE(b)-debeE(a)).map(k=>equipo(k)).join(''):''}`}).join('')}`:''}).join('')}`;
 }
 /* lo que cobró y lo que se le debe a cada persona del staff */
 function staffTot(J){const M={};J.forEach(c=>Object.entries(c.det||{}).forEach(([k,d])=>{if(gTipo(k)!=='gente')return;(d.rows||[]).forEach(r=>{const n=r.q||'sin nombre',x=M[k+'|'+n]||(M[k+'|'+n]={k,n,h:0,p:0,d:0});x.h+=hr(r.h);x.p+=num(r.m)})}));
@@ -1933,7 +1937,7 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="plan-x"
 function vCaja(){if(S.cs==='eco')return vEco();if(S.cs==='val'&&S.role==='dueno')return vValores();if(S.cs==='cuotas')return vPlanes();if(S.cs==='pagos')return volverC('','Caja')+vStaff();return S.role==='dueno'?vCajaSoc():vCajaEnc()}
 const itemC=(v,n,d,extra='')=>`<button class="team" data-a="cs" data-v="${v}"><div><strong>${n}</strong><small>${d}</small></div>${extra}</button>`;
 const volverC=(v,t)=>`<p><button class="link" data-a="cs" data-v="${v}">‹ ${t}</button></p>`;
-document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cs"],[data-a="go-tab"]');if(x)go(()=>{S.cs=x.dataset.a==='cs'?x.dataset.v:'';S.corrId=null;S.oerr='';S.nv=''})});
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cs"],[data-a="go-tab"]');if(x)go(()=>{S.cs=x.dataset.a==='cs'?x.dataset.v:'';if(S.cs==='eco'){S.ecoF='1';S.ecoT=null;S.ecoE=null;S.ecoY=null}S.corrId=null;S.oerr='';S.nv=''})});
 const plegable=(a,titulo,sub,ab,cuerpo)=>`<button type="button" class="team tn degr" data-a="${a}" aria-expanded="${!!ab}" style="margin:10px 0 6px"><div style="flex:1"><strong>${titulo}</strong>${sub?`<small>${sub}</small>`:''}</div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${ab?cuerpo:''}`;
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cj-p"],[data-a="cj-g"]');if(!x)return;const k=x.dataset.a==='cj-p'?'cjP':'cjG';quieto(()=>{S[k]=!S[k]})});
 function vCajaEnc(){
@@ -2604,11 +2608,11 @@ document.addEventListener('click',async e=>{
   try{const r=await window.importarPlanteles(elegidas(IMPO));toast(`Listo: ${r.jugadores} jugadores en ${r.equipos} equipos.`);setTimeout(()=>location.reload(),2500)}
   catch(x){IMPO.va=false;IMPO.err='No se pudieron cargar. Tenés que estar con la cuenta de dueño y con internet.';render()}
 });
-let JD=null,jdPide=false,jq='',jf='todos',jlim=50,JLC=null,JLraw=null,JLjd=null,JLimp=null,JLimpn=-1;
+let JD=null,jdPide=false,jq='',jf='todos',jlim=10,JLC=null,JLraw=null,JLjd=null,JLimp=null,JLimpn=-1;
 /* cuentas de jugadores verificadas (DNI escaneado) y sin verificar */
 const filtroJ={todos:()=>true,si:x=>x.cuenta&&x.ok,no:x=>x.cuenta&&!x.ok,sin:x=>!x.cuenta};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"]');if(b){jf=b.dataset.v;jlim=50;render();return}
-  const m=e.target.closest('[data-a="jg-mas"]');if(m){jlim+=50;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="jg-f"]');if(b){jf=b.dataset.v;jlim=jq.trim()?50:10;render();return}
+  const m=e.target.closest('[data-a="jg-mas"]');if(m){jlim+=jq.trim()?50:10;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()}});
 function cargarJD(){
   if(jdPide||!window.datosJugadores)return;jdPide=true;
   window.datosJugadores().then(d=>{JD=d;render()}).catch(()=>{JD={fichas:{},perfiles:[],error:true};render()}).finally(()=>setTimeout(()=>jdPide=false,60000));
@@ -2700,27 +2704,40 @@ function vJugadores(){
   <label for="jg-q">Buscar por nombre, ID, DNI o equipo</label><input id="jg-q" value="${esc(jq)}"><div class="sp"></div>${filtros}
   <div id="jg-lista">${listaJHTML()}</div>`;
 }
-/* se dibujan de a 50: el buscador busca entre todos, pero muestra solo los primeros */
+/* sin buscar se ven los primeros 10 por orden alfabético; buscando, de a 50 entre todos */
+const COLJ=new Intl.Collator('es',{sensitivity:'base'});let JLord=null,JLordDe=null;
+const jugadoresAZ=()=>{const L=listaJugadores();if(JLordDe!==L){JLordDe=L;JLord=[...L].sort((a,b)=>COLJ.compare(a.nombre||'',b.nombre||''))}return JLord};
 function listaJHTML(){
-  const q=sinAc(jq),L=listaJugadores().filter(x=>filtroJ[jf](x)&&(!q||x._q.includes(q))),V=L.slice(0,jlim);
+  const q=sinAc(jq),L=jugadoresAZ().filter(x=>filtroJ[jf](x)&&(!q||x._q.includes(q))),V=L.slice(0,jlim),paso=q?50:10;
   const fila=x=>{const T=torneosDe(x);
     return`<li>${caraJ(x,36)}<div style="flex:1"><strong>${esc(x.nombre)}${impedidoP(x.id)?' <span class="pill rech" style="font-size:11px;padding:1px 7px">Impedido</span>':''}</strong>
     <small style="display:block">ID ${esc(x.id)} · ${x.equipos.length?esc(x.equipos.join(' · ')):'sin equipo'}${T.length?` · ${T.length} ${T.length===1?'torneo':'torneos'}`:''}</small>
     <small style="display:block">${x.dni?'DNI '+esc(x.dni):JD?'sin DNI':'cargando DNI…'} · ${x.cuenta?(x.ok?'con cuenta · ✓ verificado':'con cuenta · sin verificar'):'todavía sin cuenta'}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="jg-ed" data-v="${esc(x.id)}" aria-label="Editar ${esc(x.nombre)}">Editar</button></li>`};
   const vacio=q?'<li>No hay ninguno con esa búsqueda.</li>':jf==='todos'?'<li>Todavía no hay jugadores.</li>':'<li>No hay ninguno en este grupo.</li>';
-  return`<section class="card"><h3>${L.length} ${L.length===1?'jugador':'jugadores'}${L.length>V.length?` <small style="display:inline;font-weight:400">· se ven ${V.length}</small>`:''}</h3><ul class="list">${V.map(fila).join('')||vacio}</ul>${L.length>V.length?`<div class="sp"></div><button type="button" class="btn sec" data-a="jg-mas" style="width:100%">Ver 50 más (quedan ${L.length-V.length})</button>`:''}</section>`;
+  return`<section class="card"><h3>${L.length} ${L.length===1?'jugador':'jugadores'}${L.length>V.length?` <small style="display:inline;font-weight:400">· se ven ${V.length}</small>`:''}</h3><ul class="list">${V.map(fila).join('')||vacio}</ul>${L.length>V.length?`<div class="sp"></div><button type="button" class="btn sec" data-a="jg-mas" style="width:100%">Ver ${Math.min(paso,L.length-V.length)} más (quedan ${L.length-V.length})</button>`:''}</section>`;
 }
 let jqT=null;
 document.addEventListener('input',e=>{if(e.target.id!=='jg-q')return;jq=e.target.value;clearTimeout(jqT);
-  jqT=setTimeout(()=>{jlim=50;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()},200)});
+  jqT=setTimeout(()=>{jlim=jq.trim()?50:10;const d=document.getElementById('jg-lista');if(d)d.innerHTML=listaJHTML()},200)});
 function vEquipos2(){return conCache(vEquipos2_)}
+/* fila de un equipo en la lista de Equipos */
+const filaEq=(TN,TT)=>n=>{const k=TN.get(n)||[],t=TT.get(n),c=clubDe(n),g=leerEq()[n]||{};
+    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong>${ESC[n]?' '+punto(1):''}${repetidos(n).length?' <span class="pill rech" style="font-size:11px;padding:1px 7px">¿Duplicado?</span>':''}<small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
+/* sin buscar se ven los primeros 10 por orden alfabético; buscando, todos los que coinciden (de a 50) */
+let eqlim=10;
+function listaEqHTML(nombres,fila){return conCache(()=>{
+  if(!nombres){nombres=todosClubes().sort((a,b)=>a.localeCompare(b));const TN=new Map(),TT=new Map();NUEVOS.concat(TORNEOS).forEach(t=>new Set(t.equipos).forEach(n=>{TN.has(n)?TN.get(n).push(t):TN.set(n,[t])}));Object.values(TEAMS).forEach(x=>{if(!TT.has(x.nombre))TT.set(x.nombre,x)});fila=filaEq(TN,TT)}
+  const q=sinAc((S.eqQ||'').trim()),L=q?nombres.filter(n=>sinAc(claveEq(n)+' '+clubId(n)).includes(q)):nombres,V=L.slice(0,eqlim),paso=q?50:10;
+  return`<h3>${q?`${L.length} ${L.length===1?'equipo':'equipos'} con esa búsqueda`:`${nombres.length} equipos`}${L.length>V.length?` <small style="display:inline;font-weight:400">· se ven ${V.length}</small>`:''}</h3><ul class="list" id="eq-lista">${V.map(fila).join('')||'<li>No hay ninguno con esa búsqueda.</li>'}</ul>${L.length>V.length?`<div class="sp"></div><button type="button" class="btn sec" data-a="eq-mas" style="width:100%">Ver ${Math.min(paso,L.length-V.length)} más (quedan ${L.length-V.length})</button>`:''}`})}
+let eqqT=null;
+const ponerListaEq=()=>{const d=document.getElementById('eq-caja');if(d)d.innerHTML=listaEqHTML()};
+
 function vEquipos2_(){
   if(S.ee&&S.ee.club)return vEquiposEd();
   const nombres=todosClubes().sort((a,b)=>a.localeCompare(b));
   /* índices armados una vez para toda la lista */
   const TN=new Map(),TT=new Map();NUEVOS.concat(TORNEOS).forEach(t=>new Set(t.equipos).forEach(n=>{TN.has(n)?TN.get(n).push(t):TN.set(n,[t])}));Object.values(TEAMS).forEach(x=>{if(!TT.has(x.nombre))TT.set(x.nombre,x)});
-  const fila=n=>{const k=TN.get(n)||[],t=TT.get(n),c=clubDe(n),g=leerEq()[n]||{};
-    return`<li style="align-items:center">${t?crest(t,36):crest({nombre:n,color:'#4a5560',img:g.img},36)}<div style="flex:1"><strong>${esc(n)}</strong>${ESC[n]?' '+punto(1):''}${repetidos(n).length?' <span class="pill rech" style="font-size:11px;padding:1px 7px">¿Duplicado?</span>':''}<small>ID ${clubId(n)} · ${k.length?k.length+(k.length===1?' torneo':' torneos'):'sin torneo'}${g.cerrado?' · 🔒 Cerrado':''}${c?.deleg&&!g.roster?' · delegado '+esc(c.deleg.nombre):''}</small></div><button type="button" class="mini" style="flex:none;margin-left:auto" data-a="eq-ed" data-v="${esc(n)}" aria-label="Editar ${esc(n)}">Editar</button></li>`};
+  const fila=filaEq(TN,TT);
   return`<h2>Equipos</h2>
   ${S.nq?`<form class="card" data-f="nuevoeq"><h3>Crear equipo</h3>
     <label>Modalidad</label>${chips('nemod','',[['F5','Fútbol 5'],['F8','Fútbol 8'],['F11','Fútbol 11']],S.draft['ne-mod']||'F8')}<label for="ne-nom">Nombre del equipo</label><input id="ne-nom" maxlength="40" value="${esc(S.draft['ne-nom']||'')}">
@@ -2732,10 +2749,10 @@ function vEquipos2_(){
   ${S.role==='dueno'?cardImportar():''}
   <section class="card"><strong>Planteles</strong><p class="muted" style="margin:6px 0 10px">Con el plantel cerrado, el delegado no puede sumar jugadores. Sacarlos, se puede solo desde Gestión.</p><button type="button" class="btn sec" data-a="ee" data-v="cerrart" data-id="*">${nombres.every(n=>leerEq()[n]?.cerrado)?'🔓 Abrir todos los planteles':'🔒 Cerrar todos los planteles'}</button></section>
   <label for="eq-q">Buscar equipo por nombre o ID</label><input id="eq-q" type="search" autocomplete="off" value="${esc(S.eqQ||'')}" placeholder="Escribí el nombre del equipo">
-  <section class="card"><h3>${nombres.length} equipos</h3><ul class="list" id="eq-lista">${nombres.map(n=>fila(n).replace('<li ',`<li data-q="${esc(claveEq(n)+' '+clubId(n).toLowerCase())}" ${sinAc(claveEq(n)+' '+clubId(n)).includes(sinAc(S.eqQ||''))?'':'hidden '}`)).join('')}</ul></section>`;
+  <section class="card" id="eq-caja">${listaEqHTML(nombres,fila)}</section>`;
 }
-document.addEventListener('input',e=>{if(e.target.id!=='eq-q')return;S.eqQ=e.target.value;const q=sinAc(S.eqQ.trim());
-  document.querySelectorAll('#eq-lista li').forEach(li=>li.hidden=!sinAc(li.dataset.q).includes(q))});
+document.addEventListener('input',e=>{if(e.target.id!=='eq-q')return;S.eqQ=e.target.value;clearTimeout(eqqT);eqqT=setTimeout(()=>{eqlim=S.eqQ.trim()?50:10;ponerListaEq()},200)});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-a="eq-mas"]'))return;eqlim+=(S.eqQ||'').trim()?50:10;ponerListaEq()});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="eq-ed"]');if(x)go(()=>{S.err='';S.ee={club:true,n:x.dataset.v}})});
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="eq-nq"]')){S.nq=!S.nq;S.err='';['ne-nom','ne-del','ne-dni'].forEach(k=>delete S.draft[k]);render()}});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nemod"]');if(x){S.draft['ne-mod']=x.dataset.v;render()}});
