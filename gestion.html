@@ -275,9 +275,23 @@ const LM={};
 const localC=c=>{const raw=localStorage.getItem(KEYS[c][0]),m=LM[c];if(m&&m.raw===raw)return m;const v=local(c);return LM[c]={raw,v,l:v==null?null:canon(v)}};
 const local=c=>{const[k,d]=KEYS[c],v=lee(k,d);
   if(c==='cajas'&&v&&localStorage.getItem('sesionG')==='pablo'){const M=lee('st_cfg',{})?.encJ||{};let yo='';try{yo=JSON.parse(atob(ses.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){}return v.filter(x=>M[x.id]?.id===yo)}
+  if(v&&porRol().includes(c))return soloMio(c,v);
   return publico[c]?publico[c](v):v};
+/* lo que la base le da ya recortado a cada rol: el socio, su modalidad; el encargado, el efectivo y lo que aceptó él */
+const porRol=()=>esSoc()?['movs','comps','pagos','inscs','garantias','facts']:esEnc()?['comps','pagos']:[];
+/* lo que lee pero no guarda (o ni siquiera lee) */
+const noSube=()=>esSoc()?['cfg','staff']:esEnc()?['otros','gente','staff','facts']:[];
+function soloMio(c,v){
+  if(esEnc()){if(!Array.isArray(v))return v;const yo=window.NUBE?.yo?.()||'';return c==='comps'?v.filter(x=>x.medio==='Efectivo'):v.filter(x=>x.porId===yo)}
+  const m=localStorage.getItem('sesionG')==='mariano'?'F11':'F8',M=Object.fromEntries((lee('torneos',[])||[]).map(t=>[t.id,t.mod==='Fútbol 8'?'F8':t.mod==='Fútbol 5'?'F5':'F11'])),eq=k=>M[String(k||'').replace(/-\d+$/,'')]===m;
+  if(c==='garantias')return Object.fromEntries(Object.entries(v).filter(([k])=>eq(k)));
+  if(c==='facts')return Array.isArray(v.f)?{...v,f:v.f.filter(x=>(x.fmts||[]).includes(m))}:v;
+  if(!Array.isArray(v))return v;
+  return v.filter(x=>c==='movs'?eq(x.team):c==='pagos'?M[x.t]===m:c==='inscs'?M[x.torneo]===m:x.kind==='insc'?M[x.torneo]===m:eq(x.team));
+}
 let ses=lee('sesionNube',null);
 if(!ses)localStorage.removeItem('sesionG');
+if(['pablo','seba'].includes(localStorage.getItem('sesionG')))localStorage.removeItem('st_facts');
 async function token(){
   if(Date.now()<ses.vence-60000)return ses.access_token;
   const r=await fetch(URL_BASE+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:CLAVE,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ses.refresh_token})});
@@ -351,7 +365,7 @@ function aplicar(c,datos){
   if(c==='equipos'){const M=lee('equipos',{});v=Object.fromEntries(Object.entries(datos).map(([n,e])=>[n,{...e,pl:Object.fromEntries(Object.entries(e.pl||{}).map(([id,p])=>[id,{...M[n]?.pl?.[id],...p}]))}]))}
   if(!pon(KEYS[c][0],v))throw 0;
 }
-const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[]),...(esSoc()?[rpc('socio_leer')]:[])])).flat();
+const leerNube=async()=>(await Promise.all([...['publico','privado'].map(async t=>(await api(t+'?select=clave,datos,actualizado')).json()),...(esEnc()?[rpc('encargado_leer')]:[]),...(esSoc()?[rpc('socio_leer')]:[]),...(porRol().length?[rpc('rol_leer')]:[])])).flat().filter((x,i,L)=>!porRol().includes(x.clave)||L.findLastIndex(y=>y.clave===x.clave)===i);
 /* al abrir: primero solo la hora de cada dato; se baja entero solo lo que cambió desde la última vez */
 /* equipos: con una copia ya bajada, se piden solo los equipos que cambiaron (tabla equipos_cambios, una fila por equipo con su versión última) */
 const EQ_MARGEN=120000;let eqPendiente=null;
@@ -367,7 +381,8 @@ const marcaEquipos=async()=>{try{const m=await(await api('equipos_cambios?select
 const leerNubeLiviano=async(ult,ver)=>{
   const out=[];
   await Promise.all(['publico','privado'].map(async t=>{
-    const H=await(await api(t+'?select=clave,actualizado')).json();if(!Array.isArray(H))throw 0;
+    let H=await(await api(t+'?select=clave,actualizado')).json();if(!Array.isArray(H))throw 0;
+    if(t==='privado')H=H.filter(h=>!porRol().includes(h.clave));
     let bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado)).map(h=>h.clave);
     H.filter(h=>KEYS[h.clave]&&!bajar.includes(h.clave)).forEach(h=>out.push({clave:h.clave,actualizado:h.actualizado,igual:true}));
     if(t==='publico'&&bajar.includes('equipos')){
@@ -379,6 +394,9 @@ const leerNubeLiviano=async(ult,ver)=>{
   }));
   if(esEnc())out.push(...[].concat(await rpc('encargado_leer')));
   if(esSoc())out.push(...[].concat(await rpc('socio_leer')));
+  /* la primera vez se pide todo de nuevo: este celular podía tener guardado de más */
+  if(porRol().length){const t=localStorage.getItem('rolV')==='1'?Object.fromEntries(porRol().filter(c=>ult[c]!=null&&ver[c]).map(c=>[c,ver[c]])):{};
+    out.push(...[].concat(await rpc('rol_leer',{p_tengo:t})));localStorage.setItem('rolV','1')}
   return out;
 };
 function hayChoque(){
@@ -428,8 +446,8 @@ async function sincronizar(){
     for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const{v,l}=localC(c);if(v==null)continue;if(l===ult[c])continue;
       if(c==='fixture'&&await subirFixture(ult,ver))continue;
       if(esVeedor())continue;
-      if(esEnc()&&c==='otros')continue;
-      if(esSoc()&&c==='cfg')continue;
+      if(noSube().includes(c))continue;
+      if(porRol().includes(c)){const F=await rpc('rol_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       if(esSoc()&&(c==='cajas'||c==='otros')){const F=await rpc('socio_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       if(esEnc()&&POR_RPC.includes(c)){const F=await rpc('encargado_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
       const sube=v;
@@ -483,7 +501,7 @@ async function entrarConRol(){
   const a=await(await api('admins?select=rol,modalidad')).json();
   const v=a.length?[]:await(await api('veedores?select=user_id')).json();
   if(!a.length&&!v.length)return{ok:false};
-  if(!a.length||a[0].rol!=='dueno')['st_cajas','st_otros','st_cfg','nubeUlt','nubeVer'].forEach(k=>localStorage.removeItem(k));
+  if(!a.length||a[0].rol!=='dueno')[...Object.values(PRIV),'nubeUlt','nubeVer','cuentasEnv','rolV'].forEach(k=>localStorage.removeItem(k));
   localStorage.setItem('sesionG',v.length?'seba':a[0].rol==='encargado'?'pablo':a[0].rol==='socio'?(a[0].modalidad==='F11'?'mariano':'joaquin'):'lucho');location.reload();
   return{ok:true};
 }
@@ -1718,7 +1736,7 @@ const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team
    </article>`};
 /* pedidos que llegan desde la app: anotar un equipo o sumarse a uno */
 let SOL=[],PERF={},solOcupado=false;
-let PUESTOS={},BAJ=[],MOVS=[],PNOM=[],REV={cuentas:[],historial:[]},revLim=10,revConf='',revVa=false;
+let PUESTOS={},BAJ=[],MOVS=[],PNOM=[],REV={cuentas:[],historial:[],solas:[],avisos:[]},revLim=10,revConf='',solLim=10,revVa=false;
 const PICO={Arquero:'🧤',Defensor:'🪓',Volante:'🪄',Delantero:'⚽','Comodín':'🃏'},ORDEN_P=Object.keys(PICO);
 const puestoDe=p=>PICO[PUESTOS[p]]?PUESTOS[p]:'Comodín';
 const porPuesto=L=>L.slice().sort((a,b)=>ORDEN_P.indexOf(puestoDe(a))-ORDEN_P.indexOf(puestoDe(b))||PL[a].nombre.localeCompare(PL[b].nombre));
@@ -1861,13 +1879,14 @@ async function cuentasNube(){
   if(!window.NUBE?.hay()||!window.NUBE.lista()||!ordenado||sincCuentas)return;sincCuentas=true;
   try{
     let PL2={};try{PL2=JSON.parse(localStorage.getItem('planes'))||{}}catch(e){}
-    if(S.role==='dueno'&&saldarImpedidos()&&!document.activeElement?.matches?.('input,select,textarea'))render();
+    if(S.role==='dueno'&&!SOCIOS[S.socio]?.f&&saldarImpedidos()&&!document.activeElement?.matches?.('input,select,textarea'))render();
     const C=Object.fromEntries([...new Set(todosClubes().concat(NUEVOS.flatMap(t=>t.equipos)))].map(n=>[n,{m:[],g:{},p:PL2[n]||null}]));
     const CR=new Map(),FS=new Map();S.cruces.forEach(x=>{if(!CR.has(x.id))CR.set(x.id,x)});S.fechas.forEach(f=>{if(!FS.has(f.id))FS.set(f.id,f)});
     S.movs.forEach(m=>{if(m.cx&&FS.get(CR.get(m.cx)?.f)?.oculta)return;const c=C[TEAMS[m.team]?.nombre];if(c)c.m.push({team:m.team,fecha:m.fecha,concepto:m.concepto,monto:m.monto,medio:m.medio,op:m.op,aprob:m.aprob,manual:m.manual,dp:m.dp})});
     Object.entries(S.garantias||{}).forEach(([k,v])=>{const c=C[TEAMS[k]?.nombre];if(c&&v)c.g[k]=v});
-    const cambios=Object.entries(C).filter(([n,d])=>ENVIADO[n]!==hashC(JSON.stringify(d)));
-    if(cambios.length){await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});
+    const socio=['mariano','joaquin'].includes(localStorage.getItem('sesionG'));
+    const cambios=Object.entries(C).filter(([n,d])=>ENVIADO[n]!==hashC(JSON.stringify(d))&&(!socio||ENVIADO[n]||d.m.length||Object.keys(d.g).length));
+    if(cambios.length){if(socio)await NUBE.api('rpc/cuentas_guardar',{method:'POST',body:JSON.stringify({p:cambios.map(([equipo,datos])=>({equipo,datos}))})});else await NUBE.api('cuentas_equipo?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(cambios.map(([equipo,datos])=>({equipo,datos,actualizado:new Date().toISOString()})))});
       cambios.forEach(([n,d])=>ENVIADO[n]=hashC(JSON.stringify(d)));try{localStorage.setItem('cuentasEnv',JSON.stringify(ENVIADO))}catch(e){}}
     const L=await(await NUBE.api('comprobantes?select=*&estado=eq.rev&order=id')).json();let nuevo=false;
     if(await NUBE.traer('equipos')){aplicarEquipos();nuevo=true}
@@ -2001,7 +2020,7 @@ function encargadoHTML(t,f,C){
   const L=(CT.lista||[]).filter(x=>x.rol==='encargado'),dias=[...new Set((C.length?C.map(c=>c.d):[f.d]).filter(Boolean))].sort();
   return dias.map(d=>{const id='cd-'+fmtT(t.id)+'-'+d,x=encDe(id);
     const op=L.map(y=>`<option value="${y.id}"${x?.id===y.id?' selected':''}>${esc(y.usuario)}</option>`).join('')+(x&&!L.some(y=>y.id===x.id)?`<option value="${x.id}" selected>${esc(x.u)}</option>`:'');
-    return`<div style="border:2px solid ${x?'var(--line)':'var(--or)'};border-radius:10px;padding:8px 10px;margin-bottom:8px"><label for="ej-${f.id}-${d}" style="margin:0 0 4px">👤 Encargado de la jornada · ${fdia(d)}</label><select id="ej-${f.id}-${d}" data-encj="${id}" style="margin:0"><option value="">Sin asignar</option>${op}</select><small class="muted">${x?'Solo esa cuenta puede cargar la caja de ese día.':CT.lista&&!L.length?'No hay cuentas de encargado: creá una en Cuentas.':'Hasta que elijas, ningún encargado puede cargar la caja.'}</small></div>`}).join('');
+    return`<div style="border:2px solid ${x?'var(--line)':'var(--or)'};border-radius:10px;padding:8px 10px;margin-bottom:8px"><label for="ej-${f.id}-${d}" style="margin:0 0 4px">👤 Encargado de la jornada · ${fdia(d)}</label><select id="ej-${f.id}-${d}" data-encj="${id}" style="margin:0"><option value="">Sin asignar</option>${op}</select><small class="muted">${x?'Solo esa cuenta puede cargar la caja de ese día.':CT.lista&&!L.length?'No hay cuentas de encargado: aprobá una en Cuentas.':'Hasta que elijas, ningún encargado puede cargar la caja.'}</small></div>`}).join('');
 }
 document.addEventListener('change',e=>{const k=e.target.dataset?.encj;if(!k)return;
   const M={...S.cfg?.encJ},id=e.target.value,u=CT.lista?.find(y=>y.id===id)?.usuario||'';
@@ -2824,10 +2843,11 @@ document.addEventListener('change',e=>{
   img.onload=()=>{const c=document.createElement('canvas'),l=Math.min(img.width,img.height);c.width=c.height=240;c.getContext('2d').drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,240,240);URL.revokeObjectURL(u);JE.foto=c.toDataURL('image/jpeg',.8);render()};
   img.onerror=()=>toast('Ese archivo no es una foto.');img.src=u;
 });
-/* cuentas nuevas: ninguna queda verificada sola. El dueño o el encargado la aprueba, y ahí se une a la ficha que tiene ese DNI */
-function puedeRev(){return S.role==='dueno'||S.role==='encargado'}
+/* cuentas nuevas: las claras las aprueba la base (DNI escaneado, mismo nombre que su ficha, documento sin usar). Acá llegan solo las raras, con el motivo */
+const MOT_REV={sin_escaneo:'No escaneó el DNI.',miarg:'Eligió Mi Argentina: también se verifica en la cancha.',nombre:'El nombre no coincide con el de su ficha.',delegado:'Es delegado, y el delegado maneja pagos.',impedido:'Está en la lista de impedidos, o alguien con su mismo nombre.',varias:'Hay más de una ficha con ese DNI.',mismo_nombre:'Hay una ficha con su nombre, pero con otro DNI o sin DNI.',repetido:'Con ese DNI ya hubo otra cuenta.',cancha:'En la cancha, la cara o el DNI no coincidieron.',cambio_dni:'Se le cambió el DNI.'};
+function puedeRev(){return S.role==='encargado'||(S.role==='dueno'&&!SOCIOS[S.socio]?.f)}
 function revPend(){return puedeRev()?REV.cuentas.filter(c=>c.revision!=='rechazada'):[]}
-function revN(){return revPend().length+(puedeRev()?REV.historial.length:0)}
+function revN(){return revPend().length+(puedeRev()?REV.historial.length+(REV.avisos||[]).length:0)}
 async function traerRevision(){
   if(!puedeRev()||document.hidden||!window.NUBE?.hay()||!window.NUBE.lista())return;
   try{const d=await(await NUBE.api('rpc/cuentas_a_revisar',{method:'POST',body:'{}'})).json();
@@ -2841,18 +2861,34 @@ function filaRev(c){
   const como=c.leido?'Escaneó el DNI con su celular':c.via==='miarg'?'Eligió verificar con Mi Argentina':'Escribió el DNI a mano',otro=c.fichas.some(f=>!f.coincide),rech=c.revision==='rechazada';
   return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(c.nombre)}</strong>${c.cancha?' <span class="pill ok">DNI visto en la cancha</span>':c.verificada?' <span class="pill">Ya podía firmar</span>':''}
     <small>${esc(c.lc)} · DNI ${esc(c.dni)}<br>${esc(c.correo||'sin correo')} · ${fshort(new Date(c.creado))} · ${como}</small>
+    ${rech?'':(c.motivos||[]).filter(m=>MOT_REV[m]&&m!=='nombre').map(m=>`<div class="err">⚠️ ${MOT_REV[m]}</div>`).join('')}
     ${c.fichas.map(f=>`<small>Se une a la ficha de <strong>${esc(f.nombre||f.id)}</strong> · ${eqsRev(f.equipos)}${f.delegado.length?` · <strong>delegado</strong> de ${eqsRev(f.delegado)}`:''}</small>${f.coincide?'':'<div class="err">⚠️ El nombre no coincide con el de esa ficha.</div>'}`).join('')||'<small>No hay ninguna ficha con ese DNI.</small>'}</div>
     <div class="row"><button type="button" class="btn" data-a="rv-si" data-v="${esc(c.lc)}">${revConf===c.lc&&otro?'Tocá de nuevo para aprobar igual':'Aprobar'}</button>${rech?`<button type="button" class="btn sec" data-a="jg-ed" data-v="${esc(c.lc)}">Abrir</button>`:`<button type="button" class="btn sec" data-a="rv-no" data-v="${esc(c.lc)}">Rechazar</button>`}</div></li>`;
 }
 function cuentasCard(){
   if(!puedeRev())return'';
   const P=revPend(),R=REV.cuentas.filter(c=>c.revision==='rechazada'),H=REV.historial;
-  return(P.length?`<section class="card" style="border:2px solid var(--or)"><h3>🔔 Cuentas para aprobar · ${P.length}</h3><p class="muted" style="margin:4px 0 6px">Hasta que las apruebes no pueden firmar la planilla. Antes confirmá que es esa persona: con el delegado de su equipo o viéndole el DNI.</p><ul class="list">${P.slice(0,revLim).map(filaRev).join('')}</ul>${P.length>revLim?`<button type="button" class="btn sec" data-a="rv-mas">Ver 10 más (quedan ${P.length-revLim})</button>`:''}</section>`:'')
+  const A=REV.avisos||[],S1=REV.solas||[],faltan1=S1.filter(x=>!x.visto).length;
+  return(A.length?`<section class="card" style="border:2px solid var(--bad)"><h3>⚠️ Documento ya usado · ${A.length}</h3><p class="muted" style="margin:4px 0 6px">Alguien quiso registrarse con un DNI que ya tiene cuenta. Puede ser el verdadero dueño: pedile una foto del DNI antes de decidir.</p><ul class="list">${A.map(a=>`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(a.nombre)}</strong><small>DNI ${esc(a.dni)} · ${esc(a.correo||'sin correo')} · ${fshort(new Date(a.creado))}${a.leido?' · escaneó el DNI':''}</small><small>La cuenta que lo tiene: <strong>${esc(a.cuenta)}</strong> · ${esc(a.lc)} · ${esc(a.cuenta_correo||'sin correo')} · ${eqsRev(a.equipos)}${a.cuenta_visto?' · <strong>ya la vio alguien del staff</strong>':' · nadie le vio el DNI todavía'}</small></div><div class="row"><button type="button" class="btn" data-a="ra-si" data-v="${a.id}">${revConf==='a'+a.id?'Tocá de nuevo: borra la otra cuenta':'Es el dueño: liberar el DNI'}</button><button type="button" class="btn sec" data-a="ra-no" data-v="${a.id}">Descartar</button></div></li>`).join('')}</ul></section>`:'')
+  +(P.length?`<section class="card" style="border:2px solid var(--or)"><h3>🔔 Cuentas para revisar · ${P.length}</h3><p class="muted" style="margin:4px 0 6px">Las claras se aprueban solas. Estas tienen algo raro y no pueden firmar la planilla hasta que las apruebes. Antes confirmá que es esa persona: con el delegado de su equipo o viéndole el DNI.</p><ul class="list">${P.slice(0,revLim).map(filaRev).join('')}</ul>${P.length>revLim?`<button type="button" class="btn sec" data-a="rv-mas">Ver 10 más (quedan ${P.length-revLim})</button>`:''}</section>`:'')
   +(H.length?`<section class="card" style="border:2px solid var(--or)"><h3>🔔 Piden sumar partidos viejos · ${H.length}</h3><ul class="list">${H.map(h=>`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(h.nombre)}</strong><small>${esc(h.lc)} · dice que es <strong>${esc(h.ficha||h.jt)}</strong>, de ${eqsRev(h.equipos)}</small>${h.verificada?'':'<small>Primero aprobá su cuenta.</small>'}</div><div class="row"><button type="button" class="btn" data-a="rh-si" data-v="${h.id}"${h.verificada?'':' disabled'}>Es él, pasarlos</button><button type="button" class="btn sec" data-a="rh-no" data-v="${h.id}">Rechazar</button></div></li>`).join('')}</ul></section>`:'')
+  +(S1.length?`<details class="card"><summary>Aprobadas solas · ${S1.length}${faltan1?` (${faltan1} sin ver en la cancha)`:''}</summary><p class="muted" style="margin:6px 0">En su primer partido el veedor les compara la cara con el DNI, una sola vez. Si alguna está mal, deshacela: deja de poder firmar y la ficha vuelve a su lugar.</p><ul class="list">${S1.slice(0,solLim).map(x=>`<li><div style="flex:1;min-width:0"><strong>${esc(x.nombre)}</strong><small>${esc(x.lc)} · DNI ${esc(x.dni)} · ${fshort(new Date(x.creado))}<br>${eqsRev(x.equipos)} · ${x.visto?'✓ vista en la cancha':'falta ver en la cancha'}</small></div><button type="button" class="mini" style="flex:none" data-a="rv-un" data-v="${esc(x.lc)}">${revConf===x.lc?'¿Seguro? Tocá otra vez':'Deshacer'}</button></li>`).join('')}</ul>${S1.length>solLim?`<button type="button" class="btn sec" data-a="rv-mas1">Ver 10 más (quedan ${S1.length-solLim})</button>`:''}</details>`:'')
   +(R.length?`<details class="card"><summary>Cuentas rechazadas · ${R.length}</summary><p class="muted" style="margin:6px 0">Si usó el DNI de otro, abrila y borrala: así el dueño de ese DNI se puede registrar.</p><ul class="list">${R.map(filaRev).join('')}</ul></details>`:'');
 }
 document.addEventListener('click',async e=>{
   if(e.target.closest('[data-a="rv-mas"]')){revLim+=10;render();return}
+  if(e.target.closest('[data-a="rv-mas1"]')){solLim+=10;quieto(()=>{});return}
+  const z=e.target.closest('[data-a="rv-un"],[data-a="ra-si"],[data-a="ra-no"]');
+  if(z&&!revVa){
+    const a=z.dataset.a,av1=a!=='rv-un'&&(REV.avisos||[]).find(x=>x.id===+z.dataset.v),so=a==='rv-un'&&(REV.solas||[]).find(x=>x.lc===z.dataset.v);if(!av1&&!so)return;
+    const k=so?so.lc:'a'+av1.id;if(a!=='ra-no'&&revConf!==k){revConf=k;quieto(()=>{});return}
+    revVa=true;z.disabled=true;
+    try{
+      if(a==='ra-no'){await NUBE.api('rpc/resolver_aviso',{method:'POST',body:JSON.stringify({p_id:av1.id,p_liberar:false})});toast('Aviso descartado.')}
+      else{await window.accionJugador(so?'revisar_cuenta':'resolver_aviso',so?{p_id:so.lc,p_dni:so.dni,p_ok:false}:{p_id:av1.id,p_liberar:true});toast(so?'Deshecha: ya no puede firmar.':'Listo: ya se puede registrar con ese DNI.');setTimeout(()=>location.reload(),1200);return}
+      await traerRevision();
+    }catch(x){toast(x==='a mano'?'Esa cuenta la aprobó una persona: abrila en Jugadores y resolvela a mano.':x==='resuelto'?'Ese aviso ya estaba resuelto.':'No se pudo. Revisá la conexión y probá de nuevo.');await traerRevision()}
+    revConf='';revVa=false;quieto(()=>{});return}
   const b=e.target.closest('[data-a="rv-si"],[data-a="rv-no"],[data-a="rh-si"],[data-a="rh-no"]');if(!b||b.disabled||revVa)return;
   const a=b.dataset.a,si=a.endsWith('si'),cta=a.startsWith('rv'),c=cta&&REV.cuentas.find(x=>x.lc===b.dataset.v),h=!cta&&REV.historial.find(x=>x.id===+b.dataset.v);if(!c&&!h)return;
   const otro=cta&&si&&c.fichas.some(f=>!f.coincide);
@@ -3400,12 +3436,12 @@ const CAN=[
  ['Pedir sumarse a un equipo','jugador delegado'],
  ['Subir comprobantes y pedir horarios','delegado'],
  ['Aceptar jugadores y dar de baja','delegado'],
- ['Firmar y cargar goles y tarjetas','veedor encargado'],
+ ['Firmar y cargar goles y tarjetas (el veedor, solo los partidos de estos días)','veedor encargado'],
  ['Aprobar comprobantes e inscripciones','encargado dueno'],
  ['Armar torneos, grilla y delegados','encargado dueno'],
  ['Cargar la caja de su jornada','encargado'],
  ['Revisar cajas y ver el resultado','dueno'],
- ['Crear cuentas y elegir su rol','dueno']
+ ['Aprobar cuentas y elegir su rol','dueno']
 ];
 function vGente(){
   const J=S.cajas.filter(c=>c.estado==='ok'),T=staffTot(J);
@@ -3541,8 +3577,22 @@ async function pedirCuentas(cuerpo){
 /* registro de jugadores: está en Jugadores, solo lo ve el dueño */
 function tarjetaRegistro(){
   if(S.role!=='dueno'||!window.NUBE?.hay())return'';
-  return`<section class="card"><h3>Registro de jugadores</h3><p class="muted" style="margin:6px 0 0">Se registran con Google y validan el documento de dos formas: escaneando el DNI físico, o con Mi Argentina. Toda cuenta nueva queda sin verificar hasta que la aprobás en Jugadores, o hasta que el veedor escanea en la cancha el QR del DNI de Mi Argentina; mientras tanto no pueden firmar.</p></section>`;
+  return`<section class="card"><h3>Registro de jugadores</h3><p class="muted" style="margin:6px 0 0">Se registran con Google y validan el documento de dos formas: escaneando el DNI físico, o con Mi Argentina. Si escaneó el DNI y todo coincide con su ficha, la cuenta se aprueba sola y el veedor compara la cara con el DNI en su primer partido. Los casos raros te aparecen acá para que decidas; mientras tanto no pueden firmar.</p></section>`;
 }
+/* las jornadas quedan a nombre de una cuenta: al pasar de usuario viejo a Google hay que llevarlas */
+function pasarA(x){
+  if(x.externa||x.rol!=='encargado')return'';const L=(CT.lista||[]).filter(y=>y.externa&&y.rol==='encargado');
+  return L.length?`<select data-pasar="${x.id}" aria-label="Pasar las jornadas de ${esc(x.usuario)}" style="margin:6px 0 0"><option value="">Pasar sus jornadas a…</option>${L.map(y=>`<option value="${y.id}">${esc(y.usuario)}</option>`).join('')}</select>`:'';
+}
+document.addEventListener('change',async e=>{const v=e.target.dataset?.pasar,n=e.target.value;if(!v||!n||CT.ocupado)return;
+  const a=CT.lista?.find(y=>y.id===v),b=CT.lista?.find(y=>y.id===n);if(!a||!b)return;
+  if(!confirm(`¿Pasar las jornadas y los pagos de ${a.usuario} a ${b.usuario}? Es para cuando son la misma persona.`)){e.target.value='';return}
+  CT.ocupado=true;
+  try{const r=await(await NUBE.api('rpc/pasar_cuenta',{method:'POST',body:JSON.stringify({p_vieja:v,p_nueva:n})})).json();
+    localStorage.setItem('msgPase',`Listo: ${r.jornadas} ${r.jornadas===1?'jornada pasó':'jornadas pasaron'} a ${b.usuario}. Ya podés quitar ${a.usuario}.`);location.reload()}
+  catch(x){toast('No se pudo pasar. Probá de nuevo.')}
+  CT.ocupado=false});
+setTimeout(()=>{const m=localStorage.getItem('msgPase');if(m){localStorage.removeItem('msgPase');toast(m)}},1500);
 function vCuentas(){
   if(!window.NUBE?.hay())return'<h2>Cuentas</h2><p class="muted">Entrá con tu usuario para manejar las cuentas.</p>';
   if(!CT.lista&&Date.now()-CT.pedida>10000){CT.pedida=Date.now();pedirCuentas({accion:'listar'}).then(L=>{CT.lista=L}).catch(e=>{CT.err=String(e.message||e)}).then(()=>{if(S.tab==='cuentas'||S.cs==='roles')render()})}
@@ -3558,15 +3608,10 @@ function vCuentas(){
     <label for="ce-c">Contraseña nueva (dejala vacía para no cambiarla)</label><input id="ce-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c)}">
     <label for="ce-c2">Repetí la contraseña nueva</label><input id="ce-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.ed.c2)}">
     ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row"><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button><button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
-  return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. Lo más seguro: que la persona toque Entrar con Google y vos apruebes su pedido acá. También podés crearle usuario y contraseña.</p>
-  ${pedidos}<form class="card" data-f="cuenta-staff" autocomplete="off"><h3>Crear cuenta</h3>
-    <label>Tipo</label>${chips('ct-rol','',[['encargado','Encargado'],['veedor','Veedor'],['socio_f11','Socio F11'],['socio_f8','Socio F8']],CT.rol)}
-    <p class="hint">${CT.rol==='veedor'?'Veedor: solo ve los partidos, firma la planilla con QR y carga resultados.':/^socio/.test(CT.rol)?'Socio: dueño de una sola modalidad. Ve el tablero, la caja y los movimientos de '+(CT.rol==='socio_f11'?'F11':'F8')+'; no ve lo de la otra modalidad ni los gastos comunes, y no maneja cuentas.':'Encargado: arma, fixture, caja y noticias.'}</p>
-    <label for="ct-u">Usuario</label><input id="ct-u" autocapitalize="none" autocorrect="off" maxlength="30" placeholder="Ej.: veedor1" value="${esc(CT.u)}">
-    <label for="ct-c">Contraseña (8 o más)</label><input id="ct-c" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c)}">
-    <label for="ct-c2">Repetí la contraseña</label><input id="ct-c2" type="password" autocomplete="new-password" maxlength="72" value="${esc(CT.c2)}">
-    ${CT.err?`<div class="err">${esc(CT.err)}</div>`:''}<div class="sp"></div><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Crear cuenta'}</button></form>
-  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):''}</small></div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+  return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. Cada persona entra con su propio Google y vos elegís qué rol le das.</p>
+  ${pedidos}<section class="card"><h3>Sumar a alguien</h3><ol style="margin:8px 0 0;padding-left:20px"><li>Que abra Gestión y toque <strong>Entrar con Google</strong>.</li><li>Su pedido aparece acá arriba con su nombre y su mail.</li><li>Elegís el rol y tocás <strong>Aprobar</strong>.</li></ol>
+    <p class="hint">Encargado: arma, fixture, caja de sus jornadas y noticias. Veedor: solo los partidos de estos días, firma con QR y resultados. Socio: tablero, caja y movimientos de su modalidad.</p></section>
+  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):x.rol==='dueno'?'':' · usuario viejo: falta que entre con Google'}</small>${pasarA(x)}</div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;
@@ -4180,10 +4225,12 @@ function fichaQR(p,c){
   const fila=(k,v)=>`<li><div><small>${k}</small><strong>${v}</strong></div></li>`;
   return`<p><button class="link" data-a="vqno">‹ Volver</button></p><h2>QR leído</h2>
   <section class="card" style="text-align:center"><div style="display:flex;justify-content:center">${av(P,132)}</div><h3 style="margin:10px 0 4px">${esc(P.nombre)}</h3>${im?`<span class="pill rech">Impedido · ${esc(im.motivo)}</span>`:f?`<span class="pill rech">Suspendido · faltan ${f}</span>`:P.verif===false?'<span class="pill rech">Sin verificar</span>':'<span class="pill ok">Habilitado</span>'}</section>
-  <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}${fila('Cuenta',P.verif===false?'Sin verificar':'Verificada')}</ul></section>
+  <section class="card"><ul class="list">${fila('ID único',p)}${fila('DNI',P.dni?esc(String(P.dni)):P.dni3?'Termina en '+esc(P.dni3):S.qrsin?'Sin comprobar':'Sin cargar')}${fila('Equipo',t?esc(TEAMS[t].nombre):'—')}${fila('Foto',P.foto?'Cargada':'Sin cargar')}${fila('Cuenta',P.verif===false?'Sin verificar':'Verificada')}</ul></section>
+  ${S.qrsin?'<div class="alert" role="alert"><strong>📵 Sin señal: no se pudo comprobar este código.</strong> Pedile el DNI y compará el nombre y la foto antes de confirmar.</div>':''}
+  ${P.ver&&!im&&!f&&P.verif!==false?`<div class="alert" role="alert" style="display:block"><strong>👀 Es su primera vez: pedile el DNI.</strong><p style="margin:6px 0 0">Compará la cara, el nombre${P.dni3?' y que el número termine en <strong>'+esc(P.dni3)+'</strong>':''}. Se hace una sola vez.</p></div>`:''}
   ${P.foto?'<p class="hint">Compará la cara con la foto y el DNI antes de confirmar.</p>':`<button type="button" class="btn sec" data-foto="${p}">📸 Sacarle una foto ahora</button><p class="hint">Todavía no tiene foto. Queda guardada en su perfil.</p>`}
   ${im||f||P.verif===false?'':`<section class="card"><label for="ficha-num">¿Con qué número de camiseta juega?</label><input id="ficha-num" inputmode="numeric" maxlength="3" value="${esc(S.fichaNum?.p===p?S.fichaNum.n:dato(c.id).num?.[p]??'')}" data-ficha="${p}" placeholder="Si no sabe, dejalo vacío" style="text-align:center;font-size:24px;font-weight:800"><p class="hint">Lo podés cargar o cambiar después desde la planilla.</p></section>`}
-  ${im||f||P.verif===false?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':f?'Está suspendido.':'Su cuenta todavía no está aprobada. Si tiene el DNI en Mi Argentina, pedile que te muestre el QR de «Verifica código QR» y escanealo.'}</div>${!im&&!f&&P.verif===false?`<button class="btn" data-a="vmiarg" data-v="${p}">📱 Verificar con Mi Argentina</button><div class="sp"></div>`:''}`:'<button class="btn" data-a="vqok">Confirmar presencia</button><div class="sp"></div>'}<button class="btn sec" data-a="vqno">${im||f||P.verif===false?'Volver':'No es esta persona'}</button>`;
+  ${im||f||P.verif===false?`<div class="alert bad" role="alert"><strong>⛔ No puede jugar este partido.</strong> ${im?'Está impedido.':f?'Está suspendido.':'Su cuenta todavía no está aprobada. Si tiene el DNI en Mi Argentina, pedile que te muestre el QR de «Verifica código QR» y escanealo.'}</div>${!im&&!f&&P.verif===false?`<button class="btn" data-a="vmiarg" data-v="${p}">📱 Verificar con Mi Argentina</button><div class="sp"></div>`:''}`:`<button class="btn" data-a="vqok">${P.ver?'El DNI coincide: confirmar':'Confirmar presencia'}</button><div class="sp"></div>${P.ver?`<button class="btn bad" data-a="vqmal" data-v="${p}">No coincide con el DNI</button><div class="sp"></div>`:''}`}<button class="btn sec" data-a="vqno">${im||f||P.verif===false?'Volver':'No es esta persona'}</button>`;
 }
 function qrAjeno(p,c){
   const P=PL[p],eq=[...new Set(Object.values(TEAMS).filter(t=>todos(t.id).includes(p)).map(t=>t.nombre))];
@@ -4198,30 +4245,39 @@ const miargCam=()=>`<p><button class="link" data-a="miarg-x">‹ Volver</button>
 const qrCam=c=>`<p><button class="link" data-a="vqr-x">‹ Planilla</button></p><h2>Escanear QR</h2>
   <section class="card"><div class="cam"><video id="qrvideo" playsinline muted autoplay style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video><i></i><p id="qraviso">Apuntá al QR del jugador</p></div>
   <p class="hint">El jugador abre la app y toca «Mi QR».</p></section>`;
-/* jugadores registrados: nombre, DNI, foto y la clave con la que se comprueba su QR */
-let QRSEC={};
+/* jugadores del partido abierto: foto y si están verificados. El veedor no baja documentos ni jugadores de otros partidos */
 async function cargarJugadores(){
-  if(!window.NUBE?.hay())return;
+  if(!window.NUBE?.hay()||!S.vc)return;
   try{
-    const[P,Q,A]=await Promise.all(['perfiles?select=user_id,numero,nombre,dni,escaneado','qr_secretos?select=user_id,secreto','ajustes_perfil?select=user_id,foto'].map(async q=>(await NUBE.api(q)).json()));
-    P.forEach(p=>{const lc='LC-'+String(p.numero).padStart(5,'0'),f=A.find(a=>a.user_id===p.user_id)?.foto,q=Q.find(a=>a.user_id===p.user_id);
-      PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:p.nombre,dni:p.dni,verif:p.escaneado===true,...(f&&/^data:image\//.test(f)?{foto:f}:{})};
-      if(q)QRSEC[lc]=q.secreto});
-    const O=await(await NUBE.api('fotos_jugador?select=id,foto')).json();
-    O.forEach(o=>{if(/^data:image\/jpeg;base64,/.test(o.foto))PL[o.id]={color:'#4a5560',teams:[],nombre:o.id,...PL[o.id],id:o.id,foto:o.foto}});
+    const L=await(await NUBE.api('rpc/planilla_cancha',{method:'POST',body:JSON.stringify({p_partido:S.vc})})).json();
+    L.forEach(p=>{const f=/^data:image\/jpeg;base64,/.test(p.foto||'')?p.foto:'';
+      PL[p.id]={color:'#4a5560',teams:[],nombre:p.id,...PL[p.id],id:p.id,...(p.nombre?{nombre:p.nombre,verif:p.verif===true,ver:p.ver===true}:{}),...(f?{foto:f}:{})}});
   }catch(e){}
 }
-async function firmaQR(secreto,texto){
-  const t=new TextEncoder(),k=await crypto.subtle.importKey('raw',t.encode(secreto),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  return[...new Uint8Array(await crypto.subtle.sign('HMAC',k,t.encode(texto))).slice(0,8)].map(x=>x.toString(16).padStart(2,'0')).join('');
+/* la primera vez, el veedor compara la cara con el DNI: queda anotado una sola vez. Sin señal se vuelve a pedir en el próximo partido */
+async function vistoEnCancha(p,ok){
+  const c=S.vc;
+  try{await NUBE.api('rpc/visto_en_cancha',{method:'POST',body:JSON.stringify({p_partido:c,p_id:p,p_ok:ok})});PL[p].ver=false;if(!ok)PL[p].verif=false;return true}catch(e){return false}
 }
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="vqmal"]');if(!b)return;
+  if(!b.dataset.seguro){b.dataset.seguro='1';b.textContent='¿Seguro? Tocá otra vez';setTimeout(()=>{delete b.dataset.seguro;b.textContent='No coincide con el DNI'},4000);return}
+  b.disabled=true;const p=b.dataset.v,ok=await vistoEnCancha(p,false);go(()=>S.qrck=null);
+  toast(ok?'Listo: no puede firmar y ya le avisamos a la organización.':'Sin señal: no lo dejes firmar y avisale al encargado.')});
+/* el código lo comprueba la base: en el celular no queda ninguna clave de los jugadores */
 async function leerCodigo(texto){
   const m=texto.match(/^LC1\|(LC-\d{5,})\|(\d+)\|([0-9a-f]{16})$/);if(!m)return toast('Ese QR no es de La Caprichosa.');
-  const[,lc,slot,mac]=m;
-  if(!QRSEC[lc]||!PL[lc]||PL[lc].verif!==true)await cargarJugadores();
-  if(!QRSEC[lc]||await firmaQR(QRSEC[lc],lc+'|'+slot)!==mac)return toast('Ese código no es válido.');
-  if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
-  if(S.qrcam)go(()=>{S.qrcam=false;S.qrck=lc});
+  const[,lc,slot]=m,c=S.cruces.find(x=>x.id===S.vc);let x=null;
+  try{x=await(await NUBE.api('rpc/leer_qr',{method:'POST',body:JSON.stringify({p_partido:S.vc,p_codigo:texto})})).json()}
+  catch(e){
+    if(navigator.onLine!==false&&!(e instanceof TypeError))return toast('No se pudo comprobar el código. Probá de nuevo.');
+    /* sin señal: se puede seguir con quien está en el plantel, avisando que el código no se comprobó */
+    if(!c||!PL[lc]||![c.home,c.away].some(t=>todos(t).includes(lc)))return toast('Sin señal: no se pudo comprobar ese código.');
+    if(Math.abs(Math.floor(Date.now()/10000)-slot)>3)return toast('El código está vencido: que muestre «Mi QR» en vivo.');
+    if(S.qrcam)go(()=>{S.qrcam=false;S.qrsin=true;S.qrck=lc});return;
+  }
+  if(x.error)return toast(x.error==='vencido'?'El código está vencido: que muestre «Mi QR» en vivo.':x.error==='ajeno'?'Ese QR no es de La Caprichosa.':'Ese código no es válido.');
+  PL[lc]={color:'#4a5560',teams:[],...PL[lc],id:lc,nombre:x.nombre,verif:x.verif===true,ver:x.ver===true,...(x.dni3?{dni3:x.dni3}:{}),...(/^data:image\/jpeg;base64,/.test(x.foto||'')?{foto:x.foto}:{})};
+  if(S.qrcam)go(()=>{S.qrcam=false;S.qrsin=false;S.qrck=lc});
 }
 /* DNI digital de Mi Argentina: el QR trae los datos firmados por RENAPER y vence en el día. Acá se comparan con la cuenta. */
 const normN=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(w=>w.length>1);
@@ -4231,10 +4287,10 @@ async function leerMiArg(texto){
   if(!d||!d.dni)return toast('Ese QR no es el de Mi Argentina: tiene que tocar «Verifica código QR».');
   if(d.iss!=='RENAPER')return toast('Ese QR no es de RENAPER.');
   if(!(d.exp*1000>Date.now()))return toast('Ese QR está vencido: que actualice el DNI en Mi Argentina.');
-  if(String(d.dni).replace(/\D/g,'')!==String(P.dni||'').replace(/\D/g,''))return toast('El número de DNI no coincide con el de su cuenta.');
+  if(P.dni&&String(d.dni).replace(/\D/g,'')!==String(P.dni).replace(/\D/g,''))return toast('El número de DNI no coincide con el de su cuenta.');
   const cuenta=normN(P.nombre),ap=normN(d.apellido),no=normN(d.nombre);
   if(!ap.every(w=>cuenta.includes(w))||!no.some(w=>cuenta.includes(w)))return toast('El nombre no coincide con el de su cuenta. Revisalo con él.');
-  try{const r=await NUBE.api('rpc/verificar_miarg',{method:'POST',body:JSON.stringify({p_id:lc,p_dni:String(d.dni).replace(/\D/g,'')})});if(!r.ok||(await r.json())!==true)throw 0}
+  try{const r=await NUBE.api('rpc/verificar_miarg',{method:'POST',body:JSON.stringify({p_id:lc,p_dni:String(d.dni).replace(/\D/g,'')})});if((await r.json())!==true)return toast('El número de DNI no coincide con el de su cuenta.')}
   catch(e){return toast('No se pudo guardar. Revisá la señal y probá de nuevo.')}
   P.verif=true;go(()=>{S.miarg=null;S.qrck=lc});toast('DNI verificado: '+P.nombre+'.');
 }
@@ -4352,13 +4408,14 @@ document.addEventListener('click',e=>{
   if(a==='vsel'){go(()=>{S.ct=v;S.sel=true;S.cf=null;S.nf=false;S.err=''});return}
   if(a==='vunsel'){go(()=>{S.sel=false;S.err=''});return}
   if(a==='vfx'){S.sel=false;S.ab=null;go(()=>{S.fxm=v||null;S.vc=null;S.err='';S.aviso=''});return}
+  if((a==='vplan'||a==='vres')&&S.role==='veedor'){const c=S.cruces.find(y=>y.id===v),d=c?Math.round((Date.parse(c.d)-Date.parse(fISO(today)))/864e5):0;if(d<-7||d>1)return toast(d>1?'Ese partido se abre el día anterior.':'Ese partido ya cerró: si hay algo para corregir, pedíselo al encargado.')}
   if(a==='vplan'||a==='vres'){go(()=>{S.qrck=null;S.fin=null;S.vc=v;S.vmodo=a==='vplan'?'plan':'res'});cargarJugadores().then(()=>render());return}
   if(a==='vvolver'){go(()=>{S.vc=null;S.qrck=null});return}
   if(!['vqok','vqno','vpres','vmas','vmenos','vam','vro','vfig','voc','vocm','vhaypen','vnp','vguardar','vvivo','vsg','vsgm','vasig','vfinno'].includes(a)||!S.vc)return;
   const r=dato(S.vc);
   if(a==='vqok'||a==='vqno')setTimeout(()=>{if(!S.qrck)S.fichaNum=null},0);
   if(a==='vpres'){if(r.pres[v]){delete r.pres[v];guardar()}}
-  if(a==='vqok'){const p=S.qrck,n=($('#ficha-num')?.value||'').replace(/\D/g,''),k=S.cruces.find(y=>y.id===S.vc),o=repetido(p,n,k);if(o){toast('La '+n+' ya la tiene '+PL[o].nombre+'.');return}r.num=r.num||{};if(n)r.num[p]=n;else delete r.num[p];r.pres[p]=true;guardar();go(()=>S.qrck=null);toast('Firmado: '+PL[p].nombre+(n?' con la '+n:''));return}
+  if(a==='vqok'){const p=S.qrck,n=($('#ficha-num')?.value||'').replace(/\D/g,''),k=S.cruces.find(y=>y.id===S.vc),o=repetido(p,n,k);if(o){toast('La '+n+' ya la tiene '+PL[o].nombre+'.');return}r.num=r.num||{};if(n)r.num[p]=n;else delete r.num[p];r.pres[p]=true;guardar();if(PL[p].ver)vistoEnCancha(p,true);go(()=>S.qrck=null);toast('Firmado: '+PL[p].nombre+(n?' con la '+n:''));return}
   if(a==='vqno'){go(()=>S.qrck=null);return}
   if(a==='vmas')r.g[v]=(r.g[v]||0)+1;
   r.oc=r.oc||{};

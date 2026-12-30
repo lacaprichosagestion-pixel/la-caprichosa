@@ -646,7 +646,7 @@ C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_p
 C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
-C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil['revision'in perfil?'dni_leido':'escaneado']=true;poner('cuentaPerfil',perfil)}return ok};
+C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil['revision'in perfil?'dni_leido':'escaneado']=true;const n=await leerPerfil().then(r=>r.ok?r.json():[]).then(L=>L[0]).catch(()=>null);if(n)perfil=n;poner('cuentaPerfil',perfil)}return ok};
 /* para ver si el veedor ya lo firmó: baja solo los partidos que cambiaron; las fechas y cruces ya están guardados */
 /* la copia de lo público (con el archivo y los equipos) se lee de nuevo solo si cambió */
 let pubTxt=null,pubObj={};
@@ -660,7 +660,7 @@ addEventListener('visibilitychange',()=>{if(!document.hidden&&ses&&!perfil&&esta
 /* la cuenta la aprueba la organización: el perfil trae en qué quedó la revisión (si la base todavía no lo tiene, se lee lo de siempre) */
 async function leerPerfil(){
   const uno=c=>pedir('/rest/v1/perfiles?select='+c+'&user_id=eq.'+encodeURIComponent(user.id)),c='numero,nombre,dni,escaneado,dni_via';
-  const r=await uno(c+',dni_leido,revision');return r.status===400?uno(c):r;
+  let r=await uno(c+',dni_leido,revision,auto,visto_en');if(r.status===400)r=await uno(c+',dni_leido,revision');return r.status===400?uno(c):r;
 }
 async function cargar(){
   try{
@@ -705,7 +705,7 @@ C.vista=()=>{
     ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
   return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
     <button type="button" class="ing-b" data-g="dni">Volver a escanear</button>
-    <p class="ing-nota">Datos leídos de tu DNI. Revisá que estén bien: la organización los revisa y aprueba tu cuenta.</p>
+    <p class="ing-nota">Datos leídos de tu DNI. Escribí tu nombre como figura ahí: si coincide con tu ficha, tu cuenta se aprueba en el momento.</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
     <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" readonly value="${h(borrador.dni)}">
     ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
@@ -739,7 +739,10 @@ document.addEventListener('submit',async e=>{
     const r=await pedir('/rest/v1/perfiles',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({user_id:user.id,nombre,dni,correo:user.email,escaneado:borrador.leido===dni,...(borrador.modo==='miarg'&&borrador.leido!==dni?{dni_via:'miarg'}:{})})});
     if(r.ok){error='';await cargar()}
     else{const j=await r.json().catch(()=>({}));
-      falla(j.code==='23505'&&/dni/.test(j.message||'')?'Ese documento ya tiene una cuenta. Escribinos a lacaprichosagestion@gmail.com.':'No se pudo guardar. Probá de nuevo.')}
+      const ocupado=j.code==='23505'&&/dni/.test(j.message||'');
+      /* puede ser el verdadero dueño del documento: se le avisa a la organización */
+      if(ocupado)await pedir('/rest/v1/rpc/avisar_dni_ocupado',{method:'POST',body:JSON.stringify({p_dni:dni,p_nombre:nombre,p_leido:borrador.leido===dni})}).catch(()=>{});
+      falla(ocupado?'Ese documento ya tiene una cuenta. Ya le avisamos a la organización. Si el documento es tuyo, escribinos a lacaprichosagestion@gmail.com.':'No se pudo guardar. Probá de nuevo.')}
   }catch(x){falla('No se pudo conectar. Probá de nuevo.')}
   enviando=false;
 },true);
@@ -3580,11 +3583,12 @@ function vEquipoReal(){
   <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option value="${o}"${(aj.posicion||'Comodín')===o?' selected':''}>${PICO[o]} ${o}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
-/* la cuenta la aprueba la organización; escanear el DNI con el celular lo deja anotado para esa revisión */
+/* si el DNI escaneado y el nombre coinciden con su ficha, la cuenta se aprueba sola; si no, la revisa la organización */
 const enRevision=c=>c.revision==='pendiente'&&(c.dni_leido||c.dni_via==='miarg');
 function avisoDni(){
-  const c=window.CUENTA&&window.CUENTA.jugador();if(!c||c.escaneado)return'';
+  const c=window.CUENTA&&window.CUENTA.jugador();if(!c||(c.escaneado&&!(c.auto&&!c.visto_en)))return'';
   if(c.revision==='rechazada')return`<div class="alert bad" role="alert" style="display:block"><strong>La organización no aprobó tu cuenta</strong><p style="margin:6px 0 0">No podés firmar la planilla. Escribinos a lacaprichosagestion@gmail.com.</p></div>`;
+  if(c.escaneado&&c.auto&&!c.visto_en)return`<div class="alert" role="status" style="display:block"><strong>✅ Tu cuenta está lista</strong><p style="margin:6px 0 0">En tu primer partido llevá el DNI: el veedor lo mira una sola vez.</p></div>`;
   if(enRevision(c))return`<div class="alert" role="status" style="display:block"><strong>⏳ Tu cuenta está en revisión</strong><p style="margin:6px 0 0">La organización revisa tus datos y la aprueba. Hasta entonces podés usar la app, pero no firmar la planilla.${c.dni_via==='miarg'?' También podés mostrarle al veedor el QR de tu DNI de Mi Argentina.':''}</p></div>`;
   return`<div class="alert bad" role="alert" style="display:block"><strong>⚠️ Para jugar necesitás tu cuenta verificada</strong><p style="margin:6px 0 10px">Escaneá tu DNI. Sin eso no podés firmar y no jugás.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button></div>`;
 }
@@ -3616,7 +3620,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('[data-a="dni-verificar"]'))return;
   window.LEER_DNI(async p=>{
     try{const ok=await window.CUENTA.verificarDni(p.dni);S.ajAbierto=true;render();
-      toast(ok?(window.CUENTA.jugador().escaneado?'Documento verificado.':'Listo. La organización revisa tu cuenta y la aprueba.'):'Ese documento no es el de tu cuenta. Escribinos a lacaprichosagestion@gmail.com.')}
+      toast(ok?(window.CUENTA.jugador().escaneado?'Documento verificado.':'Listo. Si coincide con tu ficha se aprueba sola; si no, la revisa la organización.'):'Ese documento no es el de tu cuenta. Escribinos a lacaprichosagestion@gmail.com.')}
     catch(x){toast('No se pudo verificar. Probá de nuevo.')}
   });
 });
