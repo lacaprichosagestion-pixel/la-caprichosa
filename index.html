@@ -587,7 +587,7 @@ const renovar=()=>renovando||(renovando=(async()=>{
   const j=await r.json();if(ses){ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses)}
 })().finally(()=>renovando=null));
 const pedir=async(ruta,op={})=>{if(ses&&Date.now()>ses.x-60000)await renovar().catch(()=>{});return fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}})};
-const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas','misSalidas','miNombre'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas','misSalidas','miNombre','misHist'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
 C.refrescar=async()=>{
@@ -603,7 +603,11 @@ C.refrescar=async()=>{
     /* salidas que pide su plantel (el delegado las acepta) y el pedido de cambio de nombre propio */
     const sal=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/salidas_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})}).catch(()=>[])]));
     const nom=(await json('cambios_nombre?select=id,nombre,estado,resuelto&order=id.desc&limit=1&user_id=eq.'+user.id).catch(()=>[]))[0]||null;
-    const nuevo=[['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
+    /* si la organización ya aprobó la cuenta o el historial, se ve sin volver a entrar */
+    const his=Object.fromEntries((await json('pedidos_historial?select=jt,estado&user_id=eq.'+user.id).catch(()=>[])).map(x=>[x.jt,x.estado]));
+    const pf=await leerPerfil().then(r=>r.ok?r.json():null).then(L=>L&&L[0]).catch(()=>null);
+    if(pf&&perfil&&JSON.stringify(pf)!==JSON.stringify(perfil)){perfil=pf;poner('cuentaPerfil',perfil);if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar()}
+    const nuevo=[['misHist',his],['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
     if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
     nuevo.forEach(([k,v])=>poner(k,v));
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar();
@@ -639,10 +643,10 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a);const P=leer('posiciones')||{};P['LC-'+String(perfil.numero).padStart(5,'0')]=a.posicion==='Comodín'?'':a.posicion;poner('posiciones',P)};
-C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt})}; C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
+C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
-C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil.escaneado=true;poner('cuentaPerfil',perfil)}return ok};
+C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil['revision'in perfil?'dni_leido':'escaneado']=true;poner('cuentaPerfil',perfil)}return ok};
 /* para ver si el veedor ya lo firmó: baja solo los partidos que cambiaron; las fechas y cruces ya están guardados */
 /* la copia de lo público (con el archivo y los equipos) se lee de nuevo solo si cambió */
 let pubTxt=null,pubObj={};
@@ -653,6 +657,11 @@ C.cerrar=()=>{if(!ses)return;pedir('/auth/v1/logout?scope=local',{method:'POST'}
 /* registro libre: lo abre el dueño desde Gestión cuando alguien no tiene el DNI a mano */
 async function verRegistro(){try{const r=await pedir('/rest/v1/ajustes_registro?select=dni_obligatorio&id=eq.1');if(!r.ok)return;libre=(await r.json())[0]?.dni_obligatorio===false}catch(e){}}
 addEventListener('visibilitychange',()=>{if(!document.hidden&&ses&&!perfil&&estado==='listo'){const antes=libre;verRegistro().then(()=>{if(libre!==antes)repintar()})}});
+/* la cuenta la aprueba la organización: el perfil trae en qué quedó la revisión (si la base todavía no lo tiene, se lee lo de siempre) */
+async function leerPerfil(){
+  const uno=c=>pedir('/rest/v1/perfiles?select='+c+'&user_id=eq.'+encodeURIComponent(user.id)),c='numero,nombre,dni,escaneado,dni_via';
+  const r=await uno(c+',dni_leido,revision');return r.status===400?uno(c):r;
+}
 async function cargar(){
   try{
     if(Date.now()>ses.x-60000){await renovar();if(!ses)return}
@@ -660,7 +669,7 @@ async function cargar(){
     if(u.status===401||u.status===403){salir();return repintar()}
     if(!u.ok)throw 0;
     user=await u.json();
-    const p=await pedir('/rest/v1/perfiles?select=numero,nombre,dni,escaneado,dni_via&user_id=eq.'+encodeURIComponent(user.id));
+    const p=await leerPerfil();
     if(!p.ok)throw 0;
     perfil=(await p.json())[0]||null;
     if(!perfil){await verRegistro();if(!borrador.nombre)borrador.nombre=user.user_metadata?.full_name||''}
@@ -690,13 +699,13 @@ C.vista=()=>{
     <button type="button" class="ing-b" data-g="miarg">Verifico con Mi Argentina</button>
     <p class="ing-nota">Si no tenés el DNI físico y lo tenés en la app Mi Argentina.</p>${pie}${link('salir','Cancelar')}</div>`;
   if(m==='miarg')return`<form data-f="perfil" class="ing-form" novalidate><h2>Verifico con Mi Argentina</h2><p class="ing-nota">${h(user.email)}</p>
-    <p class="ing-nota">Escribí tus datos tal cual figuran en tu DNI de Mi Argentina. Tu cuenta queda <strong>pendiente de verificación</strong>: para jugar, el veedor escanea en la cancha el QR de tu DNI de Mi Argentina.</p>
+    <p class="ing-nota">Escribí tus datos tal cual figuran en tu DNI de Mi Argentina. Tu cuenta queda <strong>pendiente de verificación</strong>: la revisa la organización, o el veedor escanea en la cancha el QR de tu DNI de Mi Argentina.</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
     <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" placeholder="Sin puntos" value="${h(borrador.dni)}">
     ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
   return`<form data-f="perfil" class="ing-form" novalidate><h2>Completá tus datos</h2><p class="ing-nota">${h(user.email)}</p>
     <button type="button" class="ing-b" data-g="dni">Volver a escanear</button>
-    <p class="ing-nota">Datos leídos de tu DNI. Revisá que estén bien.</p>
+    <p class="ing-nota">Datos leídos de tu DNI. Revisá que estén bien: la organización los revisa y aprueba tu cuenta.</p>
     <label for="pf-nombre">Nombre y apellido completos</label><input id="pf-nombre" autocomplete="name" maxlength="80" value="${h(borrador.nombre)}">
     <label for="pf-dni">Número de documento</label><input id="pf-dni" inputmode="numeric" readonly value="${h(borrador.dni)}">
     ${ok}${pie}<button type="submit" class="ing-b fuerte">Crear mi cuenta</button><p><button type="button" class="link" data-g="modo0">‹ Volver</button></p></form>`;
@@ -3559,7 +3568,7 @@ function vEquipoReal(){
   return`<h2>Equipo</h2>${histCard()}${mios.length?mios.map(([n,e])=>`<section class="card"><div class="row" style="align-items:center;flex-wrap:nowrap">${crest(escudoDe(n),48)}<div style="flex:1"><h3 style="margin:0">${esc(n)}</h3><small class="muted">ID ${clubId(n)}</small></div></div>${e.del===JUGADOR.id?`<label for="esc-${clubId(n)}">Escudo del equipo</label><input id="esc-${clubId(n)}" class="esc-mandar" data-n="${esc(n)}" type="file" accept="image/*"><p class="hint">${(leer_esc()[n])?'📨 Escudo enviado. La organización lo revisa y lo sube.':'Mandá la imagen: la organización la revisa antes de publicarla.'}</p>`:''}<ul class="list">${e.roster.map(p=>`<li style="align-items:center">${av(PL[p]||{nombre:e.pl?.[p]?.nombre||p,color:'#4a5560'},32)}<div><strong>${esc(e.pl?.[p]?.nombre||PL[p]?.nombre||p)}</strong><small>ID ${esc(p)}</small></div></li>`).join('')}</ul></section>`).join(''):'<p class="muted" style="margin:6px 0 14px">Todavía no estás en ningún equipo.</p>'+libreCard()}
   <div class="row">${b('sumarme','Sumarme a un equipo','')}${b('equipo','Anotar un equipo nuevo','sec')}</div>${aviso?`<div class="alert">${esc(aviso)}</div>`:''}${f}${misPedidos()}`;
 }
-/* fichas de 2024-2026 con su mismo nombre: el jugador dice si es él (pasan a su cuenta, sin sumarlo a ningún equipo) */ const hvTok=t=>[...new Set(String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]+/g,' ').trim().split(' ').filter(w=>w.length>=2))]; function candidatosHist(){   if(!esReal())return[];const b=hvTok(PL[JUGADOR.id]&&PL[JUGADOR.id].nombre);if(b.length<2)return[];   let no=[];try{no=JSON.parse(localStorage.getItem('histNo'))||[]}catch(e){}   const A=window.HAL(),M=new Map();   Object.entries(leerEq()).forEach(([n,e])=>Object.entries(e.pl||{}).forEach(([id,p])=>{if(!/^J-/.test(id)||A[id]||no.includes(id))return;const a=hvTok(p.nombre),com=a.filter(x=>b.includes(x)).length;if(com<2||!(a.every(x=>b.includes(x))||b.every(x=>a.includes(x))))return;const c=M.get(id)||{id,nombre:p.nombre,eqs:[]};if(!c.eqs.includes(n))c.eqs.push(n);M.set(id,c)}));   return[...M.values()].slice(0,4); } function histCard(){   let C=[];try{C=candidatosHist()}catch(e){}if(!C.length)return'';   return`<section class="card" data-hist><h3>Encontramos partidos con tu nombre</h3><p class="muted" style="margin:4px 0 8px">Son de los torneos de 2024 a 2026. Si sos vos, pasan a tu cuenta con tus partidos, goles, tarjetas y copas. No quedás en ningún equipo: para jugar, pedís sumarte.</p><ul class="list">${C.map(c=>{let pj=0,g=0;try{filasDe(c.id).forEach(r=>{pj+=r.pj;g+=r.g})}catch(e){}return`<li style="flex-wrap:wrap;gap:8px"><div style="flex:1;min-width:160px"><strong>${esc(c.nombre)}</strong><small>${esc(c.eqs.join(', '))} · ${pj} PJ · ${g} ${g===1?'gol':'goles'}</small></div><div style="display:flex;gap:6px"><button type="button" class="btn" style="width:auto;padding:8px 12px" data-a="hist-si" data-v="${esc(c.id)}">Soy yo</button><button type="button" class="btn sec" style="width:auto;padding:8px 12px" data-a="hist-no" data-v="${esc(c.id)}">No soy yo</button></div></li>`}).join('')}</ul></section>`; } document.addEventListener('click',async e=>{   const no=e.target.closest('[data-a="hist-no"]'),si=e.target.closest('[data-a="hist-si"]');   if(no){let L=[];try{L=JSON.parse(localStorage.getItem('histNo'))||[]}catch(x){}L.push(no.dataset.v);try{localStorage.setItem('histNo',JSON.stringify(L))}catch(x){}render();return}   if(!si||si.disabled)return;si.disabled=true;si.textContent='Pasando…';   try{await window.CUENTA.reclamarHistorial(si.dataset.v);const A={...window.HAL(),[si.dataset.v]:JUGADOR.id};try{localStorage.setItem('histAlias',JSON.stringify(A))}catch(x){}toast('Listo, tu historial ya está en tu cuenta.');setTimeout(()=>location.reload(),1200)}   catch(x){si.disabled=false;si.textContent='Soy yo';toast('No se pudo pasar el historial. Probá de nuevo.')} }); function vFichaReal(){
+/* fichas de 2024-2026 con su mismo nombre: el jugador dice si es él (pasan a su cuenta, sin sumarlo a ningún equipo) */ const hvTok=t=>[...new Set(String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]+/g,' ').trim().split(' ').filter(w=>w.length>=2))]; function candidatosHist(){   if(!esReal())return[];const b=hvTok(PL[JUGADOR.id]&&PL[JUGADOR.id].nombre);if(b.length<2)return[];   let no=[];try{no=JSON.parse(localStorage.getItem('histNo'))||[]}catch(e){}   const A=window.HAL(),Q=extra('misHist',{})||{},M=new Map();   Object.entries(leerEq()).forEach(([n,e])=>Object.entries(e.pl||{}).forEach(([id,p])=>{if(!/^J-/.test(id)||A[id]||Q[id]||no.includes(id))return;const a=hvTok(p.nombre),com=a.filter(x=>b.includes(x)).length;if(com<2||!(a.every(x=>b.includes(x))||b.every(x=>a.includes(x))))return;const c=M.get(id)||{id,nombre:p.nombre,eqs:[]};if(!c.eqs.includes(n))c.eqs.push(n);M.set(id,c)}));   return[...M.values()].slice(0,4); } function histCard(){   let C=[];try{C=candidatosHist()}catch(e){}const esperan=esReal()?Object.values(extra('misHist',{})||{}).filter(x=>x==='pendiente').length:0,ph=esperan?'<div class="alert">Pediste sumar partidos viejos a tu cuenta. Lo revisa la organización.</div>':'';if(!C.length)return ph;   return ph+`<section class="card" data-hist><h3>Encontramos partidos con tu nombre</h3><p class="muted" style="margin:4px 0 8px">Son de los torneos de 2024 a 2026. Si sos vos, pedí que pasen a tu cuenta con tus partidos, goles, tarjetas y copas: lo revisa la organización. No quedás en ningún equipo: para jugar, pedís sumarte.</p><ul class="list">${C.map(c=>{let pj=0,g=0;try{filasDe(c.id).forEach(r=>{pj+=r.pj;g+=r.g})}catch(e){}return`<li style="flex-wrap:wrap;gap:8px"><div style="flex:1;min-width:160px"><strong>${esc(c.nombre)}</strong><small>${esc(c.eqs.join(', '))} · ${pj} PJ · ${g} ${g===1?'gol':'goles'}</small></div><div style="display:flex;gap:6px"><button type="button" class="btn" style="width:auto;padding:8px 12px" data-a="hist-si" data-v="${esc(c.id)}">Soy yo</button><button type="button" class="btn sec" style="width:auto;padding:8px 12px" data-a="hist-no" data-v="${esc(c.id)}">No soy yo</button></div></li>`}).join('')}</ul></section>`; } document.addEventListener('click',async e=>{   const no=e.target.closest('[data-a="hist-no"]'),si=e.target.closest('[data-a="hist-si"]');   if(no){let L=[];try{L=JSON.parse(localStorage.getItem('histNo'))||[]}catch(x){}L.push(no.dataset.v);try{localStorage.setItem('histNo',JSON.stringify(L))}catch(x){}render();return}   if(!si||si.disabled)return;si.disabled=true;si.textContent='Enviando…';   try{await window.CUENTA.reclamarHistorial(si.dataset.v);render();toast('Pedido enviado. Lo revisa la organización.')}   catch(x){si.disabled=false;si.textContent='Soy yo';toast('No se pudo enviar el pedido. Probá de nuevo.')} }); function vFichaReal(){
   const p=PL[JUGADOR.id],all=filasDe(p.id),tot=k=>all.reduce((a,r)=>a+r[k],0),aj=extra('misAjustes',{}),figuras=stats(p.id)[2][1];
   const h=historialJuego(all)||'<h3 class="h-tit">Historial de juego</h3><p class="muted">Todavía no tenés historial en el torneo.</p>';
   return`${heroJugador(p,`ID ${p.id}<br>${misEquipos().length?'⚽ Parte de <strong>'+misEquipos().map(([n])=>esc(n)).join(', ')+'</strong>':'Sin equipo'}`,aj.libre?'<span class="pill ok">Libre para jugar en otro equipo</span>':'')}
@@ -3571,14 +3580,17 @@ function vEquipoReal(){
   <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option value="${o}"${(aj.posicion||'Comodín')===o?' selected':''}>${PICO[o]} ${o}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
-/* el documento queda verificado solo si se escaneó su código; escrito a mano, no */
+/* la cuenta la aprueba la organización; escanear el DNI con el celular lo deja anotado para esa revisión */
+const enRevision=c=>c.revision==='pendiente'&&(c.dni_leido||c.dni_via==='miarg');
 function avisoDni(){
   const c=window.CUENTA&&window.CUENTA.jugador();if(!c||c.escaneado)return'';
+  if(c.revision==='rechazada')return`<div class="alert bad" role="alert" style="display:block"><strong>La organización no aprobó tu cuenta</strong><p style="margin:6px 0 0">No podés firmar la planilla. Escribinos a lacaprichosagestion@gmail.com.</p></div>`;
+  if(enRevision(c))return`<div class="alert" role="status" style="display:block"><strong>⏳ Tu cuenta está en revisión</strong><p style="margin:6px 0 0">La organización revisa tus datos y la aprueba. Hasta entonces podés usar la app, pero no firmar la planilla.${c.dni_via==='miarg'?' También podés mostrarle al veedor el QR de tu DNI de Mi Argentina.':''}</p></div>`;
   return`<div class="alert bad" role="alert" style="display:block"><strong>⚠️ Para jugar necesitás tu cuenta verificada</strong><p style="margin:6px 0 10px">Escaneá tu DNI. Sin eso no podés firmar y no jugás.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button></div>`;
 }
 function tarjetaDni(){
   const c=window.CUENTA&&window.CUENTA.jugador();if(!c)return'';
-  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':'No verificado'}</span></p>${c.escaneado?'<p class="muted" style="margin:0 0 10px">Se leyó del código de tu DNI. El número de documento no se puede cambiar.</p>':'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>${tarjetaNombre(c)}`;
+  return`<section class="card"><strong>Documento de identidad</strong><p style="margin:8px 0">${fdni(c.dni)} <span class="pill${c.escaneado?' ok':''}">${c.escaneado?'✓ Verificado':enRevision(c)?'En revisión':'No verificado'}</span></p>${c.escaneado||c.revision==='rechazada'||enRevision(c)?`<p class="muted" style="margin:0 0 10px">${enRevision(c)?'Lo revisa la organización. ':''}El número de documento no se puede cambiar.</p>`:'<p class="muted" style="margin:0 0 10px">Escaneá el código de tu DNI para verificarlo.</p><button type="button" class="btn" data-a="dni-verificar">Escanear mi DNI</button>'}</section>${tarjetaNombre(c)}`;
 }
 /* nombre y apellido bloqueados: el cambio lo pide el jugador y lo aprueba el dueño o el encargado */
 function tarjetaNombre(c){
@@ -3604,7 +3616,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('[data-a="dni-verificar"]'))return;
   window.LEER_DNI(async p=>{
     try{const ok=await window.CUENTA.verificarDni(p.dni);S.ajAbierto=true;render();
-      toast(ok?'Documento verificado.':'Ese documento no es el de tu cuenta. Escribinos a lacaprichosagestion@gmail.com.')}
+      toast(ok?(window.CUENTA.jugador().escaneado?'Documento verificado.':'Listo. La organización revisa tu cuenta y la aprueba.'):'Ese documento no es el de tu cuenta. Escribinos a lacaprichosagestion@gmail.com.')}
     catch(x){toast('No se pudo verificar. Probá de nuevo.')}
   });
 });
@@ -3666,7 +3678,7 @@ function vQRReal(){
         <div class="cred-dat"><div class="nom">${esc(p.nombre)}</div><div class="id">ID: ${esc(p.id)}</div>
           <p class="k">${eqs.length>1?'Equipos':'Equipo'}: ${eqs.length?eqs.map(esc).join(' · '):'Sin equipo'}</p>
           <p class="k">Estado: ${imp||sv?'<span class="bad">No habilitado</span>':'<span class="ok">Habilitado</span>'}</p>
-          <p class="sub">${imp?esc(imp.motivo||'Impedido por la organización'):sv?(cu.dni_via==='miarg'?'Falta verificar el DNI: mostrale al veedor el QR de tu DNI de Mi Argentina':'Falta verificar el DNI: escanealo desde tu Ficha'):'Firma de planilla'}</p></div>
+          <p class="sub">${imp?esc(imp.motivo||'Impedido por la organización'):sv?(cu.revision==='rechazada'?'La organización no aprobó tu cuenta':cu.dni_via!=='miarg'&&enRevision(cu)?'Tu cuenta está en revisión':cu.dni_via==='miarg'?'Falta verificar el DNI: mostrale al veedor el QR de tu DNI de Mi Argentina':'Falta verificar el DNI: escanealo desde tu Ficha'):'Firma de planilla'}</p></div>
       </div>
       <p class="cred-qrt">ESCANEAR PARA FIRMA DE PLANILLA</p>
       <div class="cred-qr"><div class="qr" id="qrreal"><p class="muted">Cargando tu código…</p></div></div>
