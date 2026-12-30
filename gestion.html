@@ -412,7 +412,7 @@ async function sincronizar(){
     if(!listo){
       let cambio=false,mal=false;
       let filas;try{filas=await leerNubeLiviano(ult,ver)}catch(e){filas=await leerNube()}
-      await RES.bajar();
+      await RES.bajar();try{const L=await(await api('historial_vinculos?select=jt,lc')).json();if(Array.isArray(L)){const M={};L.forEach(x=>M[x.jt]=x.lc);localStorage.setItem('histAlias',JSON.stringify(M))}}catch(e){}
       filas.forEach(({clave,datos,actualizado,igual})=>{if(!KEYS[clave])return;const r=igual?ult[clave]:canon(datos),v=local(clave),l=canon(v);
         const pendiente=ult[clave]!=null&&l!==ult[clave]&&!(esVeedor()&&clave!=='fixture');
         /* el veedor no sube el resto: si en la base no cambió nada, no hay que recargar */
@@ -4132,9 +4132,9 @@ function devolverEnvios(){const L=leerEnv();let cambio=false;L.forEach(e=>{const
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="cdel"],[data-a="ntdel"],[data-a="nborrar"],[data-a="ee"][data-v="del"]');if(!b||b.dataset.seguro)return;
   e.preventDefault();e.stopImmediatePropagation();const antes=b.textContent;b.dataset.seguro='1';b.textContent='¿Seguro? Tocá otra vez';b.style.color='#ff6b6b';
   setTimeout(()=>{delete b.dataset.seguro;b.textContent=antes;b.style.color=''},4000)},true);
-var ARCH_=null;
-function ARCH(){if(ARCH_)return ARCH_;let A=null;try{A=JSON.parse(localStorage.getItem('fixArchivo'))}catch(e){}A=A&&A.f?A:{f:[],c:[],r:{}};
-  ARCH_={a:A,fi:new Set(A.f.map(x=>x.id)),ci:new Set((A.c||[]).map(x=>x.id))};return ARCH_}
+/* fichas viejas que un jugador reclamó al registrarse (historial_vinculos): en las planillas 2024-2026 su ficha vieja pasa a su cuenta */ const HAL=window.HAL=()=>{const s=localStorage.getItem('histAlias')||'{}';if(HAL.s!==s){HAL.s=s;try{HAL.m=JSON.parse(s)||{}}catch(e){HAL.m={}}}return HAL.m}; const remapIds=(o,M)=>{if(Array.isArray(o))return o.map(x=>remapIds(x,M));if(o&&typeof o==='object'){const r={};for(const k in o){const nk=M[k]||k,v=remapIds(o[k],M);if(nk in r&&typeof r[nk]==='number'&&typeof v==='number')r[nk]+=v;else if(nk in r&&typeof v==='boolean')r[nk]=r[nk]||v;else if(!(nk in r)||nk===k)r[nk]=v}return r}return typeof o==='string'&&M[o]?M[o]:o}; const AL_C=new WeakMap(),AL_OK=new WeakSet(); const conAlias=window.conAlias=A=>{if(!A||!A.r||typeof A!=='object'||AL_OK.has(A))return A;const M=HAL(),ks=Object.keys(M);if(!ks.length)return A;const c=AL_C.get(A);if(c&&c.s===HAL.s)return c.v;   const has=o=>{if(Array.isArray(o))return o.some(has);if(o&&typeof o==='object'){for(const k in o){if(k in M||has(o[k]))return true}return false}return typeof o==='string'&&o in M};   const r={};for(const id in A.r){const x=A.r[id];r[id]=has(x)?remapIds(x,M):x}const v={...A,r};AL_OK.add(v);AL_C.set(A,{s:HAL.s,v});return v}; var ARCH_=null;
+function ARCH(){if(ARCH_&&ARCH_.s===(localStorage.getItem('histAlias')||'{}'))return ARCH_;let A=null;try{A=JSON.parse(localStorage.getItem('fixArchivo'))}catch(e){}A=A&&A.f?A:{f:[],c:[],r:{}};A=conAlias(A);
+  ARCH_={a:A,s:localStorage.getItem('histAlias')||'{}',fi:new Set(A.f.map(x=>x.id)),ci:new Set((A.c||[]).map(x=>x.id))};return ARCH_}
 function fixUnido(){let g=null;try{g=JSON.parse(localStorage.getItem('fixture'))}catch(e){}if(!g)return g;const A=ARCH().a;if(!A.f.length)return g;
   const fi=new Set((g.f||[]).map(x=>x.id)),ci=new Set((g.c||[]).map(x=>x.id));
   return{...g,f:A.f.filter(x=>!fi.has(x.id)).concat(g.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(g.c||[]),r:{...(A.r||{}),...(g.r||{})}}}
