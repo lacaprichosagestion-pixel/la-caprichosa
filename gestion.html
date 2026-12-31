@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><meta name="robots" content="noindex"><script src="almacen.js?v=2"></script><link rel="manifest" href="manifest-gestion.webmanifest?v=2"><script type="text/x-almacen" data-src="instalar.js"></script><link rel="apple-touch-icon" href="icono-gestion-192.png?v=2"><meta name="theme-color" content="#0f1015">
+<head><meta name="robots" content="noindex"><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><link rel="manifest" href="manifest-gestion.webmanifest?v=2"><script type="text/x-almacen" data-src="instalar.js"></script><link rel="apple-touch-icon" href="icono-gestion-192.png?v=2"><meta name="theme-color" content="#0f1015">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La Caprichosa · Gestión</title>
@@ -1744,8 +1744,8 @@ const solEq=()=>SOL.filter(r=>r.tipo==='equipo'),solPase=()=>SOL.filter(r=>r.tip
 function mercado(){
   const L=solPase();
   return`<section class="card"><h3>Piden sumarse a un plantel</h3>${L.length?`<ul class="list">${L.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),imp=S.imped.find(x=>vigente(x)&&(x.pid===lc||x.dni&&x.dni===p.dni)),cerrado=leerEq()[r.equipo]?.cerrado;
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section><section class="card"><h3>Piden irse de un plantel</h3>${BAJ.length?`<ul class="list">${BAJ.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),e=leerEq()[r.equipo]||{};
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere desvincularse de <strong>${esc(r.equipo)}</strong><br>${lc} · DNI ${esc(p.dni||'—')}${e.del===lc?'<br>⚠️ Es el delegado':''}</small></div><div class="row"><button type="button" class="btn" data-a="des-si" data-v="${r.id}">Aprobar salida</button><button type="button" class="btn sec" data-a="des-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay salidas para revisar.</p>'}</section>${movimientosCard()}`;
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section><section class="card"><h3>Piden irse de un plantel</h3>${BAJ.length?`<ul class="list">${BAJ.map(r=>{const p=PERF[r.user_id]||{},lc=r.lc||'LC-'+String(p.numero||0).padStart(5,'0'),e=leerEq()[r.equipo]||{};
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||r.nombre||'—')}</strong><small>${r.por?'El delegado pide la baja de':'Quiere desvincularse de'} <strong>${esc(r.equipo)}</strong><br>${lc} · DNI ${esc(p.dni||'—')}${e.del===lc?'<br>⚠️ Es el delegado':''}</small></div><div class="row"><button type="button" class="btn" data-a="des-si" data-v="${r.id}">Aprobar salida</button><button type="button" class="btn sec" data-a="des-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay salidas para revisar.</p>'}</section>${movimientosCard()}`;
 }
 /* avisos de altas y bajas: cada persona del staff lo activa una vez en su celular */
 async function avisoPersona(quitar){
@@ -1843,7 +1843,7 @@ async function traerSolicitudes(){
     const desde=new Date(Date.now()-5*864e5).toISOString();
     const M=await(await NUBE.api('movimientos?select=*&order=creado.desc&creado=gte.'+encodeURIComponent(desde))).json().catch(()=>MOVS);
     const NN=S.role==='dueno'||S.role==='encargado'?await(await NUBE.api('cambios_nombre?select=id,user_id,nombre,creado&estado=eq.pendiente&order=id')).json().catch(()=>PNOM):[];
-    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS)&&JSON.stringify(M)===JSON.stringify(MOVS)&&JSON.stringify(NN)===JSON.stringify(PNOM)&&[...L,...D,...NN].every(r=>PERF[r.user_id]))return;
+    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS)&&JSON.stringify(M)===JSON.stringify(MOVS)&&JSON.stringify(NN)===JSON.stringify(PNOM)&&[...L,...D,...NN].every(r=>!r.user_id||PERF[r.user_id]))return;
     BAJ=D;PUESTOS=Q;MOVS=M;PNOM=NN;
     const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
     PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L.filter(r=>r.tipo!=='invitacion');
@@ -2204,9 +2204,12 @@ document.addEventListener('input',e=>{const x=e.target,id=x.dataset?.tr;if(!id)r
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="tr-todo"]');if(!b)return;const i=document.getElementById(b.dataset.v);i.value=i.dataset.max;i.dispatchEvent(new Event('input',{bubbles:true}))});
 const gDebeTot=c=>Object.keys(c.det||{}).reduce((a,k)=>a+gDebe(c,k),0);
 /* ítem del dueño: valor de la cancha y pago por hora */
+/* secciones plegadas: siguen abiertas aunque la pantalla se vuelva a dibujar */
+const ABIERTAS=new Set(),abierta=k=>` data-pl="${k}"${ABIERTAS.has(k)?' open':''}`;
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.pl;if(k)ABIERTAS[e.target.open?'add':'delete'](k)},true);
 function vValores(){
   return`${volverC('','Caja')}<h2>Valores</h2><p class="muted" style="margin:6px 0 10px">Los usa la caja de jornada para calcular cuánto falta pagar. El encargado no ve estos valores.</p>
-  ${['F8','F11','F5'].map(f=>`<section class="card"><h3>Fútbol ${f.slice(1)}</h3>${CAJA_G[f].filter(k=>gTipo(k)!=='monto').map((k,i)=>`<label for="va-${f}-${i}">${k} · ${gTipo(k)==='cancha'?'valor por cancha':'pago por hora'}</label><input id="va-${f}-${i}" data-va="${f}|${k}" inputmode="numeric" placeholder="$" value="${esc(S.vd?.[f+'|'+k]??(valorDe(f,k)||''))}">`).join('')}</section>`).join('')}
+  ${['F8','F11','F5'].map(f=>`<details class="card"${abierta('val-'+f)}><summary>Fútbol ${f.slice(1)}</summary>${CAJA_G[f].filter(k=>gTipo(k)!=='monto').map((k,i)=>`<label for="va-${f}-${i}">${k} · ${gTipo(k)==='cancha'?'valor por cancha':'pago por hora'}</label><input id="va-${f}-${i}" data-va="${f}|${k}" inputmode="numeric" placeholder="$" value="${esc(S.vd?.[f+'|'+k]??(valorDe(f,k)||''))}">`).join('')}</details>`).join('')}
   <button type="button" class="btn" data-a="va-save">Guardar valores</button><p class="hint" id="va-msg" role="status">${S.vd?'Tenés cambios sin guardar.':S.vok?'Valores guardados ✓':''}</p>`;
 }
 document.addEventListener('input',e=>{const x=e.target,p=x.dataset?.va;if(!p)return;x.value=x.value.replace(/\D/g,'');S.vd={...S.vd,[p]:x.value};S.vok=false;$('#va-msg').textContent='Tenés cambios sin guardar.'});
@@ -3447,7 +3450,7 @@ function vGente(){
   const J=S.cajas.filter(c=>c.estado==='ok'),T=staffTot(J);
   const fila=(p,i)=>{const M=T.filter(x=>rolDe(x.k)===p.rol&&x.n===p.n),pag=M.reduce((a,x)=>a+x.p,0),deb=M.reduce((a,x)=>a+x.d,0),fav=favorDe(p.rol,p.n);
     return`<li style="align-items:center"><div style="flex:1;min-width:0"><strong>${esc(p.n)}</strong><small>${p.rol}${pag?' · cobró '+money(pag):''}${fav?`<br>Tenemos ${money(fav)} a favor`:''}</small></div><button type="button" class="mini" style="flex:none" data-a="gente-x" data-v="${i}" aria-label="Sacar a ${esc(p.n)}">×</button></li>`};
-  return`<section class="card"><h3>Staff</h3><p class="muted" style="margin:4px 0 8px">Los que cobran en las jornadas. El encargado los elige de esta lista.</p>${gente().length?`<ul class="list">${ROLS.map(r=>gente().map((p,i)=>p.rol===r?fila(p,i):'').join('')).join('')}</ul>`:'<p class="muted">Todavía no hay nadie cargado.</p>'}</section>
+  return`<details class="card"${abierta('staff')}><summary>Staff · ${gente().length}</summary><p class="muted" style="margin:4px 0 8px">Los que cobran en las jornadas. El encargado los elige de esta lista.</p>${gente().length?`<ul class="list">${ROLS.map(r=>gente().map((p,i)=>p.rol===r?fila(p,i):'').join('')).join('')}</ul>`:'<p class="muted">Todavía no hay nadie cargado.</p>'}</details>
   <form class="card" data-f="gente"><h3>Agregar al staff</h3><label for="ge-n">Nombre y apellido</label><input id="ge-n" autocomplete="off" value="${esc(S.draft['ge-n']||'')}"><label for="ge-r">Rol</label><select id="ge-r">${ROLS.map(r=>`<option${S.draft['ge-r']===r?' selected':''}>${r}</option>`).join('')}</select><div class="sp"></div><button class="btn" type="submit">Guardar</button></form>`;
 }
 document.addEventListener('submit',e=>{if(e.target.dataset?.f!=='gente')return;e.preventDefault();const n=$('#ge-n').value.trim().replace(/\s+/g,' '),rol=$('#ge-r').value;if(!n){toast('Poné el nombre.');return}
@@ -3455,9 +3458,9 @@ document.addEventListener('submit',e=>{if(e.target.dataset?.f!=='gente')return;e
   quieto(()=>{S.gente=[...gente(),{n,rol}];delete S.draft['ge-n'];guardarSt()});toast(`${n} quedó en el staff.`)});
 function vRoles(){
   return`<h2>Roles, staff y permisos</h2><p class="muted" style="margin:6px 0 12px">Es una sola app para todos: cada uno entra con su usuario y ve solo lo que le toca. El rol se elige al crear la cuenta.</p>
-  <section class="card"><h3>Quién puede qué</h3><table class="matrix"><thead><tr><th></th>${ROLES.map(r=>`<th>${r[1].slice(0,3)}.</th>`).join('')}</tr></thead><tbody>
+  <details class="card"${abierta('quien')}><summary>Quién puede qué</summary><table class="matrix"><thead><tr><th></th>${ROLES.map(r=>`<th>${r[1].slice(0,3)}.</th>`).join('')}</tr></thead><tbody>
   ${CAN.map(([q,w])=>`<tr><td>${esc(q)}</td>${ROLES.map(r=>w.split(' ').includes(r[0])?'<td class="y" aria-label="Sí">✓</td>':'<td class="n" aria-label="No">—</td>').join('')}</tr>`).join('')}</tbody></table>
-  <p class="hint">Jug., Del., Vee., Enc. y Due.: jugador, delegado, veedor, encargado y dueño.</p></section>
+  <p class="hint">Jug., Del., Vee., Enc. y Due.: jugador, delegado, veedor, encargado y dueño.</p></details>
   <p class="hint"><button class="link" data-a="reset">Reiniciar el prototipo</button></p>`;
 }
 
@@ -3611,7 +3614,7 @@ function vCuentas(){
   return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. Cada persona entra con su propio Google y vos elegís qué rol le das.</p>
   ${pedidos}<section class="card"><h3>Sumar a alguien</h3><ol style="margin:8px 0 0;padding-left:20px"><li>Que abra Gestión y toque <strong>Entrar con Google</strong>.</li><li>Su pedido aparece acá arriba con su nombre y su mail.</li><li>Elegís el rol y tocás <strong>Aprobar</strong>.</li></ol>
     <p class="hint">Encargado: arma, fixture, caja de sus jornadas y noticias. Veedor: solo los partidos de estos días, firma con QR y resultados. Socio: tablero, caja y movimientos de su modalidad.</p></section>
-  <section class="card"><h3>Cuentas creadas</h3>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):x.rol==='dueno'?'':' · usuario viejo: falta que entre con Google'}</small>${pasarA(x)}</div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</section>`;
+  <details class="card"${abierta('cuentas')}><summary>Cuentas creadas${CT.lista?' · '+CT.lista.length:''}</summary>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):x.rol==='dueno'?'':' · usuario viejo: falta que entre con Google'}</small>${pasarA(x)}</div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</details>`;
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="reg-dni"]');if(!b)return;const v=b.dataset.v==='si';if(v===CT.reg)return;

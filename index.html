@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">/* si la entrada con Google se pidió desde Gestión, la vuelta sigue allá (sin que la app de jugadores lea la sesión) */
+<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#0f1015"><script type="text/x-almacen">/* si la entrada con Google se pidió desde Gestión, la vuelta sigue allá (sin que la app de jugadores lea la sesión) */
 var __volverG=false;try{const g=+sessionStorage.getItem("volverGestion")||0;sessionStorage.removeItem("volverGestion");if(g&&Date.now()-g<900000&&/access_token=|error_description=/.test(location.hash)){sessionStorage.setItem("hashGestion",location.hash);__volverG=true}}catch(e){}
 if(__volverG){history.replaceState(null,"",location.pathname);location.replace(location.pathname.replace(/[^/]*$/,"")+"gestion.html")}
 else if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
@@ -587,7 +587,7 @@ const renovar=()=>renovando||(renovando=(async()=>{
   const j=await r.json();if(ses){ses={t:j.access_token,r:j.refresh_token,x:Date.now()+1000*j.expires_in};poner('cuentaSes',ses)}
 })().finally(()=>renovando=null));
 const pedir=async(ruta,op={})=>{if(ses&&Date.now()>ses.x-60000)await renovar().catch(()=>{});return fetch(B+ruta,{...op,headers:{apikey:K,'Content-Type':'application/json',...(ses?{Authorization:'Bearer '+ses.t}:{}),...op.headers}})};
-const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas','misSalidas','miNombre','misHist'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
+const salir=()=>{['misCuentas','misComps','misReq','misHorarios','misConfs','qrSecreto','misLibres','misBajas','misBajasPedidas','misSalidas','miNombre','misHist'].forEach(k=>poner(k,null));poner('misPedidos',null);poner('misAjustes',null);poner('misEscudos',null);const era=!!perfil;ses=null;perfil=null;user=null;estado='';poner('cuentaSes',null);poner('cuentaPerfil',null);if(era&&window.salirCuenta)window.salirCuenta()};
 C.jugador=()=>ses&&perfil;
 const listo=async()=>{if(!user||Date.now()>ses.x-60000)await cargar();if(!user)throw 0};
 C.refrescar=async()=>{
@@ -598,7 +598,8 @@ C.refrescar=async()=>{
     const[h,f,a,b,c]=await Promise.all([json('pedidos_horario?select=equipo,torneo,fecha,v,tipo,horas,motivo'),json('confirmaciones?select=equipo,torneo,cruce,creado'),json('cuentas_equipo?select=equipo,datos'),json('comprobantes?select=id,equipo,team,monto,medio,op,quien,estado,motivo,creado&order=id'),
       Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/pedidos_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})})]))]);
     const sol=await json('solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),aju=(await json('ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id))[0]||{};
-    const des=await json('desvinculos?select=id,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id);
+    const des=await json('desvinculos?select=id,equipo,estado,resuelto,por&order=id.desc&user_id=eq.'+user.id);
+    const bp=await json('desvinculos?select=lc,equipo&estado=eq.pendiente&por=eq.'+user.id).catch(()=>[]);
     const libres=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/jugadores_libres',{method:'POST',body:JSON.stringify({p_equipo:n})})]));
     /* salidas que pide su plantel (el delegado las acepta) y el pedido de cambio de nombre propio */
     const sal=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/salidas_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})}).catch(()=>[])]));
@@ -607,7 +608,7 @@ C.refrescar=async()=>{
     const his=Object.fromEntries((await json('pedidos_historial?select=jt,estado&user_id=eq.'+user.id).catch(()=>[])).map(x=>[x.jt,x.estado]));
     const pf=await leerPerfil().then(r=>r.ok?r.json():null).then(L=>L&&L[0]).catch(()=>null);
     if(pf&&perfil&&JSON.stringify(pf)!==JSON.stringify(perfil)){perfil=pf;poner('cuentaPerfil',perfil);if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar()}
-    const nuevo=[['misHist',his],['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
+    const nuevo=[['misBajasPedidas',bp],['misHist',his],['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
     if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
     nuevo.forEach(([k,v])=>poner(k,v));
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar();
@@ -643,7 +644,8 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a);const P=leer('posiciones')||{};P['LC-'+String(perfil.numero).padStart(5,'0')]=a.posicion==='Comodín'?'':a.posicion;poner('posiciones',P)};
-C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
+C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; C.pedirBaja=async(equipo,lc)=>{await enviar('rpc/delegado_pide_baja',{p_equipo:equipo,p_lc:lc});await C.refrescar()};
+C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil['revision'in perfil?'dni_leido':'escaneado']=true;const n=await leerPerfil().then(r=>r.ok?r.json():[]).then(L=>L[0]).catch(()=>null);if(n)perfil=n;poner('cuentaPerfil',perfil)}return ok};
@@ -2873,7 +2875,7 @@ function reglaOficial(){
 function vInfo(){
   const b=(k,v,txt)=>`<button class="link" data-a="nav" data-k="${k}" data-v="${v}">${txt}</button>`;
   const fila=(k,v,ico,n,sub)=>`<button class="team" data-a="nav" data-k="${k}" data-v="${v}">${ico}<div><strong>${esc(n)}</strong><small>${esc(sub)}</small></div></button>`;
-  if(S.ij&&PL[S.ij]){const I=equiposImp(S.ij);if(I.length&&!I.includes(S.ie)){S.ie=I[0];S.it=I[0].split('-')[0]}const j=PL[S.ij],t=TEAMS[S.ie],st=stats(S.ij);return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':b('ij','','‹ '+esc(t.nombre))}</p>${heroJugador(j,`ID ${j.id}<br>${esc(t.nombre)} · ${esc(torneo(S.it).nombre)}`,terminado(torneo(S.it))?'':enJuego)}<h3 class="h-tit">En este torneo</h3>${tiles([['Goles',st[0][1]+(S.ij==='J-000123'?GOLES_ACT[S.ie]||0:0)],['Asistencias',st[1][1]],['Figura',st[2][1]],['<i class="cy"></i> Amarillas',st[3][1]],['<i class="cr"></i> Rojas',st[4][1]]])}${titulosCard(S.ij)}${historialJuego(filasDe(S.ij).filter(r=>r.org==='lcap'))}${window.LIMPIA?'':'<p class="hint">Datos de ejemplo.</p>'}`}
+  if(S.ij&&PL[S.ij]){const I=equiposImp(S.ij);if(I.length&&!I.includes(S.ie)){S.ie=I[0];S.it=I[0].split('-')[0]}const j=PL[S.ij],t=TEAMS[S.ie],st=stats(S.ij);return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':b('ij','','‹ '+esc(t.nombre))}</p>${heroJugador(j,`ID ${j.id}<br>${esc(t.nombre)} · ${esc(torneo(S.it).nombre)}`,terminado(torneo(S.it))?'':enJuego)}<h3 class="h-tit">En este torneo</h3>${tiles([['Goles',st[0][1]+(S.ij==='J-000123'?GOLES_ACT[S.ie]||0:0)],['Partidos',filasDe(S.ij).filter(r=>r.team===S.ie).reduce((a,r)=>a+r.pj,0)],['Figura',st[2][1]],['<i class="cy"></i> Amarillas',st[3][1]],['<i class="cr"></i> Rojas',st[4][1]]])}${titulosCard(S.ij)}${historialJuego(filasDe(S.ij).filter(r=>r.org==='lcap'))}${window.LIMPIA?'':'<p class="hint">Datos de ejemplo.</p>'}`}
   if(S.ie){return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':b('ie','','‹ '+esc(torneo(S.it).nombre))}</p>${vEquipoPub(S.ie)}`}
   if(S.it&&listaTorneos().some(t=>t.id===S.it))return vTablas(S.it);
   const L=TORNEOS.concat(NUEVOS).filter(verT).map(t=>({id:t.id,t,anio:t.anio||2026,nombre:t.nombre,fmt:t.fmt})).concat((window.LIMPIA?[]:HIST).map(h=>({id:h.id,h,anio:h.anio,nombre:h.nombre,fmt:torneo(h.base).fmt}))).filter(x=>grupoCopa(x.id)[0]===x.id);
@@ -2983,6 +2985,8 @@ function render(){
   const pub=!isStaff()&&['marcador','guest','app'].includes(S.view);
   $('#busca').hidden=!pub||!!S.busc;
   if(pub&&S.busc)html=vBuscar();
+  const portada=!(pub&&S.busc)&&(S.view==='marcador'||S.view==='guest'||(S.view==='app'&&!isStaff()&&!['qr','equipo','ficha','pagos','horario','faq'].includes(S.tab)));
+  document.querySelectorAll('.sponsors,.ver-banner').forEach(x=>x.style.display=portada?(x.matches('.sponsors')?'block':''):'none');
   $('#app').innerHTML=html;
   ICON.partidos=ICON.torneo;ICON.horario=ICON.faq;ICON.equipo='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2-7 2-8 0z"/></svg>';
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
@@ -3471,8 +3475,9 @@ function vPlantelReal(){
   ${cerrado?'<div class="alert">La organización cerró el plantel: por ahora no se suman jugadores.</div>':''}
   ${req.length?`<div class="dayh">Piden sumarse</div><ul class="list">${req.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%">${cerrado?'':`<button class="btn ok" data-a="rp-si" data-v="${r.id}">Aceptar</button>`}<button class="btn bad" data-a="rp-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul>`:''}
   ${sal.length?`<div class="dayh">Piden irse del equipo</div><ul class="list">${sal.map(r=>`<li style="flex-wrap:wrap"><div><strong>${esc(r.nombre)}</strong><small>ID LC-${String(r.numero).padStart(5,'0')} · ${fshort(new Date(r.creado))}</small></div><div class="row" style="flex:1 1 100%"><button class="btn bad" data-a="rs-si" data-v="${r.id}">Aceptar la salida</button><button class="btn sec" data-a="rs-no" data-v="${r.id}">Rechazar</button></div></li>`).join('')}</ul><p class="hint">Si aceptás, sale del plantel al instante. Lo que jugó queda en su historial.</p>`:''}
-  <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>`<li style="align-items:center">${av(PL[p],32)}<div><strong>${esc(PL[p].nombre)}</strong><small>${puesto(p)} · ${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div></li>`).join('')}</ul>
-  ${del?'<p class="hint" style="margin-bottom:0">Para sacar a alguien del plantel, pedíselo a la organización.</p>':''}</section>
+  <div class="dayh">En el plantel</div><ul class="list">${L.map(p=>{const pedida=del&&extra('misBajasPedidas',[]).some(r=>r.equipo===n&&r.lc===p),sacable=del&&p!==yo&&p!==S.dels[id];
+    return`<li style="align-items:center;flex-wrap:wrap">${av(PL[p],32)}<div style="flex:1"><strong>${esc(PL[p].nombre)}</strong><small>${puesto(p)} · ${p===S.dels[id]?'Delegado':'ID '+esc(p)}</small></div>${!sacable?'':pedida?'<span class="pill rev">Baja pedida</span>':S.bajaP===p?'':`<button type="button" class="mini" style="flex:none" data-a="baja-ped" data-v="${esc(p)}">Desvincular</button>`}${sacable&&!pedida&&S.bajaP===p?`<div style="flex:1 1 100%"><div class="alert bad">¿Pedir la baja de ${esc(PL[p].nombre)}?</div><div class="row" style="margin-top:8px"><button type="button" class="btn bad" data-a="baja-si" data-v="${esc(p)}">Sí, pedir la baja</button><button type="button" class="btn sec" data-a="baja-no">Cancelar</button></div></div>`:''}</li>`}).join('')}</ul>
+  ${del?'<p class="hint" style="margin-bottom:0">La baja la aprueba la organización. Hasta entonces el jugador sigue en el plantel.</p>':''}</section>
   ${L.includes(yo)?salida(n,del):''}
   ${!del||cerrado?'':libresDelegado(n)+'<section class="card"><strong>Sumar jugadores</strong><p class="muted" style="margin:6px 0 0">Pediles que se registren con Google y toquen "Sumarme a un equipo". Te aparecen acá para aceptarlos.</p></section>'}`;
 }
@@ -3503,7 +3508,13 @@ document.addEventListener('click',async e=>{
     toast(si?'Salida aceptada: ya no está en el plantel.':'Rechazada');if(si)setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
   catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
 });
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a="baja-ped"],[data-a="baja-si"],[data-a="baja-no"]');if(!b||!esReal()||!isDel())return;const{a,v}=b.dataset,y=window.scrollY;
+  if(a==='baja-si'){if(b.disabled)return;b.disabled=true;try{await window.CUENTA.pedirBaja(TEAMS[S.team].nombre,v);toast('Pedido enviado a la organización.')}catch(x){toast('No se pudo. Probá de nuevo.')}}
+  S.bajaP=a==='baja-ped'?v:null;render();window.scrollTo(0,y);
+});
 function salida(n,del){
+  if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'&&r.por))return`<section class="card"><strong>Tu delegado pidió tu baja</strong><p class="muted" style="margin:6px 0 0">La organización la revisa. Seguís en el plantel hasta que la apruebe.</p></section>`;
   if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'))return`<section class="card"><strong>Pediste desvincularte</strong><p class="muted" style="margin:6px 0 0">Seguís en el plantel hasta que ${del?'la organización':'tu delegado o la organización'} lo apruebe. Cuando lo aprueben, salís del plantel solo.</p></section>`;
   const aviso=(del?'Sos el delegado: si te vas, el rol pasa a otro jugador del plantel. Lo tiene que aprobar la organización.':'Lo puede aprobar tu delegado o la organización.')+' Lo que jugaste queda en tu historial.';
   return`<section class="card">${S.irme===n?`<div class="alert bad">¿Seguro que querés irte de ${esc(n)}?</div><div class="row" style="margin-top:8px"><button type="button" class="btn bad" data-a="irme-si" data-n="${esc(n)}">Sí, pedir la salida</button><button type="button" class="btn sec" data-a="irme-no">Cancelar</button></div>`:`<button type="button" class="btn sec" data-a="irme" data-n="${esc(n)}">Desvincularme del equipo</button>`}<p class="hint" style="margin-bottom:0">${aviso}</p></section>`;
@@ -3579,7 +3590,6 @@ function vEquipoReal(){
   ${titulosCard(p.id)}${h}
   <details class="ajustes"${S.ajAbierto?' open':''}><summary>Ajustes de mi perfil</summary>
   ${tarjetaDni()}
-  <section class="card"><strong>Tu foto</strong><p class="muted" style="margin:6px 0 8px">Es la que va a ver el veedor.</p><input id="aj-foto" type="file" accept="image/*"></section>
   <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option value="${o}"${(aj.posicion||'Comodín')===o?' selected':''}>${PICO[o]} ${o}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
 }
@@ -3633,12 +3643,6 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-a="pedir-forma"]')){const v=e.target.closest('[data-a="pedir-forma"]').dataset.v;forma=forma===v?null:v;aviso='';render();return}
   if(e.target.closest('[data-a="aj-guardar"]'))guardarAjustes({posicion:$('#aj-pos').value,libre:$('#aj-libre').checked});
   if(e.target.closest('[data-a="mi-ficha"]'))go(()=>{S.busc=false;S.tab='ficha'});
-});
-document.addEventListener('change',e=>{
-  if(e.target.id!=='aj-foto')return;const file=e.target.files[0];if(!file)return;
-  const img=new Image(),u=URL.createObjectURL(file);
-  img.onload=()=>{const c=document.createElement('canvas'),l=Math.min(img.width,img.height);c.width=c.height=240;c.getContext('2d').drawImage(img,(img.width-l)/2,(img.height-l)/2,l,l,0,0,240,240);URL.revokeObjectURL(u);guardarAjustes({foto:c.toDataURL('image/jpeg',.8)})};
-  img.onerror=()=>toast('Ese archivo no es una foto.');img.src=u;
 });
 document.addEventListener('submit',async e=>{
   if(e.target.dataset.f!=='solicitud')return;e.preventDefault();e.stopImmediatePropagation();
