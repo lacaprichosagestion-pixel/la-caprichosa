@@ -1863,7 +1863,7 @@ function vFicha(){
   const p=PL[JUGADOR.id];
   const all=filasDe(p.id),tot=k=>all.reduce((a,r)=>a+r[k],0);
   const est=estadoJugador(),figuras=stats(p.id)[2][1];
-  return`${heroJugador(p,`ID ${p.id} · desde 2025`,'')}
+  return`${heroJugador(p,`ID ${p.id}`,'')}
   ${est.html}
   ${tiles([['Partidos',tot('pj')],['Goles',tot('g')],['⭐ Figura',figuras],['<i class="cy"></i> Amarillas',tot('a')],['<i class="cr"></i> Rojas',tot('r')]])}
   ${titulosCard(p.id)}
@@ -1871,7 +1871,7 @@ function vFicha(){
   ${bajasCard()}
   <details class="ajustes"><summary>Ajustes de mi perfil</summary>
   <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Tu foto</strong>${S.fotoReq?'<span class="pill rev">Cambio pedido</span>':'<span class="pill ok">Bloqueada</span>'}</div>
-   <p class="muted" style="margin:6px 0 8px">Es la que ve el veedor al escanear tu QR. Quedó aceptada sola cuando te registraste, el 15/02/2025. Para cambiarla, el staff tiene que aprobar la nueva.</p>
+   <p class="muted" style="margin:6px 0 8px">Es la que ve el veedor al escanear tu QR. Quedó aceptada sola cuando te registraste. Para cambiarla, el staff tiene que aprobar la nueva.</p>
    ${S.fotoReq?`<p class="muted" style="margin:0">Sacaste una selfie nueva a las ${S.fotoReq.hora}. Hasta que el staff la apruebe, sigue la anterior.</p>`:'<button class="btn sec" data-a="foto-req">Pedir cambio de foto</button>'}
    ${S.fotoHist.length?`<p class="hint" style="margin-bottom:0">Fotos anteriores guardadas en tu historial: ${S.fotoHist.length}.</p>`:''}</section>
   <section class="card"><label for="mi-pos" style="margin-top:0">Posición</label><select id="mi-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option${(S.posSel||posDe(JUGADOR.id)||'Comodín')===o?' selected':''}>${o}</option>`).join('')}</select><div class="sp"></div><button class="btn" data-a="pos-ok">Guardar posición</button><p class="hint" style="margin-bottom:0">Aparece en tu perfil y en la bolsa de jugadores libres.</p></section>
