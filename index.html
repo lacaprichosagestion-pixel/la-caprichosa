@@ -1843,7 +1843,7 @@ function historialJuego(L){
   if(!L.length)return'';
   const anios=[...new Set(L.map(r=>r.anio))].sort((a,b)=>b-a),n=(v,k)=>`<div><strong>${v}</strong><span>${k}</span></div>`;
   return`<h3 class="h-tit">Historial de juego</h3>${anios.map((y,i)=>{const F=L.filter(r=>r.anio===y),s=k=>F.reduce((a,r)=>a+r[k],0),k='j|'+y,ab=(S.eqa||{})[k]??i===0;
-    return`<details class="h-det" data-anio="${esc(k)}"${ab?' open':''}><summary class="h-anio"><strong>${y}</strong><span>${s('pj')} partidos · ${s('g')} goles</span></summary>${F.map(r=>{const t=r.team?TEAMS[r.team]:Object.values(TEAMS).find(x=>x.nombre===r.eq);
+    return`<details class="h-det" data-anio="${esc(k)}"${ab?' open':''}><summary class="h-anio"><strong>${y}</strong><span>${s('pj')} partidos · ${s('g')} ${s('g')===1?'gol':'goles'}</span></summary>${F.map(r=>{const t=r.team?TEAMS[r.team]:Object.values(TEAMS).find(x=>x.nombre===r.eq);
       return`<article class="h-card${r.act?' on':''}${r.tit?' win':''}"><header>${t?crest(t,38):'<span class="h-sin">⚽</span>'}<div><strong>${esc(r.act?r.fmt:r.torneo+' · '+r.fmt)}</strong><small>${esc(r.eq)}${r.org!=='lcap'?' · '+esc(org(r.org).nombre):''}</small></div></header>${r.act?enJuego:r.tit?`<span class="h-camp">🏆 ${esc(r.tit)}</span>`:''}<div class="h-num">${n(r.pj,'Partidos')}${n(r.g,'Goles')}${n(r.a,'<i class="cy"></i> Amarillas')}${n(r.r,'<i class="cr"></i> Rojas')}</div></article>`}).join('')}</details>`}).join('')}`;
 }
 function vFicha(){
@@ -3792,8 +3792,8 @@ details.reg[open]>summary{margin-bottom:4px}
 </html>
 <style id="marca">:root,:root[data-theme]{--bg:#f7ebdd!important;--out:#f7ebdd!important;--card:#fffaf2!important;--line:#e6d5c0!important;--mut:#776a5c!important;--ink:#141518!important;--or:#ff5a00!important;--orink:#c94700!important;--mod:#fffaf2;--aro:#141518;--perd:#eadcc9;--filete:#141518aa;color-scheme:light!important;--ok:#0f6b40!important;--bad:#b3261e!important;--okbg:#cdebd9!important;--sol:url(verano-franja.webp);--solop:0}
 body{background:#f7ebdd;color:#141518}
-header.top,header{background-color:#141518!important;color:#f7ebdd}
-header .link,header button{color:#f7ebdd!important}
+header.top{background-color:#141518!important;color:#f7ebdd}
+header.top .link,header.top button{color:#f7ebdd!important}
 .busca{background:#141518!important;padding-bottom:10px}
 .burbuja{border-color:#141518!important;background:#fffaf2!important}
 .burbuja:not(.copag):not(.verano) .b-cab{background-color:#ff5a00!important;color:#141518!important;text-shadow:none!important}
