@@ -3864,7 +3864,7 @@ setTimeout(paso,400);
 window.addEventListener('popstate',()=>{
   if(saltar){saltar--;return}
   if(pila.length<2)return;
-  pila.pop();const v=JSON.parse(pila[pila.length-1]);PANT.forEach((k,i)=>S[k]=v[i]);render();window.scrollTo(0,0);
+  pila.pop();const v=JSON.parse(pila[pila.length-1]);PANT_G.forEach((k,i)=>S[k]=v[i]);render();window.scrollTo(0,0);
 });
 function go(fn){fn();render();window.scrollTo(0,0)}
 function setRole(v){
@@ -4629,7 +4629,11 @@ function ARCH(){if(ARCH_&&ARCH_.s===(localStorage.getItem('histAlias')||'{}'))re
 function fixUnido(){let g=null;try{g=JSON.parse(localStorage.getItem('fixture'))}catch(e){}if(!g)return g;const A=ARCH().a;if(!A.f.length)return g;
   const fi=new Set((g.f||[]).map(x=>x.id)),ci=new Set((g.c||[]).map(x=>x.id));
   return{...g,f:A.f.filter(x=>!fi.has(x.id)).concat(g.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(g.c||[]),r:{...(A.r||{}),...(g.r||{})}}}
-const start=d=>{try{aplicarAj()}catch(e){}const b=enCero(seed());S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=fixUnido();if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}render()};
+/* la app se recarga sola después de aprobar cosas: se vuelve a la misma pantalla y no al Tablero */
+const PANT_G=['tab','cs','am','nv','tb'];
+addEventListener('pagehide',()=>{try{if(S&&S.user){const o={u:S.user,y:scrollY};PANT_G.forEach(k=>o[k]=S[k]);sessionStorage.setItem('pantallaG',JSON.stringify(o))}else sessionStorage.removeItem('pantallaG')}catch(e){}});
+function volverAPantalla(){let y=0;try{const o=JSON.parse(sessionStorage.getItem('pantallaG'));if(o&&o.u===S.user){PANT_G.forEach(k=>{if(o[k]!==undefined)S[k]=o[k]});y=o.y||0}}catch(e){}return y}
+const start=d=>{try{aplicarAj()}catch(e){}const b=enCero(seed());S=d&&d.v===2?{...b,...d}:b;try{aplicarHC()}catch(e){}try{S.creados=(JSON.parse(localStorage.getItem('torneos'))||S.creados).map((c,i)=>({...c,id:c.id||'n'+i,equipos:c.equipos||[]}))}catch(e){}syncT(S.creados);try{const I=JSON.parse(localStorage.getItem('impedidos'));if(I)S.imped=I;(JSON.parse(localStorage.getItem('pedidos'))||[]).forEach(p=>{const id=idPed(p);if(id){S.pedidos=S.pedidos.filter(x=>x.team!==id);S.pedidos.push({...p,team:id})}})}catch(e){}try{const u=localStorage.getItem('sesionG'),x=USERS[u];if(x){S.user=u;if(x.socio)S.socio=x.socio;setRole(x.rol)}}catch(e){}try{const g=fixUnido();if(g){S.fechas=g.f;S.cruces=g.c.filter(x=>g.f.some(f=>f.id===x.f));S.res=g.r||{};Object.values(S.res).forEach(r=>{Object.entries(r.og||{}).forEach(([p,n])=>{const t=Object.keys(ROSTER).find(k=>todos(k).includes(p)&&S.cruces.some(c=>c.home===k||c.away===k));r.oc=r.oc||{};if(t&&n)r.oc[t]=(r.oc[t]||0)+n});delete r.og});S.nid=Math.max(S.nid,g.n)}}catch(e){}try{restaurarSt()}catch(e){listoSt=true}try{traerEnvios()}catch(e){}const y=volverAPantalla();render();if(y)scrollTo(0,y)};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
 </script>
