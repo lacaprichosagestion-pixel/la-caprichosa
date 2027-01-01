@@ -1549,6 +1549,7 @@ function suspension(pid){
       const p=S.plan[L[i].k],x=p&&p.exp&&p.exp[pid];
       if(!x||!/r/.test((p.t||{})[pid]||''))continue;
       const eq=ROSTER[L[i].m.h].includes(pid)?L[i].m.h:L[i].m.a,jugados=L.slice(i+1).filter(y=>y.m.h===eq||y.m.a===eq).length;
+      if((x.n??'')==='')return{n:0,faltan:-1};
       if(+x.n>jugados)return{n:+x.n,faltan:+x.n-jugados};
     }
   }
@@ -1633,7 +1634,7 @@ new MutationObserver(()=>puntito()).observe(document.getElementById('app'),{chil
 function estadoJugador(){
   const id=S.team,{t:to}=proximo(id),rg=S.reglas[to.id]||{acum:4,roja:2,doble:1},amar=S.amar[amarKey(JUGADOR.id,to.id)]||0,susp=sancList(to.id).find(x=>x.pid===JUGADOR.id);
   const x=suspension(JUGADOR.id),im=impedidoP(JUGADOR.id),no=im||susp||x;
-  return{no,html:`<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Mi estado para la fecha</strong><span class="pill ${no?'rech':'ok'}">${no?'Inhabilitado':'Habilitado'}</span></div><p class="muted" style="margin:6px 0 0">${im?'Impedido: no podés jugar en ningún equipo.':x?`Expulsado: te ${x.faltan===1?'falta 1 fecha':'faltan '+x.faltan+' fechas'} de ${x.n}.`:susp?'Suspendido: '+esc(susp.motivo)+'.':'No estás expulsado ni suspendido. Podés jugar.'}</p></section>${!no&&amar===rg.acum-1?`<div class="alert">Estás a una amarilla de la suspensión: tenés ${amar} y con ${rg.acum} no jugás una fecha.</div>`:''}`};
+  return{no,html:`<section class="card"><div class="row" style="justify-content:space-between;align-items:center"><strong>Mi estado para la fecha</strong><span class="pill ${no?'rech':'ok'}">${no?'Inhabilitado':'Habilitado'}</span></div><p class="muted" style="margin:6px 0 0">${im?'Impedido: no podés jugar en ningún equipo.':x?x.faltan<0?'Expulsado: falta que el torneo defina cuántas fechas. Mientras tanto no podés jugar.':`Expulsado: te ${x.faltan===1?'falta 1 fecha':'faltan '+x.faltan+' fechas'} de ${x.n}.`:susp?'Suspendido: '+esc(susp.motivo)+'.':'No estás expulsado ni suspendido. Podés jugar.'}</p></section>${!no&&amar===rg.acum-1?`<div class="alert">Estás a una amarilla de la suspensión: tenés ${amar} y con ${rg.acum} no jugás una fecha.</div>`:''}`};
 }
 /* qué pagaron completo y qué deben, separado por concepto */
 function resumenEco(id){
@@ -2538,7 +2539,7 @@ function vDetalle(){
   const li=(x,ico,der)=>`<div><strong>${der?nom(x)+' '+ico:ico+' '+nom(x)}</strong>${x.c==='ar'?'<small>doble amarilla</small>':''}${x.as?`<small>👟 ${jl(x.as,x.team,E.tId)}</small>`:''}</div>`;
   const sec=(n,L,lado,ico)=>`<section class="card"><h3 class="tit-c">${n}</h3>${L.length?`<div class="lados">${[0,1].map(j=>`<div>${L.filter(x=>lado(x)===j).map(x=>li(x,ico(x),j)).join('')}</div>`).join('')}</div>`:'<p class="muted tit-c">Sin datos.</p>'}</section>`;
   const lado=x=>x.team===m.h?0:1;
-  const exp=()=>E.c.filter(x=>x.c.includes('r')&&(E.exp||{})[x.p]).map(x=>{const d=E.exp[x.p],n=+d.n||0,der=lado(x);return`<section class="card" style="border:2px solid #c62828;text-align:${der?'right':'left'}"><h3>🚫 Expulsión</h3><div style="display:flex;gap:10px;align-items:center;flex-direction:${der?'row-reverse':'row'}">${av(PL[x.p],48)}<div><strong>${jl(x.p,x.team,E.tId)}</strong><div class="muted" style="font-size:13px">${esc(TEAMS[x.team].nombre)}</div></div></div><p>${esc(d.x)}</p><strong>⏳ ${n} ${n===1?'fecha':'fechas'} de suspensión</strong></section>`}).join('');
+  const exp=()=>E.c.filter(x=>x.c.includes('r')&&(E.exp||{})[x.p]).map(x=>{const d=E.exp[x.p],n=+d.n||0,der=lado(x);return`<section class="card" style="border:2px solid #c62828;text-align:${der?'right':'left'}"><h3>🚫 Expulsión</h3><div style="display:flex;gap:10px;align-items:center;flex-direction:${der?'row-reverse':'row'}">${av(PL[x.p],48)}<div><strong>${jl(x.p,x.team,E.tId)}</strong><div class="muted" style="font-size:13px">${esc(TEAMS[x.team].nombre)}</div></div></div><p>${esc(d.x)}</p><strong>⏳ ${(d.n??'')===''?'Fechas de suspensión a definir':n+' '+(n===1?'fecha':'fechas')+' de suspensión'}</strong></section>`}).join('');
   return`<p>${S.volver?'<button class="link" data-a="volver">‹ Volver</button>':'<button class="link" data-a="nav" data-k="pm" data-v="">‹ Resultados</button>'}</p>${heroPartido(m.h,m.a,E.res||m.vivo,t.nombre+(F.nombre?' · '+F.nombre:''),fdate(F.fecha),m.hora||'A confirmar',t.sede,m.cancha||'A confirmar',!E.res&&!!m.vivo)}${videoPartido(m.yt)}
   ${E.res&&E.res[0]===E.res[1]&&m.ps?`<p class="tit-c"><strong>🥅 Penales: ${esc(TEAMS[m.h].nombre)} ${m.ps[m.h]} - ${m.ps[m.a]} ${esc(TEAMS[m.a].nombre)}</strong></p>`:''}${(S.plan[S.pm]||{}).np?`<p class="tit-c"><strong>${esc(TEAMS[S.plan[S.pm].np].nombre)} no se presentó.</strong></p>`:''}${E.res?sec('⚽ Goles',E.g,x=>x.og?1-lado(x):lado(x),x=>x.og?'🥅':'⚽')+sec('⭐ Figura del partido',E.fig?[{p:E.fig,team:todos(m.h).includes(E.fig)?m.h:m.a}]:[],lado,()=>'⭐')+sec('🟨 Amarillas y rojas 🟥',E.c,lado,x=>x.c==='ar'?'🟨🟨🟥':x.c==='r'?'🟥':'🟨')+exp():'<p class="muted tit-c">⏳ El partido todavía no se jugó.</p>'}`;
 }
