@@ -778,7 +778,13 @@ function traerEnvios(){
     if(S.dni)c.mia=e.dni===S.dni;
   });
 }
-function syncT(list){
+/* con conCache, clubes y equipos se leen del teléfono una sola vez y no una por cada equipo (era lo que frenaba las bajas) */
+function syncT(list){return conCache(()=>armarT(list))}
+function armarT(list){
+  /* índice torneo+nombre → equipo, para no recorrer todos los equipos por cada uno */
+  const IX=new Map(),ix=id=>{const k=TEAMS[id].torneo+'|'+TEAMS[id].nombre;if(!IX.has(k))IX.set(k,id)};
+  Object.keys(TEAMS).forEach(ix);
+  const buscar=(tor,nom)=>{const k=IX.get(tor+'|'+nom);if(!k)return;return TEAMS[k].torneo===tor&&TEAMS[k].nombre===nom?k:Object.keys(TEAMS).find(j=>TEAMS[j].torneo===tor&&TEAMS[j].nombre===nom)};
   NUEVOS.length=0;
   list.forEach(c=>{
     if(!c.id)return;
@@ -788,7 +794,7 @@ function syncT(list){
     NUEVOS.push(t);FIX[t.id]=FIX[t.id]||[];
     t.equipos.forEach((nom,i)=>{
       const id=tid(t,i);TEAMS[id]={id,nombre:nom,torneo:t.id,color:COLORS[i%COLORS.length]};
-      const prev=c.de&&Object.keys(TEAMS).find(k=>TEAMS[k].torneo===c.de&&TEAMS[k].nombre===nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
+      ix(id);const prev=c.de&&buscar(c.de,nom);if(prev)TEAMS[id].color=TEAMS[prev].color;
       /* sin jugadores inventados: el plantel son los registrados */
       ROSTER[id]=prev?ROSTER[prev].slice():clubDe(nom)?.deleg?plantelClub(clubDe(nom)):[];
     });
