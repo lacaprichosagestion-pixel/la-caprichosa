@@ -1580,7 +1580,7 @@ function vFaq(){
   return`<h2>Preguntas frecuentes</h2><p class="muted" style="margin:6px 0 6px">Reglamento mini de F8. Las respuestas son texto de ejemplo para que el staff las revise.</p>
   ${FAQ.map(([g,qs])=>`<div class="dayh">${esc(g)}</div>${qs.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}`).join('')}
   <div class="sp"></div><div class="sp"></div>
-  <button class="btn sec" data-a="reset">Reiniciar el prototipo</button>`;
+  `;
 }
 
 /* ---------- multi-torneo ---------- */
@@ -3461,7 +3461,7 @@ function vRoles(){
   <details class="card"${abierta('quien')}><summary>Quién puede qué</summary><table class="matrix"><thead><tr><th></th>${ROLES.map(r=>`<th>${r[1].slice(0,3)}.</th>`).join('')}</tr></thead><tbody>
   ${CAN.map(([q,w])=>`<tr><td>${esc(q)}</td>${ROLES.map(r=>w.split(' ').includes(r[0])?'<td class="y" aria-label="Sí">✓</td>':'<td class="n" aria-label="No">—</td>').join('')}</tr>`).join('')}</tbody></table>
   <p class="hint">Jug., Del., Vee., Enc. y Due.: jugador, delegado, veedor, encargado y dueño.</p></details>
-  <p class="hint"><button class="link" data-a="reset">Reiniciar el prototipo</button></p>`;
+  `;
 }
 
 /* ---------- pedidos de horario ---------- */
@@ -3924,7 +3924,6 @@ document.addEventListener('click',e=>{
   if(a==='votar'){S.voto[S.torneo]=+v;render();toast('Gracias por votar.')}
   if(a==='importar')toast('En la versión real se importan los equipos, jugadores e historial al arrancar.');
   if(a==='export')bajarExcelMes(S.cmes??mesK(today));
-  if(a==='reset')go(()=>{const r=S.role,u=S.user,so=S.socio;S=seed();S.role=r;S.user=u;S.socio=so;S.tab=defTab(r);toast('Listo, el prototipo volvió a empezar.')});
 });
 document.addEventListener('input',e=>{const t=e.target;
   if(/^ee-(c1|c2|img|foto)$/.test(t.id)||t.id==='rolesel'||t.id==='mi-pos'||t.dataset.sidx!=null||t.id==='dl-to'||t.type==='checkbox'||/^vs-|^im-team$/.test(t.id))return;

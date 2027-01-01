@@ -1914,7 +1914,7 @@ function vFaq(){
   return`<h2>Preguntas frecuentes</h2><p class="muted" style="margin:6px 0 6px">Reglamento mini de F8. Las respuestas son texto de ejemplo para que el staff las revise.</p>
   ${FAQ.map(([g,qs])=>`<div class="dayh">${esc(g)}</div>${qs.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}`).join('')}
   <div class="sp"></div><div class="sp"></div>
-  <button class="btn sec" data-a="reset">Reiniciar el prototipo</button>`;
+  `;
 }
 
 /* ---------- multi-torneo ---------- */
@@ -2183,7 +2183,7 @@ function vArmar(){
   ${vAltas()}
   ${vPlReq()}
   ${vImped()}
-  <p class="hint"><button class="link" data-a="reset">Reiniciar el prototipo</button></p>`;
+  `;
 }
 function reglasRow(t){
   const r=S.reglas[t.id];
@@ -2304,7 +2304,7 @@ function vRoles(){
     <div><label for="r-t">Torneo</label><select id="r-t"><option>Todos los torneos</option>${TORN().map(t=>`<option${S.draft['r-t']===t.nombre?' selected':''}>${esc(t.nombre)}</option>`).join('')}</select></div></div>
     ${S.rerr?`<div class="err">${esc(S.rerr)}</div>`:''}
     <div class="sp"></div><button class="btn" type="submit">Dar rol</button></form>
-  <p class="hint"><button class="link" data-a="reset">Reiniciar el prototipo</button></p>`;
+  `;
 }
 
 /* ---------- pedidos de horario ---------- */
@@ -3191,7 +3191,6 @@ document.addEventListener('click',e=>{
   if(a==='votar'){S.voto[S.torneo]=+v;render();toast('Gracias por votar.')}
   if(a==='importar')toast('En la versión real se importan los equipos, jugadores e historial al arrancar.');
   if(a==='export')toast('En la versión real baja un Excel con todo esto.');
-  if(a==='reset')go(()=>{const r=S.role;S=seed();S.role=r;S.tab=defTab(r);toast('Listo, el prototipo volvió a empezar.')});
 });
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='rolesel'||t.id==='mi-pos'||t.dataset.sidx!=null||t.id==='dl-to'||t.type==='checkbox'||/^vs-|^im-team$/.test(t.id))return;
