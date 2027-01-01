@@ -516,12 +516,19 @@ window.importarPlanteles=async filas=>{
   try{const r=await(await api('rpc/importar_planteles',{method:'POST',body:JSON.stringify({p:filas})})).json();localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');return r}
   catch(e){choque=false;throw e}
 };
+/* trae lo que cambió en los planteles sin recargar la pantalla; si cambió otra cosa, recarga como siempre */
+let enSitio=false;
+window.refrescarPlanteles=async()=>{
+  for(let i=0;i<100&&ocupado;i++)await new Promise(r=>setTimeout(r,100));
+  choque=false;listo=false;enSitio=true;
+  try{await sincronizar()}finally{enSitio=false}
+};
 async function sincronizar(){
   if(!ses||ocupado||choque)return;ocupado=true;
   try{
     const ult=leeM('nubeUlt',{}),ver=lee('nubeVer',{});
     if(!listo){
-      let cambio=false,mal=false;
+      let cambio=false,mal=false;const tocadas=new Set();
       let filas;try{filas=await leerNubeLiviano(ult,ver)}catch(e){filas=await leerNube()}
       await RES.bajar();try{const L=await(await api('historial_vinculos?select=jt,lc')).json();if(Array.isArray(L)){const M={};L.forEach(x=>M[x.jt]=x.lc);localStorage.setItem('histAlias',JSON.stringify(M))}}catch(e){}
       filas.forEach(({clave,datos,actualizado,igual})=>{if(!KEYS[clave])return;const r=igual?ult[clave]:canon(datos),v=local(clave),l=canon(v);
@@ -530,10 +537,10 @@ async function sincronizar(){
         if(esVeedor()&&clave!=='fixture'&&r===ult[clave]){ver[clave]=actualizado;return}
         if(clave==='fixture'){if(!pendiente){const nueva={...(igual?estDe(ult[clave]):sinR(datos)),r:RES.vista()},rv=canon(nueva);if(rv!==l){aplicar(clave,nueva);window.refrescarFix?.()}ult[clave]=rv;ver[clave]=actualizado}return}
         if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
-        if(r!==l){aplicar(clave,datos);cambio=true}
+        if(r!==l){aplicar(clave,datos);cambio=true;tocadas.add(clave)}
         ult[clave]=r;ver[clave]=actualizado});
       if(eqPendiente){const fe=filas.find(f=>f.clave==='equipos'&&!f.igual);if(fe&&ult.equipos===canon(fe.datos))pon('eqHastaG',eqPendiente.h)}eqPendiente=null;
-      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(window.ytBuscando){listo=false;return}location.reload();return}
+      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(enSitio&&[...tocadas].every(c=>c==='equipos')){window.repintarPlanteles();return}if(window.ytBuscando){listo=false;return}location.reload();return}
       if(mal){hayChoque();return}
     }
     for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const{v,l}=localC(c);if(v==null)continue;if(l===ult[c])continue;
@@ -1846,8 +1853,8 @@ const solEq=()=>SOL.filter(r=>r.tipo==='equipo'),solPase=()=>SOL.filter(r=>r.tip
 function mercado(){
   const L=solPase();
   return`<section class="card"><h3>Piden sumarse a un plantel</h3>${L.length?`<ul class="list">${L.map(r=>{const p=PERF[r.user_id]||{},lc='LC-'+String(p.numero||0).padStart(5,'0'),imp=S.imped.find(x=>vigente(x)&&(x.pid===lc||x.dni&&x.dni===p.dni)),cerrado=leerEq()[r.equipo]?.cerrado;
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay pases para revisar.</p>'}</section><section class="card"><h3>Piden irse de un plantel</h3>${BAJ.length?`<ul class="list">${BAJ.map(r=>{const p=PERF[r.user_id]||{},lc=r.lc||'LC-'+String(p.numero||0).padStart(5,'0'),e=leerEq()[r.equipo]||{};
-    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||r.nombre||'—')}</strong><small>${r.por?'El delegado pide la baja de':'Quiere desvincularse de'} <strong>${esc(r.equipo)}</strong><br>${lc} · DNI ${esc(p.dni||'—')}${e.del===lc?'<br>⚠️ Es el delegado':''}</small></div><div class="row"><button type="button" class="btn" data-a="des-si" data-v="${r.id}">Aprobar salida</button><button type="button" class="btn sec" data-a="des-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:'<p class="muted" style="margin:0">No hay salidas para revisar.</p>'}</section>${movimientosCard()}`;
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||'—')}</strong><small>Quiere sumarse a <strong>${esc(r.equipo)}</strong> (${clubId(r.equipo)})<br>${lc} · DNI ${esc(p.dni||'—')}${cerrado?'<br>🔒 Plantel cerrado':''}${imp?`<br>⛔ ${imp.monto>0?`Debe ${money(imp.monto)}: puede anotarse, pero no juega hasta pagar.`:'Está impedido por '+esc(imp.motivo.toLowerCase())+'.'}`:''}</small></div><div class="row"><button type="button" class="btn" data-a="sol-si" data-v="${r.id}">Aprobar</button><button type="button" class="btn sec" data-a="sol-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:(listasOk?'<p class="muted" style="margin:0">No hay pases para revisar.</p>':'<p class="muted" style="margin:0">Cargando…</p>')}</section><section class="card"><h3>Piden irse de un plantel</h3>${BAJ.length?`<ul class="list">${BAJ.map(r=>{const p=PERF[r.user_id]||{},lc=r.lc||'LC-'+String(p.numero||0).padStart(5,'0'),e=leerEq()[r.equipo]||{};
+    return`<li style="flex-wrap:wrap"><div style="flex:1 1 100%"><strong>${esc(p.nombre||r.nombre||'—')}</strong><small>${r.por?'El delegado pide la baja de':'Quiere desvincularse de'} <strong>${esc(r.equipo)}</strong><br>${lc} · DNI ${esc(p.dni||'—')}${e.del===lc?'<br>⚠️ Es el delegado':''}</small></div><div class="row"><button type="button" class="btn" data-a="des-si" data-v="${r.id}">Aprobar salida</button><button type="button" class="btn sec" data-a="des-no" data-v="${r.id}">Rechazar</button></div></li>`}).join('')}</ul>`:(listasOk?'<p class="muted" style="margin:0">No hay salidas para revisar.</p>':'<p class="muted" style="margin:0">Cargando…</p>')}</section>${movimientosCard()}`;
 }
 /* avisos de altas y bajas: cada persona del staff lo activa una vez en su celular */
 async function avisoPersona(quitar){
@@ -1877,7 +1884,7 @@ function movimientosCard(){
   const dia=m=>new Date(m.creado).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'}),D=[...new Set(MOVS.map(dia))];
   const hora=m=>new Date(m.creado).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false});
   const fila=m=>`<li><div><strong>${m.tipo==='alta'?'➕':'➖'} ${esc(m.nombre||m.lc||'—')}</strong><small>${m.tipo==='alta'?(m.origen==='equipo_nuevo'?'Anotó el equipo':'Entró a'):'Salió de'} <strong>${esc(m.equipo)}</strong>${m.lc?' · '+esc(m.lc):''}<br>${m.origen==='invitacion'?esc(m.quien):'Aprobó '+esc(m.quien||'—')} · ${hora(m)}</small></div><div class="amt"><span class="pill ${m.tipo==='alta'?'ok':'rech'}">${m.tipo==='alta'?'Alta':'Baja'}</span></div></li>`;
-  return`<section class="card"><h3>Movimientos de los últimos 5 días</h3><p class="muted" style="margin:0 0 6px">Altas y bajas aprobadas por el dueño, el encargado o el delegado. Lo que tiene más de 5 días sale de la lista solo.</p>${MOVS.length?D.map(d=>`<p style="margin:12px 0 2px;font-weight:700">${d[0].toUpperCase()+d.slice(1)}</p><ul class="list">${MOVS.filter(m=>dia(m)===d).map(fila).join('')}</ul>`).join(''):'<p class="muted" style="margin:0">No hubo movimientos en los últimos 5 días.</p>'}</section>`;
+  return`<section class="card"><h3>Movimientos de los últimos 5 días</h3><p class="muted" style="margin:0 0 6px">Altas y bajas aprobadas por el dueño, el encargado o el delegado. Lo que tiene más de 5 días sale de la lista solo.</p>${MOVS.length?D.map(d=>`<p style="margin:12px 0 2px;font-weight:700">${d[0].toUpperCase()+d.slice(1)}</p><ul class="list">${MOVS.filter(m=>dia(m)===d).map(fila).join('')}</ul>`).join(''):(listasOk?'<p class="muted" style="margin:0">No hubo movimientos en los últimos 5 días.</p>':'<p class="muted" style="margin:0">Cargando…</p>')}</section>`;
 }
 let desOcupado=false;
 /* la salida la resuelve la base: aprobada, el jugador sale del plantel al instante */
@@ -1887,7 +1894,8 @@ document.addEventListener('click',async e=>{
   desOcupado=true;
   try{
     await window.accionJugador('resolver_desvinculo',{p_id:r.id,p_ok:si});
-    BAJ=BAJ.filter(x=>x.id!==r.id);toast(si?'Salida aprobada: ya no está en el plantel.':'Rechazada');setTimeout(()=>location.reload(),1200);
+    BAJ=BAJ.filter(x=>x.id!==r.id);toast(si?'Salida aprobada: ya no está en el plantel.':'Rechazada');render();
+    await window.refrescarPlanteles();desOcupado=false;render();traerSolicitudes();
   }catch(x){desOcupado=false;toast(x==='resuelto'?'Ese pedido ya estaba resuelto.':'No se pudo. Revisá la conexión.');if(x==='resuelto'){BAJ=BAJ.filter(y=>y.id!==r.id);render()}}
 });
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nv"]');if(x)go(()=>{S.nv=x.dataset.v})});
@@ -1935,6 +1943,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.a==='esc-usar'){const im=new Image();im.onload=()=>{const r=Math.min(1,160/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);guardarEq({img:c.toDataURL('image/png')});resolverEscudo(n);toast('Escudo cargado.')};im.src=f}
   else resolverEscudo(n);
 });
+let listasOk=false;
+window.repintarPlanteles=()=>{syncT(S.creados);aplicarEquipos();render()};
 async function traerSolicitudes(){
   if(localStorage.getItem('sesionG')==='seba')return;
   if(!window.NUBE?.hay()||!window.NUBE.lista())return;
@@ -1944,15 +1954,17 @@ async function traerSolicitudes(){
     const D=await(await NUBE.api('desvinculos?select=*&estado=eq.pendiente&order=id')).json(),Q=Object.fromEntries((await(await NUBE.api('rpc/posiciones')).json()).map(x=>[x.lc,x.posicion]));
     const desde=new Date(Date.now()-5*864e5).toISOString();
     const M=await(await NUBE.api('movimientos?select=*&order=creado.desc&creado=gte.'+encodeURIComponent(desde))).json().catch(()=>MOVS);
+    const primera=!listasOk;listasOk=true;
     const NN=S.role==='dueno'||S.role==='encargado'?await(await NUBE.api('cambios_nombre?select=id,user_id,nombre,creado&estado=eq.pendiente&order=id')).json().catch(()=>PNOM):[];
-    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS)&&JSON.stringify(M)===JSON.stringify(MOVS)&&JSON.stringify(NN)===JSON.stringify(PNOM)&&[...L,...D,...NN].every(r=>!r.user_id||PERF[r.user_id]))return;
+    if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS)&&JSON.stringify(M)===JSON.stringify(MOVS)&&JSON.stringify(NN)===JSON.stringify(PNOM)&&[...L,...D,...NN].every(r=>!r.user_id||PERF[r.user_id])){if(primera)render();return}
     BAJ=D;PUESTOS=Q;MOVS=M;PNOM=NN;
     const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
     PERF=Object.fromEntries(P.map(p=>[p.user_id,p]));SOL=L.filter(r=>r.tipo!=='invitacion');
     if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render();
   }catch(e){}
 }
-setTimeout(traerSolicitudes,3000);setInterval(traerSolicitudes,15000);
+/* apenas la app conecta se piden las listas, sin esperar */
+(function primeraVez(n){if(!listasOk&&n<60)traerSolicitudes().finally(()=>setTimeout(()=>primeraVez(n+1),500))})(0);setInterval(traerSolicitudes,15000);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="sol-si"],[data-a="sol-no"]');if(!b||solOcupado)return;
   const r=SOL.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='sol-si',p=r&&PERF[r.user_id];if(!r||(si&&!p))return;
