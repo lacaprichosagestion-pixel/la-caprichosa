@@ -1818,7 +1818,11 @@ const enLista=(p,team)=>listadoEn(p).includes(team);
 /* para la vitrina: al menos 3 partidos jugados (en planilla) en ese torneo con el equipo campeón */
 const MIN_TITULO=3;
 const partidosT=(p,team,tId)=>(FIX[tId]||[]).reduce((n,F)=>n+F.partidos.filter((m,mi)=>{if(m.h!==team&&m.a!==team)return false;const x=S.plan[mk3(tId,F.n,mi)];return!!x&&!!(x.pres?.[p]||x.g?.[p]||x.t?.[p]||x.fig===p)}).length,0);
-const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>r.pj>=MIN_TITULO&&deFicha(r,h)):partidosT(p,c.team,c.hid)>=MIN_TITULO&&(I.includes(c.team)||enLista(p,c.team)||enPlantel(p,c.team))})};
+/* F11 2024 a 2026 casi no tiene planillas firmadas: alcanza con estar inscripto en el equipo campeón */
+const sinMinimo=c=>{const t=TORNEOS.concat(NUEVOS).find(x=>x.id===c.hid);return !!t&&t.fmt==='F11'&&t.anio>=2024&&t.anio<=2026};
+const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);if(h)return p==='J-000123'&&FICHA.some(r=>(r.pj>=MIN_TITULO||h.base==='f11s')&&deFicha(r,h));
+  const inscripto=I.includes(c.team)||enLista(p,c.team);
+  return sinMinimo(c)?inscripto||jugoCon(p,c.team,c.hid):partidosT(p,c.team,c.hid)>=MIN_TITULO&&(inscripto||enPlantel(p,c.team))})};
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
 const enJuego='<span class="pill ok" style="font-size:11px;padding:2px 8px">● Torneo en juego</span>';
 const historial=L=>L.length?`<section class="card"><h3>Historial</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.torneo)} · ${esc(r.fmt)}</strong><small>${esc(r.eq)}${r.tit?' · 🏆 '+esc(r.tit):''}</small></div><div class="amt" style="font:600 13px DIN,sans-serif">${r.pj} PJ · ${r.g} ${r.g===1?'gol':'goles'}</div></li>`).join('')}</ul></section>`:'';
