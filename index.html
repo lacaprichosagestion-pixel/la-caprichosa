@@ -1815,7 +1815,10 @@ const jugoCon=(p,team,tId)=>enPlantel(p,team)&&jugoT(p,team,tId);
 let LISTAS_=null,LPID_=null;const listas=()=>LISTAS_||(LISTAS_=(()=>{try{return JSON.parse(localStorage.getItem('listas'))||{}}catch(e){return{}}})());
 const listadoEn=p=>{if(!LPID_){LPID_={};const X=listas();Object.keys(TEAMS).forEach(k=>{const T=TEAMS[k],m=/^h(\d+)[a-z]/.exec(String(T.torneo||''));if(!m)return;const L=(X[m[1]]||{})[T.nombre];if(L)L.forEach(v=>{const q0=typeof v==='number'?'J-T'+v:v,q=window.HAL()[q0]||q0;(LPID_[q]=LPID_[q]||[]).push(k)})})}return LPID_[p]||[]};
 const enLista=(p,team)=>listadoEn(p).includes(team);
-const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>deFicha(r,h)):I.includes(c.team)||enLista(p,c.team)||jugoCon(p,c.team,c.hid)})};
+/* para la vitrina: al menos 3 partidos jugados (en planilla) en ese torneo con el equipo campeón */
+const MIN_TITULO=3;
+const partidosT=(p,team,tId)=>(FIX[tId]||[]).reduce((n,F)=>n+F.partidos.filter((m,mi)=>{if(m.h!==team&&m.a!==team)return false;const x=S.plan[mk3(tId,F.n,mi)];return!!x&&!!(x.pres?.[p]||x.g?.[p]||x.t?.[p]||x.fig===p)}).length,0);
+const titulosDe=p=>{const I=equiposImp(p);return S.champs.filter(c=>{const h=HIST.find(x=>x.id===c.hid);return h?p==='J-000123'&&FICHA.some(r=>r.pj>=MIN_TITULO&&deFicha(r,h)):partidosT(p,c.team,c.hid)>=MIN_TITULO&&(I.includes(c.team)||enLista(p,c.team)||enPlantel(p,c.team))})};
 const titulosCard=p=>{const T=titulosDe(p);return`<section class="card" style="text-align:center"><h3 class="vit-tit">🏆 Vitrina · ${T.length} ${T.length===1?'título':'títulos'}</h3>${vitrina(T)}</section>`};
 const enJuego='<span class="pill ok" style="font-size:11px;padding:2px 8px">● Torneo en juego</span>';
 const historial=L=>L.length?`<section class="card"><h3>Historial</h3><ul class="list">${L.map(r=>`<li><div><strong>${esc(r.torneo)} · ${esc(r.fmt)}</strong><small>${esc(r.eq)}${r.tit?' · 🏆 '+esc(r.tit):''}</small></div><div class="amt" style="font:600 13px DIN,sans-serif">${r.pj} PJ · ${r.g} ${r.g===1?'gol':'goles'}</div></li>`).join('')}</ul></section>`:'';
