@@ -3852,3 +3852,21 @@ header.top .link,header.top button{color:#f7ebdd!important}
 .rk-h,.plg,.vit-tit,.hero-j,.card{border-radius:8px!important}
 .mday h3,#app h3.grilla{letter-spacing:.3px}
 </style>
+<style id="compu">/* computadora: menú al costado y todo más grande; en el celular no cambia nada */
+@media (min-width:900px){
+ html{zoom:1.1}
+ .shell{max-width:none;margin:0 0 0 200px;box-shadow:none}
+ .shell>.rolebar,.shell>main#app{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
+ .shell>header.top{padding-left:max(14px,calc((100% - 760px)/2));padding-right:max(14px,calc((100% - 760px)/2))}
+ .busca{padding-left:max(12px,calc((100% - 760px)/2))!important;padding-right:max(12px,calc((100% - 760px)/2))!important}
+ nav.tabs#nav:not([hidden]){left:0;top:0;bottom:0;transform:none;width:200px;max-width:none;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;padding:20px 10px;border:0;overflow-y:auto}
+ nav.tabs#nav button{flex:none;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:100%;box-sizing:border-box;padding:12px;font-size:15px;border-radius:10px;text-align:left}
+ nav.tabs#nav button svg{width:22px;height:22px;margin:0;flex:none}
+ nav.tabs#nav button[data-v=qr] svg{width:22px;height:22px;padding:0;margin:0;border:0;border-radius:0;background:none;color:inherit}
+ nav.tabs#nav button[aria-current]{background:#ffffff14}
+ .toast{left:calc(50% + 100px);bottom:24px}
+ .shell:has(~#nav[hidden]){margin-left:0}
+}
+@media (min-width:1300px){html{zoom:1.25}}
+@media (min-width:1800px){html{zoom:1.4}}
+</style>
