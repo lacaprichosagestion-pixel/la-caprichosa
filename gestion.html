@@ -217,6 +217,94 @@ nav.tabs button[aria-current=page]{color:#ff7a3d}
 .shell h1,.shell h2{text-shadow:none}.shell main>p,.shell main .hint,.shell main>.muted,.shell main>label{text-shadow:none}
 .shell .card,.shell .rolebar{--mut:#a6a9b7}
 </style>
+<style>/* gestión: claro, tipo oficina */
+:root,:root[data-theme]{color-scheme:light!important;--bg:#fff;--out:#eef0f3;--card:#fff;--line:#e1e4e9;--ink:#1c2129;--mut:#646c79}
+html,body{background:#eef0f3!important;color:#1c2129;font-size:14px}
+.shell,.shell .card,.shell .rolebar{--mut:#646c79}
+.shell{background:#eef0f3!important;color:#1c2129}
+.top{background:#fff!important;border-bottom:1px solid #e1e4e9!important;min-height:50px!important;padding-top:4px;padding-bottom:4px}
+.top::after{background:#1c2129;font-size:10px;padding:4px 7px;border-radius:4px}
+.top #logo{filter:invert(1) hue-rotate(180deg);z-index:40;width:138px!important;height:34px!important}
+.top #salir{color:#1c2129}.top #salir svg{width:19px;height:19px}.top #salir small{font-size:10px;color:#646c79}
+.rolebar{background:#fff!important;border-bottom:1px solid #e1e4e9;color:#646c79;font-size:11.5px!important;padding:5px 14px!important}
+.rolebar strong{color:#1c2129!important}
+#app{padding-left:12px!important;padding-right:12px!important}
+#app h2{font-size:17px!important;margin:12px 0 8px!important;text-transform:none;text-shadow:none}
+#app h3{font-size:14px!important}
+#app .muted,#app .hint,#app main>p,#app p{font-size:12.5px}
+#app .card{background:#fff!important;color:#1c2129;border:1px solid #e1e4e9;border-radius:8px!important;padding:11px 12px!important;margin-bottom:8px;box-shadow:none}
+#app .card strong{color:inherit}
+#app button.team,#app details>summary{background:#fff!important;color:#1c2129!important;border:1px solid #e1e4e9!important;border-radius:0!important;padding:9px 12px!important;margin:-1px 0 0!important;min-height:0!important;box-shadow:none!important}
+#app button.team:first-of-type{border-radius:8px 8px 0 0!important}
+#app button.team:last-of-type{border-radius:0 0 8px 8px!important}
+#app button.team:hover{background:#f6f7f9!important}
+#app button.team strong{font-size:13.5px!important;color:#1c2129;line-height:1.3}
+#app button.team small,#app button.team .muted{color:#646c79!important;font-size:11.5px!important}
+#app button.team::after{content:"›";margin-left:auto;color:#9aa1ad;font-size:18px}
+#app button.team .emo{width:16px;height:16px;margin-right:4px;filter:grayscale(1) contrast(1.1)}
+#app .chip,#app .btn,#app .mini{border-radius:6px!important;font-size:12.5px!important;min-height:32px!important;padding:5px 11px!important}
+#app .chip,#app .btn.sec{background:#fff!important;color:#1c2129!important;border:1px solid #cfd4dc!important}
+#app input,#app select,#app textarea{background:#fff!important;color:#1c2129!important;border:1px solid #cfd4dc!important;border-radius:6px!important;font-size:14px;min-height:34px!important;padding:6px 10px!important}
+#app label{font-size:12px!important;color:#646c79}
+.shell~nav.tabs{background:#fff!important;border-top:1px solid #e1e4e9!important}
+.shell~nav.tabs button{color:#7a828f!important;font-size:10.5px!important;background:none!important;min-height:46px!important;padding:5px 0!important}
+.shell~nav.tabs button svg{width:19px;height:19px}
+.shell~nav.tabs button[aria-current=page]{color:#E8500A!important;font-weight:800;box-shadow:inset 0 2px 0 #E8500A}
+@media (min-width:900px){
+ .shell{max-width:none!important;width:auto!important;margin:0 0 0 210px!important;min-height:100vh;border:0!important}
+ .shell~nav.tabs{position:fixed!important;left:0!important;top:0!important;bottom:0!important;right:auto!important;width:210px!important;max-width:210px!important;transform:none!important;margin:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;border-top:0!important;border-right:1px solid #e1e4e9!important;padding:64px 8px 0!important;z-index:30}
+ .shell~nav.tabs button{flex:none!important;flex-direction:row!important;justify-content:flex-start!important;gap:10px!important;font-size:13.5px!important;padding:8px 12px!important;min-height:38px!important;border-radius:6px}
+ .shell~nav.tabs button[aria-current=page]{background:#fdf0e9!important;box-shadow:none}
+ .top #logo{left:-105px!important;transform:translate(-50%,-50%)!important;position:absolute!important}
+ #app{max-width:920px!important;margin:0 auto!important;padding-bottom:30px!important}
+}
+#app .stats{gap:8px;margin-bottom:8px}
+#app .stats div{background:#fff;color:#1c2129;border:1px solid #e1e4e9;border-radius:8px;padding:9px 12px}
+#app .stats span{color:#646c79;font-size:11.5px}
+#app .stats strong{color:#1c2129;font-size:22px}
+#app summary::after,#app summary.team::after{content:none!important}
+#app details>summary{border-radius:8px!important}
+@media (min-width:900px){
+ nav.tabs#nav button{flex-direction:row!important;justify-content:flex-start!important;align-items:center!important}
+ #app{width:100%!important;box-sizing:border-box}
+ .top #logo{left:-105px!important;top:25px!important}
+ #app:has(>button.team){display:grid!important;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+ #app:has(>button.team)>:not(button.team){grid-column:1/-1}
+ #app:has(>button.team)>h2{margin-bottom:0!important}
+ #app:has(>button.team)>button.team{border-radius:8px!important;margin:0!important}
+}
+#app .card button.team::after{content:none!important}
+#app .card>button.team{border:0!important;padding:2px 0!important;margin:0!important}
+@media (min-width:900px){
+ .top #logo{display:none!important}
+ nav.tabs#nav{padding-top:14px!important}
+ nav.tabs#nav::before{content:"";display:block;height:42px;margin:0 8px 18px;flex:none;background:url(logo-cabecera.png) left center/contain no-repeat;filter:invert(1) hue-rotate(180deg)}
+ nav.tabs#nav button{display:flex!important;flex-flow:row nowrap!important}
+}
+@media (min-width:900px){
+ nav.tabs#nav button{justify-content:flex-start!important;gap:10px!important;min-height:40px!important;text-align:left!important}
+ nav.tabs#nav button>*{flex:0 0 auto!important;margin:0!important;width:auto}
+ nav.tabs#nav button>svg{width:18px!important;height:18px!important}
+}
+#app .chip[aria-pressed=true],#app .seg button[aria-pressed=true]{background:#fdf0e9!important;border-color:#E8500A!important;color:#b93f06!important;font-weight:800}
+#app .card>summary{border:0!important;padding:0!important}
+#app details.card{padding:0!important;overflow:hidden}
+#app details.card>summary{padding:11px 12px!important;margin:0!important}
+#app details.card>:not(summary){margin-left:12px;margin-right:12px}
+#app .matrix th,#app .matrix td{padding:6px 2px!important;font-size:11.5px}
+#app .matrix{width:100%;table-layout:auto}
+.rolebar{display:flex;align-items:center;gap:6px}.rolebar .quien{flex:1;min-width:0}
+.rolebar .atajo{background:#fff;border:1px solid #cfd4dc;border-radius:6px;padding:5px 9px;font:700 11.5px DIN,sans-serif;color:#1c2129}.rolebar .atajo[aria-current]{border-color:#E8500A;color:#b93f06}
+#app h3.grp{font-size:12px!important;color:#646c79;margin:12px 2px 5px!important}
+#app .lista{display:flex;flex-direction:column;padding-top:1px}
+#app .lista>button.team{border-radius:0!important}
+#app .lista>button.team:first-child{border-radius:8px 8px 0 0!important}
+#app .lista>button.team:last-child{border-radius:0 0 8px 8px!important}
+#app .lista>button.team:only-child{border-radius:8px!important}
+#app .lista>button.team .punto,#app .lista>button.team .pill{margin-left:auto}
+#app .lista>button.team:has(.punto,.pill)::after{margin-left:6px}
+@media (min-width:900px){#app .lista{display:grid;grid-template-columns:1fr 1fr;gap:10px}#app .lista>button.team{border-radius:8px!important;margin:0!important}}
+</style>
 </head>
 <body>
 <div class="shell">
@@ -1000,7 +1088,10 @@ const inscVisible=id=>{if(S.role==='encargado')return ENC_T.includes(id)||NUEVOS
 const compScope=c=>c.kind==='insc'?inscVisible(c.torneo):inScope(c.team)||NUEVOS.some(t=>t.id===TEAMS[c.team]?.torneo);
 const pagosPend=()=>(S.comps||[]).filter(c=>c.estado==='rev'&&compScope(c)&&(S.role!=='encargado'||c.medio==='Efectivo')&&!(S.role==='dueno'&&c.kind==='insc'));
 const itemEco=()=>S.role==='encargado'?itemC('eco','💰 Deudas de equipos','Lo que debe cada equipo'):itemC('eco','💰 Economía de equipos','Lo que pagó y lo que debe cada equipo');
-const itemPagos=()=>itemC('pagos','🧾 Pagos a revisar',S.role==='encargado'?'Efectivo que mandan los delegados e historial':'Transferencias y efectivo que mandan los delegados',punto(pagosPend().length));
+const itemPagos=()=>S.role==='encargado'?itemC('pagos','💵 Cobrar en efectivo','Efectivo que mandan los delegados e historial',punto(pagosPend().length)):itemC('pagos','🧾 Comprobantes','Transferencias y efectivo para aprobar',punto(pagosPend().length));
+const grupo=(t,items)=>`<h3 class="grp">${t}</h3><div class="lista">${items}</div>`;
+const itemIr=(v,n,d,extra='',a='ir')=>`<button class="team" data-a="${a}" data-v="${v}"><div><strong>${n}</strong><small>${d}</small></div>${extra}</button>`;
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="ir"],[data-a="ircaja"],[data-a="accesos"]');if(!x)return;const{a,v}=x.dataset;go(()=>{S.err='';S.sel=false;S.ee=null;S.vc=null;S.fxm=null;S.corrId=null;if(a==='ir'){S.tab='armar';S.am=v;S.cs=''}else{S.tab='caja';S.cs=a==='accesos'?'roles':v}})});
 const fmtsVis=()=>SOCIOS[S.socio]?.f?[SOCIOS[S.socio].f]:['F11','F8','F5'];
 const conPlata=id=>S.cajas.some(c=>c.tId===id&&c.estado==='ok')||leerHC().some(h=>h.t===id);
 const tabT=()=>[...new Map(scopeT().concat(LT(),TORN().concat(NUEVOS).filter(t=>fmtsVis().includes(t.fmt)&&conPlata(t.id))).map(t=>[t.id,t])).values()];
@@ -1054,7 +1145,7 @@ function vEco(){
   const ids=t=>t.equipos.map((_,i)=>tid(t,i)),pago=k=>S.movs.filter(m=>m.team===k&&m.monto>0&&!m.traspaso).reduce((a,m)=>a+m.monto,0),sum=(L,f)=>L.reduce((a,k)=>a+f(k),0),all=T.flatMap(ids);
   const equipo=(k,t)=>{const d=debeE(k),s=saldo(k),ab=S.ecoE===k,L=S.movs.filter(m=>m.team===k);
     return`<button type="button" class="team" data-a="eco-e" data-v="${k}" aria-expanded="${ab}" style="margin:0 0 6px"><div style="flex:1"><strong>${esc(TEAMS[k].nombre)}</strong>${t||S.role!=='encargado'?`<small>${t?esc(t.nombre):''}${t&&S.role!=='encargado'?' · ':''}${S.role==='encargado'?'':'Pagó '+money(pago(k))}</small>`:''}</div><div class="amt${d?' neg':' pos'}">${d?'Debe '+money(d):s>0?'A favor '+money(s):'Al día ✅'}</div></button>${ab?(d?waDeuda(k):'')+(S.role==='encargado'?'':L.length?`<ul class="list" style="padding:0 6px 8px">${L.map(m=>`<li><div style="flex:1;min-width:0"><strong>${esc(m.concepto)}</strong><small>${esc(m.fecha||'')}${m.medio?' · '+esc(m.medio):''}</small></div><div class="amt ${m.monto>0?'pos':'neg'}">${smoney(m.monto)}</div>${m.manual&&S.role==='dueno'?`<button type="button" class="btn sec" data-a="deu-quitar" data-v="${m.id}" style="width:auto;margin-left:8px">Quitar</button>`:''}</li>`).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'):''}`};
-  return`${volverC('','Caja')}<h2>💰 ${S.role==='encargado'?'Deudas de equipos':'Economía de equipos'}</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats">${S.role==='encargado'?'':`<div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div>`}<div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
+  return`${volverC('','Economía')}<h2>💰 ${S.role==='encargado'?'Deudas de equipos':'Economía de equipos'}</h2><div class="chips" role="group" aria-label="Año">${Y.map(a=>`<button type="button" class="chip" data-a="eco-y" data-v="${a}" aria-pressed="${a===y}">${a}</button>`).join('')}</div>${otros.length?`<div class="alert bad">Además hay deudas de otros años: ${[...new Set(otros.map(x=>x.y))].map(a=>`${a}: ${money(otros.filter(x=>x.y===a).reduce((s,x)=>s+x.d,0))}`).join(' · ')}. No se borran.</div>`:''}<div class="stats">${S.role==='encargado'?'':`<div><span>Pagaron</span><strong>${money(sum(all,pago))}</strong></div>`}<div><span>Deben</span><strong>${money(sum(all,debeE))}</strong></div></div>
   <label for="eco-q">Buscar un equipo (también los que están al día)</label><input id="eco-q" type="search" autocomplete="off" placeholder="Nombre del equipo" value="${esc(S.ecoQ||'')}">${(()=>{const q=sinAc((S.ecoQ||'').trim()).toLowerCase();if(q.length<2)return'';const R=T.flatMap(t=>ids(t).map(k=>[k,t])).filter(([k])=>sinAc(TEAMS[k]?.nombre||'').toLowerCase().includes(q)).slice(0,10);
     return`<div style="margin:8px 0 4px">${R.length?R.map(([k,t])=>equipo(k,t)).join(''):`<p class="muted">No hay equipos con ese nombre en ${y}.</p>`}</div>`})()}
   ${deudaForm(TT)}
@@ -1087,7 +1178,7 @@ function rolebar(){
   if(S.role!=='dueno')return`<strong>${esc(USERS[S.user].n)} · ${esc(rolN(S.role))}</strong> · ${esc(T[S.role])}`;
   return`<strong>${esc(SOCIOS[S.socio].n)} · Dueño</strong> · ${esc(SOCIOS[S.socio].txt)}.`;
 }
-const defTab=r=>({jugador:'home',delegado:'home',veedor:'fixture',encargado:'fixture',dueno:'fin'})[r];
+const defTab=r=>({jugador:'home',delegado:'home',veedor:'fixture',encargado:'caja',dueno:'fin'})[r];
 
 /* ---------- piezas ---------- */
 const crest=(t,s=40)=>t.img?`<img src="${t.img}" alt="Escudo de ${esc(t.nombre)}" style="width:${s}px;height:${s}px;object-fit:contain;flex:none">`:`<svg width="${s}" height="${s}" viewBox="0 0 40 44" style="flex:none" role="img" aria-label="Escudo de ${esc(t.nombre)}"><path d="M3 3h34v22c0 9-8 14-17 17C11 39 3 34 3 25z" fill="${t.color}" stroke="${t.c2||'#d9a21b'}" stroke-width="2.5"/><path d="M3 11h34" stroke="${t.c2||'#fff'}" stroke-width="${t.c2?5:2}"/><text x="20" y="28" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">${esc(t.nombre.split(' ').filter(w=>w.length>2).slice(0,2).map(w=>w[0]).join(''))}</text></svg>`;
@@ -2000,7 +2091,7 @@ function vStaff(){
   ${nI?`<button type="button" class="team tn" data-a="ir-insc" style="margin-top:10px"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Están en Caja → Inscripciones</small></div><span class="punto">${nI}</span></button>`:''}
   <div class="stats" style="margin-top:12px"><div><span>Para revisar</span><strong>${P.length}</strong></div><div><span>Acreditado hoy</span><strong>${money(acred)}</strong></div></div>
   <p class="muted" style="margin-top:-4px">Deuda de los equipos: <strong style="color:var(--bad)">${money(deudaTot)}</strong>.${enc?'':' Antes de aprobar, fijate que la plata haya entrado en MP o el banco.'}</p>
-  ${P.length?'':'<div class="card"><strong>No hay comprobantes pendientes.</strong><p class="muted" style="margin-top:6px">Cambiá a Delegado y cargá uno para ver cómo llega acá.</p></div>'}
+  ${P.length?'':'<div class="card"><strong>No hay comprobantes pendientes.</strong></div>'}
   ${P.map(compCard).join('')}
   ${vHistComp()}`;
 }
@@ -2089,7 +2180,7 @@ function vPlanes(){
 document.addEventListener('submit',e=>{if(e.target.dataset.f!=='plan')return;e.preventDefault();const n=$('#pl-eq').value,desde=$('#pl-d').value;if(!n||!desde)return toast('Elegí el equipo y la fecha.');
   try{localStorage.setItem('planes',JSON.stringify({...leerPlanes(),[n]:{n:+$('#pl-n').value,desde}}))}catch(x){}quieto(()=>{});toast('Cuotas guardadas para '+n+'.')});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="plan-x"]');if(!x)return;const P=leerPlanes();delete P[x.dataset.v];try{localStorage.setItem('planes',JSON.stringify(P))}catch(y){}quieto(()=>{})});
-function vCaja(){if(S.cs==='eco')return vEco();if(S.cs==='val'&&S.role==='dueno')return vValores();if(S.cs==='cuotas')return vPlanes();if(S.cs==='pagos')return volverC('','Caja')+vStaff();return S.role==='dueno'?vCajaSoc():vCajaEnc()}
+function vCaja(){if(S.cs==='eco')return vEco();if(S.cs==='val'&&S.role==='dueno')return vValores();if(S.cs==='cuotas')return vPlanes();if(S.cs==='pagos')return volverC('','Economía')+vStaff();return S.role==='dueno'?vCajaSoc():vCajaEnc()}
 const itemC=(v,n,d,extra='')=>`<button class="team" data-a="cs" data-v="${v}"><div><strong>${n}</strong><small>${d}</small></div>${extra}</button>`;
 const volverC=(v,t)=>`<p><button class="link" data-a="cs" data-v="${v}">‹ ${t}</button></p>`;
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cs"],[data-a="go-tab"]');if(x)go(()=>{S.cs=x.dataset.a==='cs'?x.dataset.v:'';if(S.cs==='eco'){S.ecoF='1';S.ecoT=null;S.ecoE=null;S.ecoY=null}S.corrId=null;S.oerr='';S.nv=''})});
@@ -2098,8 +2189,8 @@ document.addEventListener('click',e=>{const x=e.target.closest('[data-a="cj-p"],
 function vCajaEnc(){
   const L=cajaVis(),d=S.draft;
   const cs=['pend','rev','ok'].includes(S.cs)?S.cs:'',de=k=>L.filter(c=>k==='pend'?c.estado==='pend'||c.estado==='corr':c.estado===k),N={pend:'Para cargar',rev:'En revisión',ok:'Aprobadas'};
-  if(!cs){const n=de('pend').length;return`<h2>Caja</h2>${itemEco()}${itemPagos()}<h3 style="margin:16px 0 0">Cajas de jornada</h3><p class="muted" style="margin:6px 0 12px">Acá aparecen las jornadas que te asignaron, para cerrar lo cobrado y los gastos.</p>${itemC('pend','📋 Para cargar',`${n} ${n===1?'jornada':'jornadas'}`,punto(n))}${itemC('rev','🕒 En revisión',`${de('rev').length} esperando a un socio`)}${itemC('ok','✅ Aprobadas',`${de('ok').length} cerradas`)}`}
-  return`${volverC('','Caja')}<h2>${N[cs]}</h2>
+  if(!cs){const n=de('pend').length;return`<h2>Economía</h2>${grupo('Cobros',itemPagos()+itemEco())}${grupo('Mis jornadas asignadas',`${itemC('pend','📋 Para cargar',`${n} ${n===1?'jornada':'jornadas'}`,punto(n))}${itemC('rev','🕒 En revisión',`${de('rev').length} esperando a un socio`)}${itemC('ok','✅ Aprobadas',`${de('ok').length} cerradas`)}`)}`}
+  return`${volverC('','Economía')}<h2>${N[cs]}</h2>
   ${de(cs).length?'':'<p class="muted">No hay jornadas acá.</p>'}
   ${de(cs).map(c=>{const t=torneo(c.tId),G=CAJA_G[t.fmt]||CAJA_G.F8;
    const cab=(ab,sub)=>`<button type="button" class="team tn degr" data-a="${ab?'caja-min':'caja-edit'}" data-v="${c.id}" aria-expanded="${ab}" style="margin:0 0 8px"><div style="flex:1"><strong>${esc(cajaTit(c))}</strong><small>${sub}</small></div><span aria-hidden="true">${ab?'▲':'▼'}</span></button>`;
@@ -2208,7 +2299,7 @@ const gDebeTot=c=>Object.keys(c.det||{}).reduce((a,k)=>a+gDebe(c,k),0);
 const ABIERTAS=new Set(),abierta=k=>` data-pl="${k}"${ABIERTAS.has(k)?' open':''}`;
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.pl;if(k)ABIERTAS[e.target.open?'add':'delete'](k)},true);
 function vValores(){
-  return`${volverC('','Caja')}<h2>Valores</h2><p class="muted" style="margin:6px 0 10px">Los usa la caja de jornada para calcular cuánto falta pagar. El encargado no ve estos valores.</p>
+  return`${volverC('','Economía')}<h2>Valores</h2><p class="muted" style="margin:6px 0 10px">Los usa la caja de jornada para calcular cuánto falta pagar. El encargado no ve estos valores.</p>
   ${['F8','F11','F5'].map(f=>`<details class="card"${abierta('val-'+f)}><summary>Fútbol ${f.slice(1)}</summary>${CAJA_G[f].filter(k=>gTipo(k)!=='monto').map((k,i)=>`<label for="va-${f}-${i}">${k} · ${gTipo(k)==='cancha'?'valor por cancha':'pago por hora'}</label><input id="va-${f}-${i}" data-va="${f}|${k}" inputmode="numeric" placeholder="$" value="${esc(S.vd?.[f+'|'+k]??(valorDe(f,k)||''))}">`).join('')}</details>`).join('')}
   <button type="button" class="btn" data-a="va-save">Guardar valores</button><p class="hint" id="va-msg" role="status">${S.vd?'Tenés cambios sin guardar.':S.vok?'Valores guardados ✓':''}</p>`;
 }
@@ -2272,10 +2363,10 @@ function vCajaSoc(){
   const fmtOpts=luc?[...fm,'Común']:fm;
   const ok=L.filter(c=>c.estado==='ok'),falta=L.filter(c=>c.estado==='pend'||c.estado==='corr'),cs=S.cs||'';
   const fila=c=>`<li style="flex-wrap:wrap"><div style="flex:1;min-width:0"><strong>${esc(cajaTit(c))}</strong><small>${c.estado==='pend'?(encDe(c.id)?'Falta que la cargue '+esc(encNombre(c.id)):'Sin encargado: elegilo en Fixture → Armado'):c.estado==='corr'?'Pediste corregir: '+esc(c.motivo):'Cobrado '+money(sumO(c.cob))+' · gastos '+money(sumO(c.gas)+trTot(c))}</small></div><div class="amt">${estPill(c.estado)}</div>${c.estado==='ok'&&S.role==='dueno'?saldar(c):''}</li>`;
-  if(!cs)return`${titOjo('Caja')}${itemEco()}${itemPagos()}${itemC('val','💲 Valores','Cancha y pago por hora de cada rol')}${itemC('jor','⚽ Cajas de jornada','Aprobadas y en revisión',rev.length?`<span class="pill rev">${rev.length} para revisar</span>`:'')}${itemC('mov','🔁 Movimientos de caja','Cargar ingresos, gastos y transferencias')}${itemC('roles','👥 Roles, staff y permisos','Cuentas para entrar, quién puede qué y el staff')}`;
+  if(!cs){const ni=inscPend().length+solEq().length;return`${titOjo('Economía')}${grupo('Cobros',itemPagos()+itemIr('insc','📝 Inscripciones','Aceptar, cuotas y aprobadas',punto(ni))+itemEco())}${grupo('Caja',itemC('jor','⚽ Cajas de jornada','Aprobadas y en revisión',rev.length?`<span class="pill rev">${rev.length} para revisar</span>`:'')+itemC('mov','🔁 Movimientos de caja','Cargar ingresos, gastos y transferencias')+itemC('val','💲 Valores','Cancha y pago por hora de cada rol'))}`}
   if(cs.startsWith('insc'))return vCajaInsc(cs);
-  if(cs==='roles')return volverC('','Caja')+vRoles()+(SOCIOS[S.socio]?.f?'':vCuentas())+vGente();
-  if(cs==='jor')return`${volverC('','Caja')}<h2>Cajas de jornada</h2>${itemC('rev','🕒 Jornadas en revisión',`${rev.length} para revisar · ${falta.length} sin enviar o a corregir`)}${itemC('ok','✅ Jornadas aprobadas',`${ok.length} ${ok.length===1?'aprobada':'aprobadas'}`)}`;
+  if(cs==='roles')return vRoles()+(SOCIOS[S.socio]?.f?'':vCuentas())+vGente();
+  if(cs==='jor')return`${volverC('','Economía')}<h2>Cajas de jornada</h2>${itemC('rev','🕒 Jornadas en revisión',`${rev.length} para revisar · ${falta.length} sin enviar o a corregir`)}${itemC('ok','✅ Jornadas aprobadas',`${ok.length} ${ok.length===1?'aprobada':'aprobadas'}`)}`;
   if(cs==='ok')return`${volverC('jor','Cajas de jornada')}<h2>Jornadas aprobadas</h2><section class="card">${ok.length?`<ul class="list">${ok.map(fila).join('')}</ul>`:'Todavía no hay jornadas aprobadas.'}</section>`;
   if(cs==='rev')return`${volverC('jor','Cajas de jornada')}<h2>Jornadas en revisión</h2>
   ${rev.length?'':'<div class="card"><strong>No hay cajas para revisar.</strong></div>'}
@@ -2296,7 +2387,7 @@ function vCajaSoc(){
      <div class="row"><button class="btn bad" type="submit">Pedir corrección</button><button class="btn sec" type="button" data-a="corr-x">Volver</button></div></form>`
    :`${S.conf===c.id?`<div role="alert" style="margin-bottom:8px"><strong>¿Estás seguro de que querés aprobar?</strong><p class="muted" style="margin:4px 0 0">La jornada pasa a los balances y no se puede deshacer.</p></div><div class="row"><button type="button" class="btn ok" data-a="caja-ok" data-v="${c.id}">Sí, aprobar</button><button type="button" class="btn sec" data-a="caja-no">No, volver</button></div>`:`<div class="row"><button class="btn ok" data-a="caja-conf" data-v="${c.id}">Aprobar</button><button class="btn bad" data-a="caja-corr" data-v="${c.id}">Corregir</button></div>`}`}</article>`}).join('')}
   ${falta.length?`<section class="card"><h3>Sin enviar o a corregir</h3><ul class="list">${falta.map(fila).join('')}</ul></section>`:''}`;
-  return`${volverC('','Caja')}<h2>Movimientos de caja</h2>
+  return`${volverC('','Economía')}<h2>Movimientos de caja</h2>
   <form class="card" data-f="otro"><h3>Cargar otro movimiento</h3><p class="muted" style="margin:6px 0 0">Lo que no es de la jornada: inscripciones, sponsors, gastos fijos, impuestos y lo que se pasan entre socios.</p>
    ${(()=>{const md=d['o2-mode']||'ingreso',ff=md==='transfer'?fm:fmtOpts,fx=ff.includes(d['o2-fmt'])?d['o2-fmt']:ff[0],ps=PERS(fx),q=ps.includes(d['o2-q'])?d['o2-q']:ps[0],tps=OTIPOS[md]||[],tp=tps.includes(d['o2-tipo'])?d['o2-tipo']:tps[0],md2=d['o2-medio']||'Efectivo';
      const ch=(k,arr,v,lab)=>`<span class="lb" style="display:block;font-weight:600;font-size:14px;margin:12px 0 0">${lab}</span><div class="chips" role="group" aria-label="${lab}">${arr.map(o=>`<button type="button" class="chip" data-a="o2" data-v="${k}|${o}" aria-pressed="${o===v}">${o}</button>`).join('')}</div>`;
@@ -3033,9 +3124,11 @@ function vHistComp(){
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="hc"]')){S.hc=!S.hc;render()}});
 function vArmar(){
   const m=MENU.find(x=>x[0]===S.am);
-  if(!m)return`<h2>Gestión</h2>${MENU.filter(x=>x[0]!=='fixture'&&(x[0]!=='insc'||S.role==='dueno'||S.role==='encargado')).map(([k,n,d])=>`<button class="team" data-a="am" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div>${k==='equipos'?punto(Object.keys(ESC).length):''}${k==='jugadores'?punto(PNOM.length+revN()):''}${k==='altas'?punto(solPase().length+BAJ.length):''}${k==='insc'&&S.role==='dueno'?punto(inscPend().length+solEq().length):''}</button>`).join('')}`;
+  if(!m){const it=k=>{const x=MENU.find(y=>y[0]===k),n=k==='equipos'?Object.keys(ESC).length:k==='jugadores'?PNOM.length+revN():k==='altas'?solPase().length+BAJ.length:0;return`<button class="team" data-a="am" data-v="${k}"><div><strong>${x[1]}</strong><small>${x[2]}</small></div>${punto(n)}</button>`};
+    return`<h2>Registro</h2>${grupo('La base',it('equipos')+it('jugadores')+it('altas'))}${grupo('Sanciones',it('impedidos'))}${grupo('Reglas',it('reglamento'))}`}
   const V={torneos:vArmarTorneos,equipos:vEquipos2,jugadores:vJugadores,fixture:vCruces,insc:vInscG,impedidos:vImped,altas:()=>avisosCard()+mercado()+vAltas(),revision:vStaff,reglamento:reglaUrl};
-  return`<p><button class="link" data-a="am" data-v="">‹ Menú</button></p>${S.am==='altas'?'<h2>Altas y bajas</h2>':''}${V[S.am]()}`;
+  const atras=S.am==='torneos'?'<button class="link" data-a="go-tab" data-v="fixture">‹ Torneos</button>':S.am==='insc'?'<button class="link" data-a="go-tab" data-v="caja">‹ Economía</button>':'<button class="link" data-a="am" data-v="">‹ Registro</button>';
+  return`<p>${atras}</p>${S.am==='altas'?'<h2>Altas y bajas</h2>':''}${V[S.am]()}`;
 }
 /* un solo reglamento oficial: se ve en Información */
 function reglaUrl(){let u='';try{u=JSON.parse(localStorage.getItem('reglamentoURL'))||''}catch(e){}
@@ -3392,7 +3485,7 @@ function vFin(){
   const RM=resMes(),comun=RM.pop().comun,R=RM.filter(r=>fm.includes(r.f));
   const refs=S.inscs.filter(x=>x.ref&&T.some(t=>t.id===x.torneo)),desc=refs.reduce((a,x)=>a+torneo(x.torneo).insc,0);
   const mano=S.cajas.filter(c=>c.estado!=='pend'&&T.some(t=>t.id===c.tId)&&c.cob&&c.cob['Efectivo']);
-  return`${titOjo('Tablero')}${S.comps.some(c=>c.nube&&c.estado==='rev')?`<button type="button" class="team tn" data-a="ir-pagos"><div style="flex:1"><strong>Pagos para revisar</strong><small>Los mandaron los delegados</small></div><span class="punto">${S.comps.filter(c=>c.nube&&c.estado==='rev').length}</span></button>`:''}${SOL.length?`<button type="button" class="team tn" data-a="ir-insc"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Llegaron desde la app</small></div><span class="punto">${SOL.length}</span></button>`:''}<p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos.</p>
+  return`${titOjo('Tablero')}${(()=>{const np=pagosPend().length,nc=cajaVis().filter(c=>c.estado==='rev').length,ni=inscPend().length+solEq().length;return grupo('Para revisar',itemIr('pagos','Comprobantes','Transferencias y efectivo',punto(np),'ircaja')+itemIr('jor','Cajas de jornada','Enviadas por el encargado',punto(nc),'ircaja')+itemIr('insc','Inscripciones','Equipos nuevos',punto(ni)))})()}${SOL.length?`<button type="button" class="team tn" data-a="ir-insc"><div style="flex:1"><strong>Inscripciones a aprobar</strong><small>Llegaron desde la app</small></div><span class="punto">${SOL.length}</span></button>`:''}<p class="muted" style="margin:6px 0 12px">Lo ven solo los socios, cada uno con sus formatos.</p>
   <div class="stats"><div><span>Cobrado (pagos aprobados)</span><strong>${money(sum('cob'))}</strong></div><div><span>Resultado</span><strong>${smoney(R.reduce((a,r)=>a+r.res,0))}</strong></div><div><span>Cajas para revisar</span><strong>${S.cajas.filter(c=>c.estado==='rev'&&T.some(t=>t.id===c.tId)).length}</strong></div></div>
   ${(()=>{const cob=sum('cob'),ing=R.reduce((a,r)=>a+r.ing,0),res=R.reduce((a,r)=>a+r.res,0),f=(n,v,x='')=>`<li${x}><div>${n}</div><div class="amt">${v}</div></li>`;
     return`<div class="card"><strong>Cómo se llega al resultado</strong><ul class="list">${f('Cobrado a los equipos',money(cob))}${ing-cob?f('Otros ingresos (sponsors y cargados a mano)','+ '+money(ing-cob)):''}${f('Gastos','− '+money(ing-res))}${f('<strong>Resultado</strong>','<strong>'+smoney(res)+'</strong>')}</ul></div>`})()}
@@ -3613,7 +3706,7 @@ function vCuentas(){
     ${CT.ed.err?`<div class="err">${esc(CT.ed.err)}</div>`:''}<div class="sp"></div><div class="row"><button class="btn" type="submit">${CT.ocupado?'Guardando…':'Guardar cambios'}</button><button class="btn sec" type="button" data-a="ce-no">Cancelar</button></div></form></li>`;
   return`<h2 style="margin-top:20px">Cuentas</h2><p class="muted" style="margin:6px 0 12px">Para entrar a Gestión. Cada persona entra con su propio Google y vos elegís qué rol le das.</p>
   ${pedidos}<section class="card"><h3>Sumar a alguien</h3><ol style="margin:8px 0 0;padding-left:20px"><li>Que abra Gestión y toque <strong>Entrar con Google</strong>.</li><li>Su pedido aparece acá arriba con su nombre y su mail.</li><li>Elegís el rol y tocás <strong>Aprobar</strong>.</li></ol>
-    <p class="hint">Encargado: arma, fixture, caja de sus jornadas y noticias. Veedor: solo los partidos de estos días, firma con QR y resultados. Socio: tablero, caja y movimientos de su modalidad.</p></section>
+    <p class="hint">Encargado: cobra el efectivo, rinde sus jornadas y maneja registro, torneos y noticias. Veedor: solo los partidos de estos días, firma con QR y resultados. Socio: tablero, caja y movimientos de su modalidad.</p></section>
   <details class="card"${abierta('cuentas')}><summary>Cuentas creadas${CT.lista?' · '+CT.lista.length:''}</summary>${CT.lista?`<ul class="list">${CT.lista.map(x=>CT.ed?.id===x.id?editar(x):`<li style="align-items:center"><div style="flex:1"><strong>${esc(x.usuario)}</strong><small>${N[x.rol]||esc(x.rol)}${x.modalidad?' '+esc(x.modalidad):''}${x.externa?(x.google?' · entra con Google':' · entra con su correo'):x.rol==='dueno'?'':' · usuario viejo: falta que entre con Google'}</small>${pasarA(x)}</div>${x.rol==='dueno'?'':`<button type="button" class="mini" style="flex:none" data-a="ce-abrir" data-v="${x.id}">Editar</button><button type="button" class="mini" style="flex:none" data-a="ct-quitar" data-v="${x.id}">Quitar</button>`}</li>`).join('')||'<li>Todavía no creaste ninguna.</li>'}</ul>`:'<p class="muted">Cargando…</p>'}</details>`;
 }
 document.addEventListener('click',async e=>{
@@ -3667,8 +3760,8 @@ function tabs(){
   if(S.orgOpen)return[];
   if(isStaff()&&S.org!=='lcap')return[];
   if(S.role==='veedor')return[['fixture','Fixture'],['faq','FAQ']];
-  if(S.role==='encargado')return[['armar','Gestión'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias']];
-  if(S.role==='dueno')return[['fin','Tablero'],['armar','Gestión'],['fixture','Fixture'],['caja','Caja'],['noticias','Noticias']];
+  if(S.role==='encargado')return[['caja','Economía'],['armar','Registro'],['fixture','Torneos']];
+  if(S.role==='dueno')return[['fin','Tablero'],['caja','Economía'],['armar','Registro'],['fixture','Torneos']];
   if(S.view!=='app')return[];
   return[['home','Inicio'],['qr','Mi QR'],['pagos','Pagos'],['torneo','Torneos'],['ficha','Mi ficha']];
 }
@@ -3715,7 +3808,7 @@ function render(){
   $('#logo').disabled=sin;
   $('#rolebar').style.display=sin?'none':'';
   if(sin){$('#app').innerHTML=vIngreso();$('#nav').hidden=true;return}
-  $('#rolebar').innerHTML=rolebar();
+  $('#rolebar').innerHTML=S.role==='veedor'||!isStaff()||S.org!=='lcap'?rolebar():`<span class="quien">${rolebar()}</span><button type="button" class="atajo" data-a="go-tab" data-v="noticias"${S.tab==='noticias'?' aria-current="page"':''}>Noticias</button>${S.role==='dueno'?`<button type="button" class="atajo" data-a="accesos"${S.tab==='caja'&&S.cs==='roles'?' aria-current="page"':''}>Accesos</button>`:''}`;
   let html;
   const V={cuentas:()=>{S.tab='caja';S.cs='roles';return vCaja()},fixture:vFixtureDueno,veedor:vVeedor,staff:vStaff,caja:vCaja,grilla:vGrilla,armar:vArmar,torneo:vTorneo,faq:vFaq,fin:vFin,roles:vRoles,noticias:vNoticias};
   if(S.orgOpen)html=vOrgs();
@@ -3734,8 +3827,8 @@ function render(){
   ICON.fixture=ICON.torneo;
   ICON.cuentas=ICON.roles;
   const T=tabs(),nav=$('#nav');nav.style.setProperty('--n',T.length);nav.hidden=!T.length;
-  const cur=S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
-  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length+PNOM.length+revN()+solPase().length+BAJ.length+(S.role==='dueno'?inscPend().length+solEq().length:0)):''}${k==='caja'&&(S.role==='dueno'||S.role==='encargado')?punto(pagosPend().length+(S.role==='dueno'?0:S.cajas.filter(c=>esMia(c)&&(c.estado==='pend'||c.estado==='corr')).length)):''}</button>`).join('');
+  const cur=S.tab==='armar'&&S.am==='torneos'?'fixture':S.tab==='armar'&&S.am==='insc'?'caja':S.tab==='noticias'||(S.tab==='caja'&&S.cs==='roles')?'':S.tab==='grilla'||S.tab==='staff'?'armar':S.tab;
+  nav.innerHTML=T.map(([k,l])=>`<button data-a="go-tab" data-v="${k}"${cur===k?' aria-current="page"':''}>${ICON[k]}${l}${k==='armar'?punto(Object.keys(ESC).length+PNOM.length+revN()+solPase().length+BAJ.length):''}${k==='caja'?punto(pagosPend().length+(S.role==='dueno'?inscPend().length+solEq().length:S.cajas.filter(c=>esMia(c)&&(c.estado==='pend'||c.estado==='corr')).length)):''}</button>`).join('');
   anotarListas();
   window.claude?.hot?.snapshot?.(()=>S);
 }
@@ -4174,8 +4267,9 @@ async function ytActualizar(){
   S.ytBusca=window.ytBuscando=false;render();
 }
 function vFixtureDueno(){
-  if(!S.fxm)return`<h2>Fixture</h2>${[['armado','🗓️ Armado de jornada','Crear la fecha y cargar los partidos'],['res','⚽ Carga de resultados','Planilla con QR, goles, tarjetas y figura']].map(([k,n,d])=>`<button class="team" data-a="vfx" data-v="${k}"><div><strong>${n}</strong><small>${d}</small></div></button>`).join('')}<button class="team" data-a="vyt"><div><strong>🎬 Actualizar links de partidos</strong><small>Busca en YouTube el video de cada partido</small></div></button>${S.ytAviso?`<p class="hint" role="status">${esc(S.ytAviso)}</p>`:''}`;
-  return`<p><button class="link" data-a="vfx" data-v="">‹ Fixture</button></p>${S.fxm==='armado'?vCruces():vPartidos()}`;
+  if(!S.fxm){const it=(a,v,n,d)=>`<button class="team" data-a="${a}" data-v="${v}"><div><strong>${n}</strong><small>${d}</small></div></button>`;
+    return`<h2>Torneos</h2>${grupo('Antes de la fecha',it('ir','torneos','🏆 Crear y editar torneos','En juego y terminados')+it('vfx','armado','🗓️ Armado de jornada','Partidos, horarios, canchas y encargado'))}${grupo('Después de jugar',it('vfx','res','⚽ Carga de resultados','Planilla con QR, goles, tarjetas y figura')+it('vyt','','🎬 Videos de partidos','Busca en YouTube el video de cada partido'))}${S.ytAviso?`<p class="hint" role="status">${esc(S.ytAviso)}</p>`:''}`}
+  return`<p><button class="link" data-a="vfx" data-v="">‹ Torneos</button></p>${S.fxm==='armado'?vCruces():vPartidos()}`;
 }
 /* número de camiseta del partido y foto sacada en la cancha */
 const eqEnPartido=(p,c)=>[c.home,c.away].find(k=>todos(k).includes(p));
