@@ -4483,7 +4483,10 @@ function cartelExp(p,t,r){
 const suspTxt=n=>n<0?'Suspendido · fechas a definir':'Suspendido · faltan '+n;
 /* todas las expulsiones guardadas, la más nueva primero */
 function expulsiones(){
-  return Object.entries(S.res||{}).flatMap(([id,r])=>{const c=r&&r.ok&&S.cruces.find(x=>x.id===id);if(!c||!TEAMS[c.home]||!TEAMS[c.away])return[];
+  /* primero se separan las planillas con expulsión (son poquísimas) y recién ahí se busca el partido: al revés traba la app */
+  const con=Object.entries(S.res||{}).filter(([,r])=>r&&r.ok&&r.exp&&Object.keys(r.exp).some(p=>/r/.test((r.t||{})[p]||'')));if(!con.length)return[];
+  const C=new Map(S.cruces.map(x=>[x.id,x]));
+  return con.flatMap(([id,r])=>{const c=C.get(id);if(!c||!TEAMS[c.home]||!TEAMS[c.away])return[];
     return Object.entries(r.t||{}).filter(([p,k])=>/r/.test(k)&&(r.exp||{})[p]).map(([p,k])=>({id,p,k,c,x:r.exp[p],t:ROSTER[c.home].includes(p)?c.home:c.away}))}).sort((a,b)=>(b.c.d+b.c.h).localeCompare(a.c.d+a.c.h));
 }
 const sinFechas=()=>expulsiones().filter(e=>(e.x.n??'')==='');
