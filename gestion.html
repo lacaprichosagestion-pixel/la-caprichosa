@@ -508,7 +508,7 @@ window.accionJugador=async(fn,datos)=>{
   try{
     const r=await fetch(URL_BASE+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CLAVE,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(datos)});
     if(!r.ok)throw(await r.json().catch(()=>({}))).message||'';
-    localStorage.removeItem('nubeUlt');localStorage.removeItem('nubeVer');
+    /* no se borra la copia: la base marca la hora de lo que cambió y al recargar se baja solo eso (antes se bajaba todo de nuevo) */
   }catch(e){choque=false;throw e}
 };
 window.importarPlanteles=async filas=>{
