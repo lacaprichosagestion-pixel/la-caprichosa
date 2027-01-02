@@ -1615,7 +1615,7 @@ function terminado(t){
 }
 let avDel=false;
 const avisosDelCard=()=>{const on=localStorage.getItem('avisosAB')==='1';
-  return`<section class="card"><strong>🔔 Avisos de altas y bajas</strong><p class="muted" style="margin:6px 0 8px">Te avisamos cada vez que alguien entra o sale de tu plantel.</p>${on?`<p style="margin:0 0 8px">✅ Este celular recibe los avisos.</p><button type="button" class="btn sec" data-a="avdel" data-v="no">Dejar de recibirlos</button>`:`<button type="button" class="btn" data-a="avdel" data-v="si">${avDel?'Activando…':'Avisarme en este celular'}</button>`}</section>`};
+  return`<section class="card"><strong>🔔 Avisos para el delegado</strong><p class="muted" style="margin:6px 0 8px">Te avisamos cuando hay que confirmar un partido y cada vez que alguien entra o sale de tu plantel.</p>${on?`<p style="margin:0 0 8px">✅ Este celular recibe los avisos.</p><button type="button" class="btn sec" data-a="avdel" data-v="no">Dejar de recibirlos</button>`:`<button type="button" class="btn" data-a="avdel" data-v="si">${avDel?'Activando…':'Avisarme en este celular'}</button>`}</section>`};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="avdel"]');if(!b||avDel)return;const si=b.dataset.v==='si';
   avDel=true;render();let r='error';try{r=await window.CUENTA.avisoPersona(!si)}catch(x){}avDel=false;
   if(r==='ok'){localStorage.setItem('avisosAB',si?'1':'');toast(si?'Listo: te va a llegar un aviso de prueba.':'Ya no te llegan esos avisos.')}
@@ -1648,7 +1648,10 @@ window.ponerNoticias=L=>{S.news=L;redibujar();setTimeout(puntito,0)};
 const noticiaVigente=n=>!n.ts||Date.now()-n.ts<4*864e5;
 /* quién publicó: foto (o inicial) y nombre, como en una red social */
 const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours(0,0,0,0)-new Date(n.ts).setHours(0,0,0,0))/864e5);return d<=0?'Hoy':d===1?'Ayer':'Hace '+d+' días'};
-const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
+/* todas las noticias salen con la cuenta de la liga: mismo nombre y misma foto; quien la subió puede firmar con su nombre */
+const LIGA={n:'Torneos La Caprichosa',f:'https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/my6dkv30-uuupmi.jpg'};
+const fotoLiga=()=>`<img class="post-foto" src="${LIGA.f}" alt="" onerror="this.onerror=null;this.src='icono-192.png'">`;
+const postCab=n=>{const a=n.a||{},q=a.p||(a.n&&a.n!==LIGA.n?a.n:'');return`<div class="post-cab">${fotoLiga()}<div><strong>${LIGA.n}</strong><small>${esc(haceCuanto(n))}${q?' · por '+esc(q):''}</small></div></div>`};
 /* jornadas avisadas de los torneos favoritos: entran como una noticia más, solo para quien los sigue */
 function jornadasAvisadas(){
   const XC=fixC(),G=XC.v;
@@ -1656,7 +1659,13 @@ function jornadasAvisadas(){
   const mios=new Set(favoritos().flatMap(grupoCopa));
   return G.f.filter(f=>f.aviso&&!f.oculta&&mios.has(f.t)&&XC.cf.has(f.id)).map(f=>({id:'jornada-'+f.id+'-'+f.aviso,ts:f.aviso,t:'📅 Jornada cargada',c:`Ya está ${f.n} de ${(torneo(f.t)||{}).nombre||'tu torneo'}. Mirá día, hora y cancha.`}));
 }
-const noticias=()=>{const J=jornadasAvisadas().filter(noticiaVigente).sort((a,b)=>b.ts-a.ts),L=(S.news||[]).filter(noticiaVigente);
+/* aviso de la organización al delegado: le pide confirmar el partido de su equipo */
+function avisosDelegado(){
+  const XC=fixC(),G=XC.v;if(!G||!G.f||S.role!=='delegado')return[];
+  return G.f.filter(f=>f.avd&&!f.oculta).flatMap(f=>Object.entries(f.avd).filter(([id,a])=>a?.t&&TEAMS[id]&&S.dels[id]===JUGADOR.id).map(([id,a])=>{
+    const C=(G.c||[]).filter(c=>c.f===f.id&&(c.home===id||c.away===id));if(!C.length)return null;
+    return{id:'deleg-'+f.id+'-'+id+'-'+a.t,ts:a.t,t:'📣 Confirmá tu partido',c:C.map(c=>{const[y,m,d]=String(c.d||f.d).split('-');return`${TEAMS[c.home]?.nombre||''} vs ${TEAMS[c.away]?.nombre||''}: ${d}/${m} a las ${c.h||f.h}, ${c.c||'cancha a confirmar'}.`}).join('\n')+'\nEntrá a Equipo y tocá Confirmar fecha.'}}).filter(Boolean))}
+const noticias=()=>{const J=jornadasAvisadas().concat(avisosDelegado()).filter(noticiaVigente).sort((a,b)=>b.ts-a.ts),L=(S.news||[]).filter(noticiaVigente);
   J.reverse().forEach(j=>{const i=L.findIndex(n=>!n.ts||n.ts<j.ts);L.splice(i<0?L.length:i,0,j)});return L};
 const noticiasHTML=()=>`<h2 data-noticias>Noticias</h2>${noticias().length?noticias().map(n=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}</article>`).join(''):'<p class="muted">Todavía no hay noticias.</p>'}`;
 function vHome(){return noticiasHTML()}

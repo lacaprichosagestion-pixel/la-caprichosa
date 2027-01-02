@@ -3374,20 +3374,41 @@ const partidosDe=tId=>S.cruces.filter(c=>c.t===tId).map(c=>{const r=S.res[c.id],
 const esCopa=id=>(torneo(id)||{}).tipo==='Copa de liga';
 const idPed=p=>(p.torneo&&Object.keys(TEAMS).find(k=>TEAMS[k].torneo===p.torneo&&TEAMS[k].nombre===p.nombre))||baseDe(p.nombre);
 const baseDe=nom=>TORNEOS.flatMap(t=>t.equipos.map((_,i)=>tid(t,i))).find(id=>TEAMS[id].nombre===nom);
+/* aviso a los delegados de la última fecha: a todos juntos o a uno solo. Llega al celular y queda en la app del delegado */
+let avisandoDel=false;
+function avisoDel(t,f,C,del,conf){
+  if(!C.length)return'<section class="card"><h3>Aviso a delegados</h3><p class="muted">Cargá la fecha y sus partidos para poder avisar.</p></section>';
+  const L=C.flatMap(c=>[c.home,c.away].map(id=>({c,id,a:f.avd?.[id],ok:conf(c,TEAMS[id].nombre),sd:!leerEq()[TEAMS[id].nombre]?.del}))),hay=L.some(x=>x.a?.t),sin=L.filter(x=>x.sd).length;
+  return`<section class="card"><h3>Aviso a delegados</h3><p class="muted">${esc(f.n)} · ${fdia(f.d)}</p>
+  <button type="button" class="btn" data-a="avtodos" data-v="${f.id}"${avisandoDel?' disabled':''}>${avisandoDel?'Avisando…':hay?'📣 Volver a avisar a todos':'📣 Avisar a todos los delegados'}</button>
+  <ul class="list">${L.map(({c,id,a,ok,sd})=>`<li style="align-items:center"><div style="flex:1;min-width:0"><strong>${esc(del(TEAMS[id]))}</strong><small>${esc(TEAMS[id].nombre)} · ${c.h} · ${esc(c.c||'cancha a definir')}</small>${!ok&&a?.t?`<small>${a.n?'🔔 Le llegó al celular':'📱 Lo ve en la app: todavía no activó los avisos en su celular'}</small>`:''}</div>${ok?`<span class="pill ok">Confirmó ${fshort(new Date(ok.creado))}</span>`:sd?'<span class="pill rev">No se le puede avisar</span>':a?.t?`<span class="pill ok">Avisado ${fshort(new Date(a.t))}</span>`:`<button type="button" class="link" data-a="avuno" data-v="${f.id}" data-id="${id}"${avisandoDel?' disabled':''}>Avisar</button>`}</li>`).join('')}</ul>
+  <p class="hint">${sin?`${sin===1?'Hay un equipo':'Hay '+sin+' equipos'} sin delegado: cargalo para poder avisarle. `:''}El aviso le aparece al delegado en la app, con día, hora y cancha. Al celular le llega si tocó «Avisarme en este celular» en Equipo.</p></section>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="avtodos"],[data-a="avuno"]');if(!b||avisandoDel)return;const f=S.fechas.find(y=>y.id===b.dataset.v),uno=b.dataset.a==='avuno'?b.dataset.id:'';if(!f)return;
+  if(f.oculta){toast('Primero mostrá la fecha: los delegados todavía no la ven.');return}
+  if(!window.NUBE?.hay()){toast('Entrá con tu usuario para mandar avisos.');return}
+  if(!uno&&!confirm(`¿Avisar a todos los delegados de ${f.n}? Les pide que confirmen su partido.`))return;
+  avisandoDel=true;quieto(()=>{});let m='';
+  try{const r=await fetch(NUBE.url+'/functions/v1/avisos-delegados',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({fecha:f.id,...(uno?{equipos:[uno]}:{})})}),j=await r.json();
+    if(j.ok){const x=S.fechas.find(y=>y.id===f.id),V=Object.values(j.equipos),cel=V.filter(v=>v.celulares).length,con=V.filter(v=>v.delegado).length,sin=V.length-con;
+      if(x){x.avd={...x.avd};Object.entries(j.equipos).forEach(([id,v])=>{if(v.reciente)return;x.avd[id]=v.delegado?{t:Date.now(),n:v.celulares}:{sin:1}});guardar()}
+      m=V.every(v=>v.reciente)&&V.length?'Ya se avisó recién. Esperá un par de minutos.':!con?(uno?'Ese equipo todavía no tiene delegado.':'Ningún equipo tiene delegado todavía.'):uno?(cel?'Aviso enviado a su celular.':'Aviso enviado: lo ve cuando entra a la app.'):`Avisados: ${con}${cel?` (${cel} en el celular)`:''}.${sin?` Sin delegado: ${sin}.`:''}`}
+    else m=j.error==='sin_fecha'?'La fecha todavía se está guardando. Probá en unos segundos.':j.error==='permiso'?'Tu cuenta no puede mandar avisos.':'No se pudo mandar el aviso.'}
+  catch(x){m='No se pudo mandar el aviso. Revisá la conexión.'}
+  avisandoDel=false;quieto(()=>{});toast(m)});
 function vGrillaFx(t){
-  const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]),del=e=>{const q=leerEq()[e.nombre];if(q?.del&&q.pl?.[q.del])return q.pl[q.del].nombre;const b=baseDe(e.nombre),p=b&&S.dels[b];return p?PL[p].nombre:'sin delegado cargado'};
+  const eq=t.equipos.map((_,i)=>TEAMS[tid(t,i)]),del=e=>{const q=leerEq()[e.nombre];if(q?.del&&q.pl?.[q.del])return q.pl[q.del].nombre;if(window.NUBE?.hay())return'Sin delegado todavía';const b=baseDe(e.nombre),p=b&&S.dels[b];return p?PL[p].nombre:'sin delegado cargado'};
   const F=S.fechas.filter(f=>f.t===t.id),ult=F[F.length-1],C=ult?S.cruces.filter(c=>c.f===ult.id):[];
   const filas=eq.map(e=>({e,p:NPED.filter(p=>p.equipo===e.nombre&&p.torneo===t.id&&Date.now()-new Date(p.creado)<8*864e5).pop()||S.pedidos.filter(p=>TEAMS[p.team]&&TEAMS[p.team].nombre===e.nombre&&(!p.torneo||p.torneo===t.id)).pop()}));
   const conf=(c,n)=>NCONF.find(r=>r.equipo===n&&r.torneo===t.id&&r.cruce===`${c.id}|${c.d||''}|${c.h||''}`);
   const con=filas.filter(x=>x.p),sin=filas.filter(x=>!x.p);
   return`<p><button class="link" data-a="gxno">‹ ${esc(t.nombre)}</button></p><h2>Grilla y avisos</h2>
   <section class="card"><h3>Pidieron horario (${con.length})</h3><ul class="list">${con.map(({e,p})=>`<li>${crest(e,28)}<div><strong>${esc(e.nombre)}</strong><small>Delegado: ${esc(del(e))}</small><small>${p.tipo==='no'?'No pueden':'Prefieren'} a las ${esc(p.horas.join(' o las '))}${p.motivo?' · '+esc(p.motivo):''}</small></div></li>`).join('')||'<li>Ningún delegado pidió horario.</li>'}</ul>${sin.length?`<p class="hint">Sin pedido: ${esc(sin.map(x=>x.e.nombre).join(', '))}.</p>`:''}</section>
-  <section class="card"><h3>Aviso a delegados</h3>${C.length?`<p class="muted">${esc(ult.n)} · ${fdia(ult.d)}</p><ul class="list">${C.flatMap(c=>[c.home,c.away].map(id=>{const k=c.id+id,h=S.avisados[k];return`<li style="align-items:center"><div><strong>${esc(del(TEAMS[id]))}</strong><small>${esc(TEAMS[id].nombre)} · ${c.h} · ${esc(c.c||'cancha a definir')}</small></div>${conf(c,TEAMS[id].nombre)?`<span class="pill ok">Confirmó ${fshort(new Date(conf(c,TEAMS[id].nombre).creado))}</span>`:h?'<span class="pill ok">Avisado</span>':`<button class="link" data-a="gxav" data-v="${k}">Avisar</button>`}</li>`})).join('')}</ul><p class="hint">El envío está simulado en el prototipo.</p>`:'<p class="muted">Cargá la fecha y sus partidos para poder avisar.</p>'}</section>`;
+  ${avisoDel(t,ult,C,del,conf)}`;
 }
 document.addEventListener('click',e=>{
   const x=e.target.closest('[data-a^="gx"],[data-a="vunsel"],[data-a="vfx"],[data-a="go-tab"]');if(!x)return;
   const{a,v}=x.dataset;
-  go(()=>{S.gx=a==='gxsi'||a==='gxav';if(a==='gxav'){S.avisados[v]=true}});
+  go(()=>{S.gx=a==='gxsi'});
 });
 /* cuántas veces se pueden cruzar dos equipos: con ida y vuelta, dos (en las copas, solo en la fase de grupos) */
 const vecesDe=(tId,fase)=>(torneo(tId)||{}).iv&&(!esCopa(tId)||fase==='g')?2:1;
@@ -4399,33 +4420,14 @@ async function subirFoto(blob){
 const fotosDe=n=>(n.i||[]).filter(u=>window.NUBE&&String(u).startsWith(NUBE.url+'/storage/v1/object/public/noticias/'));
 /* quién publicó: foto (o inicial) y nombre, como en una red social */
 const haceCuanto=n=>{if(!n.ts)return n.f;const d=Math.round((new Date().setHours(0,0,0,0)-new Date(n.ts).setHours(0,0,0,0))/864e5);return d<=0?'Hoy':d===1?'Ayer':'Hace '+d+' días'};
-const postCab=n=>{const a=n.a||{},nom=a.n||'La Caprichosa',f=a.f&&fotosDe({i:[a.f]})[0];return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(nom.trim().charAt(0).toUpperCase())}</span>`}<div><strong>${esc(nom)}</strong><small>${esc(haceCuanto(n))}</small></div></div>`};
-/* el nombre y la foto de cada cuenta del staff se guardan en su usuario */
-let AUTOR=null,pidiendoAutor=false;
-async function cargarAutor(){
-  const clave='autor_'+(window.NUBE?.yo?.()||'');
-  if(!AUTOR){try{const g=JSON.parse(localStorage.getItem(clave));if(g?.n)AUTOR=g}catch(e){}}
-  if(AUTOR||pidiendoAutor||!window.NUBE?.hay())return;pidiendoAutor=true;
-  try{const r=await fetch(NUBE.url+'/auth/v1/user',{headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token()}});if(r.ok){const m=(await r.json()).user_metadata||{};AUTOR={n:m.autor_n||'',f:m.autor_f||''};localStorage.setItem(clave,JSON.stringify(AUTOR));quieto(()=>{})}}catch(e){}
-  pidiendoAutor=false;
-}
-async function guardarAutor(a){
-  if(!window.NUBE?.hay())return;
-  const r=await fetch(NUBE.url+'/auth/v1/user',{method:'PUT',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:JSON.stringify({data:{autor_n:a.n,autor_f:a.f}})});if(!r.ok)throw 0;
-  try{localStorage.setItem('autor_'+NUBE.yo(),JSON.stringify(a))}catch(e){}
-}
-function autorHTML(){
-  cargarAutor();const a=AUTOR||{n:'',f:''},f=a.f&&fotosDe({i:[a.f]})[0],nom=S.draft.an??a.n;
-  if(a.n&&!S.anEd)return`<div class="post-cab">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:`<span class="post-foto" aria-hidden="true">${esc(a.n.charAt(0).toUpperCase())}</span>`}<div style="flex:1"><strong>${esc(a.n)}</strong><small>✓ Guardado: publicás siempre así</small></div><button type="button" class="link" data-a="an-cambiar">Cambiar</button><input type="hidden" id="an" value="${esc(a.n)}"></div>`;
-  return`<div class="post-cab"><label for="a-img" style="margin:0;cursor:pointer" aria-label="Cambiar mi foto">${f?`<img class="post-foto" src="${esc(f)}" alt="">`:'<span class="post-foto" aria-hidden="true">📷</span>'}</label><input id="a-img" type="file" accept="image/*" hidden><div style="flex:1"><input id="an" maxlength="30" placeholder="Tu nombre" aria-label="Tu nombre" value="${esc(nom)}" style="margin:0"><small>Así aparece quien publica. Tocá el círculo para poner tu foto.</small></div></div>`;
-}
+/* todas las noticias salen con la cuenta de la liga: mismo nombre y misma foto; quien la subió puede firmar con su nombre */
+const LIGA={n:'Torneos La Caprichosa',f:'https://xkgcvuidcfdhopidakdz.supabase.co/storage/v1/object/public/noticias/my6dkv30-uuupmi.jpg'};
+const fotoLiga=()=>`<img class="post-foto" src="${LIGA.f}" alt="" onerror="this.onerror=null;this.src='icono-192.png'">`;
+const postCab=n=>{const a=n.a||{},q=a.p||(a.n&&a.n!==LIGA.n?a.n:'');return`<div class="post-cab">${fotoLiga()}<div><strong>${LIGA.n}</strong><small>${esc(haceCuanto(n))}${q?' · por '+esc(q):''}</small></div></div>`};
+const claveFirma=()=>'firmaNot_'+(window.NUBE?.yo?.()||'');
+const miFirma=()=>{try{return localStorage.getItem(claveFirma())||''}catch(e){return''}};
+const autorHTML=()=>`<div class="post-cab">${fotoLiga()}<div style="flex:1"><strong>${LIGA.n}</strong><small>Todas las noticias salen con esta cuenta</small></div></div><label for="an">Tu nombre (opcional)</label><input id="an" maxlength="30" placeholder="Para que sepan quién la subió" value="${esc(S.draft.an??miFirma())}">`;
 document.addEventListener('input',e=>{if(e.target.id==='an')S.draft.an=e.target.value});
-document.addEventListener('click',e=>{if(e.target.closest('[data-a="an-cambiar"]'))quieto(()=>{S.anEd=true})});
-document.addEventListener('change',async e=>{
-  if(e.target.id!=='a-img'||!e.target.files[0])return;
-  try{const x=await achicar(e.target.files[0]),u=await subirFoto(x.blob),a={n:(S.draft.an??AUTOR?.n??'').trim(),f:u};await guardarAutor(a);AUTOR=a;quieto(()=>{});toast('Foto guardada.')}
-  catch(z){toast('No se pudo guardar la foto. Probá de nuevo.')}
-});
 const noticiaCard=(n,pie)=>`<article class="card">${postCab(n)}<h3>${esc(n.t)}</h3>${n.c?`<p style="margin:6px 0;white-space:pre-wrap">${esc(n.c)}</p>`:''}${fotosDe(n).map(u=>`<img src="${esc(u)}" alt="" loading="lazy" style="display:block;width:100%;border-radius:12px;margin-top:8px">`).join('')}${pie}</article>`;
 document.addEventListener('change',async e=>{
   if(e.target.id!=='n-img')return;const L=[...e.target.files];
@@ -4444,13 +4446,12 @@ document.addEventListener('submit',async e=>{
   const t=$('#nt').value.trim(),c=$('#nc').value.trim();
   if(!t||(!c&&!FOTOS.length)){toast('Poné un título y un texto o una foto.');return}
   if(FOTOS.length&&!window.NUBE?.hay()){toast('Entrá con tu usuario para subir fotos.');return}
-  const an=($('#an')?.value||'').trim();if(!an){toast('Poné tu nombre para publicar.');return}
+  const an=($('#an')?.value||'').trim();try{localStorage.setItem(claveFirma(),an)}catch(x){}
   publicando=true;quieto(()=>{});
   try{
-    const a={n:an,f:AUTOR?.f||''};if(an!==AUTOR?.n){await guardarAutor(a);AUTOR=a}
     const i=[];for(const f of FOTOS)i.push(await subirFoto(f.blob));
-    delete S.draft.nt;delete S.draft.nc;delete S.draft.an;S.anEd=false;FOTOS=[];publicando=false;
-    go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,a:{n:a.n,...(a.f?{f:a.f}:{})},f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
+    delete S.draft.nt;delete S.draft.nc;delete S.draft.an;FOTOS=[];publicando=false;
+    go(()=>{S.news=S.news.filter(noticiaVigente);S.news.unshift({t,c,a:{...LIGA,...(an?{p:an}:{})},f:fshort(today),ts:Date.now(),...(i.length?{i}:{})})});toast('Publicada. A los jugadores les aparece sola.');
   }catch(x){publicando=false;quieto(()=>{});toast('No se pudo publicar. Revisá la conexión y tocá Publicar de nuevo.')}
 });
 document.addEventListener('click',e=>{
