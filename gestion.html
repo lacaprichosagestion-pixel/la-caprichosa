@@ -519,10 +519,14 @@ window.importarPlanteles=async filas=>{
 /* trae lo que cambió en los planteles sin recargar la pantalla; si cambió otra cosa, recarga como siempre */
 let enSitio=false;
 window.refrescarPlanteles=async()=>{
-  for(let i=0;i<100&&ocupado;i++)await new Promise(r=>setTimeout(r,100));
-  choque=false;listo=false;enSitio=true;
+  for(let i=0;i<100&&ocupado;i++)await new Promise(r=>setTimeout(r,50));
+  choque=false;
+  /* lo normal: bajar solo el equipo que cambió. Si este celular tenía algo sin subir, se compara todo como siempre */
+  if(listo&&await traer('equipos')){window.repintarPlanteles();return}
+  listo=false;enSitio=true;
   try{await sincronizar()}finally{enSitio=false}
 };
+window.soltarNube=()=>{choque=false};
 async function sincronizar(){
   if(!ses||ocupado||choque)return;ocupado=true;
   try{
@@ -1886,18 +1890,26 @@ function movimientosCard(){
   const fila=m=>`<li><div><strong>${m.tipo==='alta'?'➕':'➖'} ${esc(m.nombre||m.lc||'—')}</strong><small>${m.tipo==='alta'?(m.origen==='equipo_nuevo'?'Anotó el equipo':'Entró a'):'Salió de'} <strong>${esc(m.equipo)}</strong>${m.lc?' · '+esc(m.lc):''}<br>${m.origen==='invitacion'?esc(m.quien):'Aprobó '+esc(m.quien||'—')} · ${hora(m)}</small></div><div class="amt"><span class="pill ${m.tipo==='alta'?'ok':'rech'}">${m.tipo==='alta'?'Alta':'Baja'}</span></div></li>`;
   return`<section class="card"><h3>Movimientos de los últimos 5 días</h3><p class="muted" style="margin:0 0 6px">Altas y bajas aprobadas por el dueño, el encargado o el delegado. Lo que tiene más de 5 días sale de la lista solo.</p>${MOVS.length?D.map(d=>`<p style="margin:12px 0 2px;font-weight:700">${d[0].toUpperCase()+d.slice(1)}</p><ul class="list">${MOVS.filter(m=>dia(m)===d).map(fila).join('')}</ul>`).join(''):(listasOk?'<p class="muted" style="margin:0">No hubo movimientos en los últimos 5 días.</p>':'<p class="muted" style="margin:0">Cargando…</p>')}</section>`;
 }
-let desOcupado=false;
-/* la salida la resuelve la base: aprobada, el jugador sale del plantel al instante */
-document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-a="des-si"],[data-a="des-no"]');if(!b||desOcupado)return;
-  const r=BAJ.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='des-si';if(!r)return;
-  desOcupado=true;
-  try{
-    await window.accionJugador('resolver_desvinculo',{p_id:r.id,p_ok:si});
-    BAJ=BAJ.filter(x=>x.id!==r.id);toast(si?'Salida aprobada: ya no está en el plantel.':'Rechazada');render();
-    await window.refrescarPlanteles();desOcupado=false;render();traerSolicitudes();
-  }catch(x){desOcupado=false;toast(x==='resuelto'?'Ese pedido ya estaba resuelto.':'No se pudo. Revisá la conexión.');if(x==='resuelto'){BAJ=BAJ.filter(y=>y.id!==r.id);render()}}
+/* las salidas se resuelven al instante en la pantalla y se mandan atrás, en orden: se pueden aprobar varias seguidas.
+   Si alguna falla, vuelve a la lista */
+const COLA_DES=[],DES_YA=new Set();let desAndando=false;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a="des-si"],[data-a="des-no"]');if(!b)return;
+  const r=BAJ.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='des-si';if(!r||DES_YA.has(r.id))return;
+  const y=window.scrollY;DES_YA.add(r.id);COLA_DES.push({r,si});BAJ=BAJ.filter(x=>x.id!==r.id);render();window.scrollTo(0,y);
+  toast(si?'Salida aprobada: ya no está en el plantel.':'Rechazada');mandarSalidas();
 });
+async function mandarSalidas(){
+  if(desAndando)return;desAndando=true;let planteles=false;
+  try{
+    while(COLA_DES.length){const{r,si}=COLA_DES.shift();
+      try{await window.accionJugador('resolver_desvinculo',{p_id:r.id,p_ok:si});planteles=planteles||si}
+      catch(x){if(x==='resuelto'){toast('Ese pedido ya estaba resuelto.');planteles=true}
+        else{DES_YA.delete(r.id);if(!BAJ.some(z=>z.id===r.id))BAJ=[r,...BAJ];render();toast('No se guardó la baja de '+(r.nombre||'ese jugador')+'. Revisá la conexión y probá de nuevo.')}}}
+    if(planteles)await window.refrescarPlanteles();else window.soltarNube();
+  }catch(e){window.soltarNube()}
+  desAndando=false;if(COLA_DES.length)return mandarSalidas();traerSolicitudes();
+}
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nv"]');if(x)go(()=>{S.nv=x.dataset.v})});
 function solCard(){
   return`<section class="card"><h3>Equipos nuevos desde la app${solEq().length?' · '+solEq().length:''}</h3>${solEq().length?`<ul class="list">${solEq().map(r=>{const p=PERF[r.user_id]||{};
@@ -1950,12 +1962,12 @@ async function traerSolicitudes(){
   if(!window.NUBE?.hay()||!window.NUBE.lista())return;
   try{
     if(!ordenado){const B=await(await NUBE.api('equipos?select=nombre&order=id')).json();ordenarEquipos(B.map(x=>x.nombre));ordenado=true}
-    const L=await(await NUBE.api('solicitudes?select=*&estado=eq.pendiente&order=id')).json();
-    const D=await(await NUBE.api('desvinculos?select=*&estado=eq.pendiente&order=id')).json(),Q=Object.fromEntries((await(await NUBE.api('rpc/posiciones')).json()).map(x=>[x.lc,x.posicion]));
-    const desde=new Date(Date.now()-5*864e5).toISOString();
-    const M=await(await NUBE.api('movimientos?select=*&order=creado.desc&creado=gte.'+encodeURIComponent(desde))).json().catch(()=>MOVS);
-    const primera=!listasOk;listasOk=true;
-    const NN=S.role==='dueno'||S.role==='encargado'?await(await NUBE.api('cambios_nombre?select=id,user_id,nombre,creado&estado=eq.pendiente&order=id')).json().catch(()=>PNOM):[];
+    /* todo junto, para que un pedido aparezca enseguida */
+    const desde=new Date(Date.now()-5*864e5).toISOString(),lista=async q=>(await NUBE.api(q)).json();
+    const[L,D0,QL,M,NN]=await Promise.all([lista('solicitudes?select=*&estado=eq.pendiente&order=id'),lista('desvinculos?select=*&estado=eq.pendiente&order=id'),lista('rpc/posiciones'),
+      lista('movimientos?select=*&order=creado.desc&creado=gte.'+encodeURIComponent(desde)).catch(()=>MOVS),
+      S.role==='dueno'||S.role==='encargado'?lista('cambios_nombre?select=id,user_id,nombre,creado&estado=eq.pendiente&order=id').catch(()=>PNOM):[]]);
+    const D=D0.filter(r=>!DES_YA.has(r.id)),Q=Object.fromEntries(QL.map(x=>[x.lc,x.posicion])),primera=!listasOk;listasOk=true;
     if(JSON.stringify(L.filter(r=>r.tipo!=='invitacion'))===JSON.stringify(SOL)&&JSON.stringify(D)===JSON.stringify(BAJ)&&JSON.stringify(Q)===JSON.stringify(PUESTOS)&&JSON.stringify(M)===JSON.stringify(MOVS)&&JSON.stringify(NN)===JSON.stringify(PNOM)&&[...L,...D,...NN].every(r=>!r.user_id||PERF[r.user_id])){if(primera)render();return}
     BAJ=D;PUESTOS=Q;MOVS=M;PNOM=NN;
     const P=await(await NUBE.api('perfiles?select=user_id,numero,nombre,dni')).json();
@@ -1964,7 +1976,7 @@ async function traerSolicitudes(){
   }catch(e){}
 }
 /* apenas la app conecta se piden las listas, sin esperar */
-(function primeraVez(n){if(!listasOk&&n<60)traerSolicitudes().finally(()=>setTimeout(()=>primeraVez(n+1),500))})(0);setInterval(traerSolicitudes,15000);
+(function primeraVez(n){if(!listasOk&&n<60)traerSolicitudes().finally(()=>setTimeout(()=>primeraVez(n+1),500))})(0);setInterval(()=>{if(!document.hidden)traerSolicitudes()},5000);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="sol-si"],[data-a="sol-no"]');if(!b||solOcupado)return;
   const r=SOL.find(x=>x.id===+b.dataset.v),si=b.dataset.a==='sol-si',p=r&&PERF[r.user_id];if(!r||(si&&!p))return;

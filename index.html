@@ -443,6 +443,7 @@ const repetido=t=>(P.torneos||[]).some(x=>x.temp===t.nombre&&+x.anio===+t.anio&&
   L.forEach(x=>{const img=/^(data:image|https:)/.test(x.escudo||'')?x.escudo:ESCUDOS[Object.keys(ESCUDOS).find(k=>titulo(k)===x.nombre)];E[x.nombre]={img,roster:[],pl:{}}});
 });
 (P.torneos||[]).filter(t=>!T.some(x=>x.id===t.id)&&!String(t.id).startsWith('cl26')&&t.id!=='clreal').forEach(t=>T.push(t));
+const E0={...E};
 Object.entries(P.equipos||{}).forEach(([n,e])=>{E[n]={...E[n],...e};if(!e.roster)delete E[n].roster});
 (P.torneos||[]).forEach(t=>(t.equipos||[]).forEach(n=>{if(E[n]&&!(P.equipos||{})[n]?.roster)delete E[n].roster}));
 window.LIMPIA=true;window.FIJA=F;
@@ -520,6 +521,16 @@ function traer(){pedir('historial_vinculos?select=jt,lc').then(L=>{if(!Array.isA
   if(soloNoticias&&window.ponerNoticias){P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));window.ponerNoticias(L);return}
   /* noticias y fixture se cambian en el lugar; solo un cambio de torneos o equipos vuelve a cargar la página */
   if(mismoN&&[...cam].every(k=>k==='noticias'||k==='fixture')&&window.ponerFixture&&window.ponerNoticias){const fx=rc.length>0||cam.has('fixture');P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));clearTimeout(fxPend);fxPend=null;escribirFixture(q.archivo,q.fixture);if(fx)window.ponerFixture();window.ponerNoticias(L);return}
+  /* planteles: una baja o un alta se ven en el momento, sin recargar ni sacar a nadie de donde estaba */
+  if(mismoN&&window.ponerEquipos&&[...cam].every(k=>k==='equipos'||k==='noticias'||k==='fixture')){
+    const A=P.equipos||{},B=q.equipos||{},cuales=new Set([...Object.keys(A),...Object.keys(B)].filter(x=>A[x]!==B[x]&&canon(A[x])!==canon(B[x]))),N={...E0};
+    Object.entries(B).forEach(([x,e])=>{N[x]={...N[x],...e};if(!e.roster)delete N[x].roster});
+    try{localStorage.setItem('equipos',JSON.stringify(N))}catch(x){return recargar()}
+    P=q;const L=q.noticias||[];localStorage.setItem('st_news',JSON.stringify(L));
+    if(!window.ponerEquipos(cuales))return recargar();
+    if(rc.length||cam.has('fixture')){clearTimeout(fxPend);fxPend=null;escribirFixture(q.archivo,q.fixture);window.ponerFixture()}
+    if(cam.has('noticias')&&window.ponerNoticias)window.ponerNoticias(L);
+    return}
   recargar();
 }).catch(()=>{});}
 /* recarga sin molestar: espera si están escribiendo y vuelve al mismo lugar */
@@ -569,7 +580,7 @@ async function novedades(){
     if(m!==marca||(N.r||[]).length>=500){const primera=marca===null;marca=m;if(!primera){traer();return}}
     if(rc.length)ponerRes(rc)}catch(e){}
 }
-traer();novedades();setInterval(novedades,4000);
+window.traerYa=traer;traer();novedades();setInterval(novedades,4000);
 pedir('rpc/posiciones').then(L=>{const v=JSON.stringify(Object.fromEntries(L.map(x=>[x.lc,x.posicion])));if(v===localStorage.getItem('posiciones'))return;localStorage.setItem('posiciones',v);try{render()}catch(e){}}).catch(()=>{});addEventListener('visibilitychange',()=>{if(!document.hidden){traer();novedades()}});
 /* usuarios todavía no habilitados */
 document.addEventListener('submit',ev=>{const f=ev.target;if(!['ingreso-dni','crear','code','alta-code'].includes(f.dataset.f))return;
@@ -613,16 +624,21 @@ C.refrescar=async()=>{
     const json=async(r,o)=>{const x=await pedir('/rest/v1/'+r,o);if(!x.ok)throw 0;return x.json()};
     const[h,f,a,b,c]=await Promise.all([json('pedidos_horario?select=equipo,torneo,fecha,v,tipo,horas,motivo'),json('confirmaciones?select=equipo,torneo,cruce,creado'),json('cuentas_equipo?select=equipo,datos'),json('comprobantes?select=id,equipo,team,monto,medio,op,quien,estado,motivo,creado&order=id'),
       Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/pedidos_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})})]))]);
-    const sol=await json('solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),aju=(await json('ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id))[0]||{};
-    const des=await json('desvinculos?select=id,equipo,estado,resuelto,por&order=id.desc&user_id=eq.'+user.id);
-    const bp=await json('desvinculos?select=lc,equipo&estado=eq.pendiente&por=eq.'+user.id).catch(()=>[]);
-    const libres=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/jugadores_libres',{method:'POST',body:JSON.stringify({p_equipo:n})})]));
-    /* salidas que pide su plantel (el delegado las acepta) y el pedido de cambio de nombre propio */
-    const sal=await Promise.all(E.filter(([n,e])=>e.del===lc).map(async([n])=>[n,await json('rpc/salidas_de_mi_equipo',{method:'POST',body:JSON.stringify({p_equipo:n})}).catch(()=>[])]));
-    const nom=(await json('cambios_nombre?select=id,nombre,estado,resuelto&order=id.desc&limit=1&user_id=eq.'+user.id).catch(()=>[]))[0]||null;
-    /* si la organización ya aprobó la cuenta o el historial, se ve sin volver a entrar */
-    const his=Object.fromEntries((await json('pedidos_historial?select=jt,estado&user_id=eq.'+user.id).catch(()=>[])).map(x=>[x.jt,x.estado]));
-    const pf=await leerPerfil().then(r=>r.ok?r.json():null).then(L=>L&&L[0]).catch(()=>null);
+    /* todo junto: antes iba un pedido atrás del otro y tardaba varios segundos */
+    const mios=E.filter(([n,e])=>e.del===lc),porEq=fn=>Promise.all(mios.map(async([n])=>[n,await json('rpc/'+fn,{method:'POST',body:JSON.stringify({p_equipo:n})}).catch(()=>[])]));
+    const[sol,ajL,des,bp,libres,sal,nomL,hisL,pf]=await Promise.all([
+      json('solicitudes?select=id,tipo,equipo,estado,resuelto&order=id.desc&user_id=eq.'+user.id),
+      json('ajustes_perfil?select=posicion,libre,foto&user_id=eq.'+user.id),
+      json('desvinculos?select=id,equipo,estado,resuelto,por&order=id.desc&user_id=eq.'+user.id),
+      json('desvinculos?select=lc,equipo&estado=eq.pendiente&por=eq.'+user.id).catch(()=>[]),
+      porEq('jugadores_libres'),
+      /* salidas que pide su plantel (el delegado las acepta) y el pedido de cambio de nombre propio */
+      porEq('salidas_de_mi_equipo'),
+      json('cambios_nombre?select=id,nombre,estado,resuelto&order=id.desc&limit=1&user_id=eq.'+user.id).catch(()=>[]),
+      /* si la organización ya aprobó la cuenta o el historial, se ve sin volver a entrar */
+      json('pedidos_historial?select=jt,estado&user_id=eq.'+user.id).catch(()=>[]),
+      leerPerfil().then(r=>r.ok?r.json():null).then(L=>L&&L[0]).catch(()=>null)]);
+    const aju=ajL[0]||{},nom=nomL[0]||null,his=Object.fromEntries(hisL.map(x=>[x.jt,x.estado]));
     if(pf&&perfil&&JSON.stringify(pf)!==JSON.stringify(perfil)){perfil=pf;poner('cuentaPerfil',perfil);if(!document.activeElement||!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))repintar()}
     const nuevo=[['misBajasPedidas',bp],['misHist',his],['misSalidas',Object.fromEntries(sal)],['miNombre',nom],['misPedidos',sol],['misAjustes',aju],['misBajas',des],['misLibres',Object.fromEntries(libres)],['misHorarios',h],['misConfs',f],['misCuentas',a],['misComps',b],['misReq',Object.fromEntries(c)]];
     if(nuevo.every(([k,v])=>JSON.stringify(v)===JSON.stringify(leer(k))))return;
@@ -660,8 +676,11 @@ C.pedirEquipo=async d=>{await listo();const r=await pedir('/rest/v1/solicitudes'
   if(!r.ok)throw r.status===409?'repetida':0;poner('misPedidos',[{...d,estado:'pendiente'},...(leer('misPedidos')||[])])};
 C.guardarAjustes=async a=>{await listo();const r=await pedir('/rest/v1/ajustes_perfil?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:user.id,posicion:a.posicion,libre:a.libre,foto:a.foto})});
   if(!r.ok)throw 0;poner('misAjustes',a);const P=leer('posiciones')||{};P['LC-'+String(perfil.numero).padStart(5,'0')]=a.posicion==='Comodín'?'':a.posicion;poner('posiciones',P)};
-C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; C.pedirBaja=async(equipo,lc)=>{await enviar('rpc/delegado_pide_baja',{p_equipo:equipo,p_lc:lc});await C.refrescar()};
-C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});await C.refrescar()};
+C.reclamarHistorial=async jt=>{await enviar('rpc/reclamar_historial',{p_jt:jt});poner('misHist',{...leer('misHist'),[jt]:'pendiente'})}; /* el pedido se ve apenas lo toma la base; el resto se pone al día atrás */
+C.pedirBaja=async(equipo,lc)=>{const antes=leer('misBajasPedidas')||[];poner('misBajasPedidas',[...antes,{lc,equipo}]);repintar();
+  try{await enviar('rpc/delegado_pide_baja',{p_equipo:equipo,p_lc:lc})}catch(e){poner('misBajasPedidas',(leer('misBajasPedidas')||[]).filter(r=>!(r.lc===lc&&r.equipo===equipo)));repintar();throw e}
+  C.refrescar()};
+C.desvincular=async equipo=>{await enviar('desvinculos',{equipo});poner('misBajas',[{equipo,estado:'pendiente'},...(leer('misBajas')||[])]);C.refrescar()};
 C.secretoQR=async()=>{await listo();const r=await pedir('/rest/v1/rpc/mi_secreto_qr',{method:'POST',body:'{}'});if(!r.ok)throw 0;poner('qrSecreto',await r.json())};
 C.mandarEscudo=async(equipo,foto)=>{await listo();const r=await pedir('/rest/v1/escudos_pedidos?on_conflict=equipo',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({equipo,foto,user_id:user.id,creado:new Date().toISOString()})});if(!r.ok)throw 0};
 C.verificarDni=async dni=>{await listo();const r=await pedir('/rest/v1/rpc/verificar_dni',{method:'POST',body:JSON.stringify({p_dni:dni})});if(!r.ok)throw 0;const ok=await r.json()===true;if(ok){perfil['revision'in perfil?'dni_leido':'escaneado']=true;const n=await leerPerfil().then(r=>r.ok?r.json():[]).then(L=>L[0]).catch(()=>null);if(n)perfil=n;poner('cuentaPerfil',perfil)}return ok};
@@ -3109,7 +3128,7 @@ window.addEventListener('popstate',()=>{
   pila.pop();const v=JSON.parse(pila[pila.length-1]);PANT.forEach((k,i)=>S[k]=v[i]);volviendo=true;try{render()}finally{volviendo=false}window.scrollTo(0,0);
 });
 function go(fn){fn();render();window.scrollTo(0,0)}
-const RECORDAR=['view','sec','it','ie','ij','role','tab','team','torneo','ttab','dni','tt','volver','busc','q','qf','tj','org','sub','pm','mfil','hs'];
+const RECORDAR=['view','sec','it','ie','ij','role','tab','team','torneo','ttab','dni','tt','volver','busc','q','qf','tj','org','sub','pm','mfil','hs','eq'];
 const recordar=()=>{try{localStorage.setItem('sesionApp2',JSON.stringify(Object.fromEntries(RECORDAR.filter(k=>S[k]!==undefined).map(k=>[k,S[k]]))))}catch(e){}};
 document.addEventListener('click',e=>{if(!e.target.closest('[data-a="campana"]'))return;go(()=>{S.busc=false;S.volver=null;S.pm=S.it=S.ie=S.ij=null;if(S.view==='app')S.tab='home';else{S.sec='news';S.view='marcador'}})});
 document.addEventListener('click',e=>{if(e.target.closest('[data-a="salir-app"]'))window.CUENTA&&window.CUENTA.jugador()?window.CUENTA.cerrar():go(()=>{Object.assign(S,{view:'marcador',sec:'res',tab:'home',it:null,ie:null,ij:null,pm:null,sub:null,dni:'',code:'',codeSent:false,err:''})})});
@@ -3393,6 +3412,17 @@ const FIRMAS={};
 /* marcador de un partido que se está jugando */
 function golesVivo(c,r){if(!r||!r.vivo||r.ok)return null;const oc=r.oc||{},suma=t=>todos(t).reduce((a,p)=>a+((r.g||{})[p]||0),0);const sg=r.sg||{};return[suma(c.home)+(oc[c.away]||0)+(sg[c.home]||0),suma(c.away)+(oc[c.home]||0)+(sg[c.away]||0)]}
 /* cambios del fixture: se vuelven a armar las fechas cargadas sin recargar la pantalla */
+/* cambió el plantel de algunos equipos: se ponen al día en el lugar */
+window.ponerEquipos=cuales=>{
+  try{
+    const antes=S.team,nom=TEAMS[antes]?.nombre,mio=esReal()&&misEquipos().some(([n])=>n===nom);
+    Object.values(TEAMS).forEach(t=>{if(cuales.has(t.nombre))(ROSTER[t.id]||[]).forEach(p=>{const x=PL[p];if(x&&x.teams)x.teams=x.teams.filter(k=>k!==t.id)})});
+    aplicarEquipos();
+    if(esReal()){prepararEquipos();if(antes&&nom&&!mio&&S.tab==='equipo'){S.eq=null;toast('Ya no estás en el plantel de '+nom+'.')}window.CUENTA.refrescar()}
+    const a=document.activeElement;if(!a||!/INPUT|SELECT|TEXTAREA/.test(a.tagName))redibujar();
+    return true;
+  }catch(e){console.error(e);return false}
+};
 window.ponerFixture=()=>{
   /* si hay un partido abierto, se sigue mostrando el mismo aunque cambie de lugar */
   const clave=()=>Object.keys(FIX).flatMap(t=>FIX[t].flatMap(F=>F.partidos.map((m,j)=>({id:m.id,k:mk3(t,F.n,j)})))),abierto=S.pm&&clave().find(x=>x.k===S.pm)?.id;
@@ -3592,7 +3622,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="rp-si"],[data-a="rp-no"]');if(!b||resolviendo)return;
   resolviendo=true;const{a,v}=b.dataset;
   try{await window.CUENTA.resolver(+v,a==='rp-si');
-    toast(a==='rp-si'?'Aceptado':'Rechazado');if(a!=='rp-no')setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
+    toast(a==='rp-si'?'Aceptado':'Rechazado');if(a!=='rp-no')window.traerYa?.();await window.CUENTA.refrescar();resolviendo=false}
   catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
 });
 /* el delegado acepta o rechaza las salidas de su plantel */
@@ -3600,13 +3630,13 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="rs-si"],[data-a="rs-no"]');if(!b||resolviendo)return;
   resolviendo=true;const si=b.dataset.a==='rs-si';
   try{await window.CUENTA.resolverSalida(+b.dataset.v,si);
-    toast(si?'Salida aceptada: ya no está en el plantel.':'Rechazada');if(si)setTimeout(()=>location.reload(),900);else{await window.CUENTA.refrescar();resolviendo=false}}
+    toast(si?'Salida aceptada: ya no está en el plantel.':'Rechazada');if(si)window.traerYa?.();await window.CUENTA.refrescar();resolviendo=false}
   catch(x){toast('No se pudo. Probá de nuevo.');resolviendo=false}
 });
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a="baja-ped"],[data-a="baja-si"],[data-a="baja-no"]');if(!b||!esReal()||!isDel())return;const{a,v}=b.dataset,y=window.scrollY;
-  if(a==='baja-si'){if(b.disabled)return;b.disabled=true;try{await window.CUENTA.pedirBaja(TEAMS[S.team].nombre,v);toast('Pedido enviado a la organización.')}catch(x){toast('No se pudo. Probá de nuevo.')}}
   S.bajaP=a==='baja-ped'?v:null;render();window.scrollTo(0,y);
+  if(a==='baja-si'){try{await window.CUENTA.pedirBaja(TEAMS[S.team].nombre,v);toast('Pedido enviado a la organización.')}catch(x){toast('No se pudo enviar la baja. Probá de nuevo.')}}
 });
 function salida(n,del){
   if(extra('misBajas',[]).some(r=>r.equipo===n&&r.estado==='pendiente'&&r.por))return`<section class="card"><strong>Tu delegado pidió tu baja</strong><p class="muted" style="margin:6px 0 0">La organización la revisa. Seguís en el plantel hasta que la apruebe.</p></section>`;
