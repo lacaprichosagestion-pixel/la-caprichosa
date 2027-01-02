@@ -1749,10 +1749,8 @@ function vPagos(){
     <div id="p-imp">${impText(id)}</div>
     <label for="p-medio">Cómo pagaste</label>
     <select id="p-medio">${['Transferencia','Mercado Pago','Efectivo'].map(o=>`<option${d['p-medio']===o?' selected':''}>${o}</option>`).join('')}</select>
-    ${d['p-medio']==='Efectivo'?'<p class="hint">Avisás cuánto vas a pagar en efectivo. Se acredita cuando el encargado o el dueño confirman que recibieron la plata.</p>':`<label for="p-op">Número de operación</label>
-    <input id="p-op" inputmode="numeric" placeholder="Figura en el comprobante" value="${esc(d['p-op']||'')}">
-    <label for="p-file">Foto o PDF del comprobante</label>
-    <input id="p-file" type="file" accept="image/*,application/pdf">`}
+    ${d['p-medio']==='Efectivo'?'<p class="hint">Avisás cuánto vas a pagar en efectivo. Se acredita cuando el encargado o el dueño confirman que recibieron la plata.</p>':`<label for="p-file">Foto o PDF del comprobante</label>
+    <input id="p-file" type="file" accept="image/*,application/pdf"><p class="hint">Mandalo completo, que se vean el monto, la fecha y el número de operación.</p>`}
     ${S.err?`<div class="err">${esc(S.err)}</div>`:''}
     <div class="sp"></div><button class="btn" type="submit">${d['p-medio']==='Efectivo'?'Avisar pago en efectivo':'Enviar a revisión'}</button>
     <p class="hint" style="margin-top:10px">Solo el delegado lo carga. Queda en revisión hasta que el staff lo compara con lo que entró.</p>
@@ -3583,11 +3581,10 @@ let pagando=false;
 document.addEventListener('submit',async e=>{
   if(e.target.dataset.f!=='pago'||!esReal())return;e.preventDefault();e.stopImmediatePropagation();
   if(pagando||!isDel())return;
-  const monto=num($('#p-monto').value),medio=$('#p-medio').value,ef=medio==='Efectivo',op=ef?'':$('#p-op').value.replace(/\s/g,''),file=ef?null:$('#p-file').files[0];
-  S.draft['p-monto']=$('#p-monto').value;if(!ef)S.draft['p-op']=op;
+  const monto=num($('#p-monto').value),medio=$('#p-medio').value,ef=medio==='Efectivo',op='',file=ef?null:$('#p-file').files[0]; /* el número lo lee Gestión de la imagen */
+  S.draft['p-monto']=$('#p-monto').value;
   const falla=t=>{S.err=t;pagando=false;render()};
   if(!monto||monto>1e8)return falla('Poné el monto.');
-  if(!ef&&!/^[A-Za-z0-9-]{4,40}$/.test(op))return falla('Poné el número de operación del comprobante.');
   if(!ef&&!file)return falla('Adjuntá la foto o el PDF del comprobante.');
   pagando=true;
   try{

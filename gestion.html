@@ -946,7 +946,7 @@ function movRows(){
   S.cajas.filter(c=>c.estado==='ok'&&fm.includes(torneo(c.tId).fmt)).forEach(c=>{const t=torneo(c.tId),f=cajaFecha(c),tit=c.day?'Jornada '+fdate(f):'Jornada '+t.corto+' fecha '+c.fn;
     MEDIOS.forEach(k=>{const m=(c.cob[k]||0)-(k==='Efectivo'?efC(c):0);if(m)R.push({id:'c:'+c.id+':'+k,fecha:f,fmt:t.fmt,torneo:t.corto,tipo:'Partido',concepto:tit,clase:'ingreso',monto:m,medio:k,quien:c.tiene})});
     Object.entries(c.gas).forEach(([k,v])=>{if(v)R.push({partes:c.day?partes(c):null,fecha:f,fmt:t.fmt,torneo:t.corto,tipo:k,concepto:tit,clase:'gasto',monto:v,medio:'Efectivo',quien:c.tiene})})});
-  pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)).forEach(h=>{const t=torneo(h.t),f=new Date(h.acept);f.setHours(0,0,0,0);R.push({id:'p:'+h.id,op:h.op||'',fecha:f,fmt:t.fmt,torneo:t.corto,tipo:h.ins?'Inscripción':'Pago de equipo',concepto:h.nombre,clase:'ingreso',monto:h.monto,medio:h.medio,quien:h.por})});
+  pagosHC().filter(h=>fm.includes(torneo(h.t).fmt)).forEach(h=>{const t=torneo(h.t),f=new Date(h.acept);f.setHours(0,0,0,0);R.push({id:'p:'+h.id,op:h.op||h.lc?.op||'',fecha:f,fmt:t.fmt,torneo:t.corto,tipo:h.ins?'Inscripción':'Pago de equipo',concepto:h.nombre,clase:'ingreso',monto:h.monto,medio:h.medio,quien:h.por})});
   S.otros.filter(o=>fm.includes(o.fmt)||(luc&&o.fmt==='Común')).forEach(o=>{const tr=o.tipo==='Transferencia entre socios';
     R.push({id:'o:'+idOtro(o),man:!o.caja,fecha:o.fecha||today,fmt:o.fmt,torneo:o.caja?torneo(S.cajas.find(c=>c.id===o.caja)?.tId)?.corto||'':'',tipo:o.tipo,concepto:tr?'':o.det||'',clase:tr?'transfer':o.monto>0?'ingreso':'gasto',monto:tr?o.mt:Math.abs(o.monto),medio:o.medio||'',quien:o.quien||'Lucho',recibe:o.recibe||'',nota:tr?'':''})});
   return R.sort((a,b)=>b.fecha-a.fecha);
@@ -2129,11 +2129,13 @@ function lecturaHTML(c){
     if(dias>30)A.push(['bad',`⚠️ La transferencia es del ${fdmy(f)}, ${dias} días antes de que la subieran.`]);else if(dias<-1)A.push(['bad',`⚠️ La fecha de la imagen (${fdmy(f)}) es posterior a cuando la subieron.`])}
   const rep=opRepetido(c,d.op||c.op);if(rep)A.push(['bad',`⚠️ Ese número de operación ya figura en ${rep}.`]);
   const nada=!d.pagador&&!d.fecha&&!d.op&&!d.monto;
+  if(!nada&&!d.op&&!c.op)A.push(['bad','⚠️ No pude leer el número de operación. Abrí la imagen y fijate que no sea un comprobante repetido.']);
   return`<div data-lee="${esc(c.id)}">${A.map(([k,t])=>`<div class="alert ${k}">${esc(t)}</div>`).join('')}
    ${nada?`<div class="alert">No pude sacar datos de la imagen. Revisalos vos.</div>`:`<div class="receipt" style="margin-top:6px"><p class="muted" style="margin:0 0 4px">Lo que dice el comprobante</p>${fila('Pagó',d.pagador)}${fila('Para',d.destino)}${fila('Fecha',d.fecha?fdmy(fDeISO(d.fecha))+(d.hora?' '+d.hora:''):'')}${d.monto?`<div class="rk"><span>Monto</span><strong>${money(d.monto)}</strong></div>`:''}${fila('Banco o billetera',d.entidad)}${fila('N° de operación',d.op)}</div>`}</div>`;
 }
 function leerNumero(c){
-  const id=c.id,img=IMGS[id];if(!img||img.startsWith('data:application/pdf'))return'';
+  const id=c.id,img=IMGS[id];if(!img)return'';
+  if(img.startsWith('data:application/pdf'))return c.op?'':'<div class="alert">Es un PDF: la app no puede leer el número de operación. Abrilo y fijate que no sea un comprobante repetido.</div>';
   if(!(id in LECT)){LECT[id]=null;
     colaLectura=colaLectura.then(async()=>{
       try{const w=await crearLector(),r=await w.recognize(img),t=r.data.text;LECT[id]={ok:c.op?apareceNumero(t,c.op):null,d:leerComp(t)}}catch(e){LECT[id]='error'}
@@ -3980,6 +3982,8 @@ document.addEventListener('click',e=>{
   if(a==='del-assign'){const nu=$('#dl-to').value,old=S.dels[v];S.dels[v]=nu;delete S.trans[v];S.delEdit=null;render();toast(`${PL[nu].nombre} es el nuevo delegado de ${TEAMS[v].nombre}. ${PL[old].nombre} dejó de serlo.`)}
   /* comprobantes */
   if(a==='aprobar'&&S.role==='encargado'&&S.comps.find(x=>x.id===v)?.medio!=='Efectivo')return toast('Las transferencias las aprueba el dueño.');
+  /* si se aprueba antes de terminar de leerlo, el número no queda guardado para detectar repetidos */
+  if(a==='aprobar'&&IMGS[v]&&v in LECT&&LECT[v]===null&&S.apuro!==v){S.apuro=v;return toast('Todavía estoy leyendo el número del comprobante. Esperá unos segundos, o tocá de nuevo para aprobarlo igual.')}
   if(a==='aprobar')go(()=>{const c=S.comps.find(x=>x.id===v);c.estado='ok';delete IMGS[v];anotarComp(c);if(c.kind==='insc'&&!todosClubes().includes(c.nombre))crearClub(c.nombre,c.deleg||null,c.mod);
     if(c.kind==='insc'){S.inscs.push({nombre:c.nombre,torneo:c.torneo,ref:c.ref,fecha:fshort(today),online:true});anotarEnTorneo();movsInsc();const falta=(+torneo(c.torneo)?.insc||0)-c.monto;toast(`Inscripción aprobada. ${c.nombre} quedó en ${torneo(c.torneo)?.nombre}${falta>0?' y debe '+money(falta):''}.`);return}
     S.movs.push({team:c.team,fecha:fshort(today),concepto:'Comprobante aprobado',monto:c.monto,medio:c.medio,op:c.op,aprob:1});const s=saldo(c.team);toast(`Acreditado. ${TEAMS[c.team].nombre} ${s<0?'debe '+money(s):'quedó al día'}.`)});
