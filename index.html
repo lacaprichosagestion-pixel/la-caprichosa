@@ -416,7 +416,7 @@ button.fav[aria-pressed="true"] svg{fill:#fff;stroke:#fff;animation:favpop .35s 
 <button type="button" class="ver-banner" data-a="verano-insc" aria-label="Torneo de Verano: inscripciones abiertas"><img src="verano-inscripciones.webp" alt="Torneo de Verano · Inscripciones abiertas" width="1200" height="520"></button>
 <script>
 /* WhatsApp del torneo, con código de país y sin signos (ej.: 5491122334455). Vacío: el banner abre la inscripción de la app */
-const WPP_TORNEO='',WPP_TEXTO='¡Hola! Quiero información para anotar a mi equipo en el Torneo de Verano.';
+const WPP_TORNEO='5491158378990',WPP_TEXTO='¡Hola! Quiero información para anotar a mi equipo en el Torneo de Verano.';
 if(WPP_TORNEO){const b=document.querySelector('.ver-banner'),a=document.createElement('a');a.className='ver-banner';a.href='https://wa.me/'+WPP_TORNEO+'?text='+encodeURIComponent(WPP_TEXTO);a.target='_blank';a.rel='noopener';a.setAttribute('aria-label','Torneo de Verano, inscripciones abiertas. Abrir WhatsApp para más información');a.innerHTML=b.innerHTML+'<span class="ver-clic">Hacé clic en el banner para más información</span>';b.replaceWith(a)}
 </script>
   <div class="rolebar" id="rolebar"></div>
