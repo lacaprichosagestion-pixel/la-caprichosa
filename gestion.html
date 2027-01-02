@@ -124,6 +124,7 @@ details p{color:var(--mut);padding-bottom:6px}
 #visor{position:fixed;inset:0;z-index:2147483100;background:#000;overflow:auto;display:flex;align-items:flex-start}
 #visor img{width:100%;margin:auto;display:block;cursor:zoom-in;pointer-events:auto!important}
 #visor.zoom img{width:260%;max-width:none;margin:0;cursor:zoom-out}
+.cj-g{border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
 .comp-t{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}.comp-t strong,.comp-t small{display:block}.comp-t small{font-size:14px;color:var(--mut);margin-top:2px}.comp-t small.comp-av{color:var(--bad);font-weight:600}
 #app .card.fx{padding:0!important;overflow:hidden}#app .fx-gr{border-radius:8px!important;border:1px solid var(--line)!important}#app .btn:disabled{opacity:.45;cursor:default}.fx-t{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:12px 14px;background:none;border:0;border-left:4px solid var(--or);color:inherit;font:inherit;text-align:left;cursor:pointer}.fx-t strong,.fx-t small{display:block}.fx-t strong{font-size:17px}.fx-t small{font-size:13.5px;color:var(--mut);margin-top:2px}.fx-f{font-size:12px;color:var(--mut)}.fx-b{padding:12px 14px 14px;border-top:1px solid var(--line)}
 .fx-ac{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.fx-ac button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;padding:5px 2px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:600 12.5px/1.2 inherit;font-family:inherit;cursor:pointer}.fx-ac button.mal{color:var(--bad)}.fx-ac button:disabled{opacity:.5}.fx-e{font-size:13px;margin:8px 0 12px}
@@ -2256,7 +2257,7 @@ function imputar(){
   return R;
 }
 const cargosDe=(c,I)=>{const ids=new Set(cruDe(c).map(x=>x.id));return(I||imputar()).filter(x=>ids.has(x.m.cx))};
-const tarde=(c,p)=>!!(c.cerrada&&p.acept&&p.acept>c.cerrada);
+const tarde=(c,p)=>!!(c.cerrada&&p.acept&&new Date(p.acept)>new Date(c.cerrada));
 /* la balanza de una jornada: lo que ya entró de sus partidos, entre cuando entre */
 function balJ(c,I){const tr=trTot(c),gas=sumO(c.gas)+tr;
   if(!c.day&&!c.fid)return{cob:sumO(c.cob),falta:0,tard:0,gas,res:sumO(c.cob)-gas,L:[]};
@@ -2385,7 +2386,8 @@ function gastoVer(c){
 const deudasC=c=>Object.keys(c.det||{}).flatMap(k=>{const d=c.det[k],T=gTipo(k);if(T==='monto')return[];const v=d.v!=null?num(d.v):valorDe(fmtCaja(c),k);
   return(T==='cancha'?[{q:'Cancha',h:d.q,m:d.m}]:d.rows||[]).map(r=>({k,nombre:r.q||'sin nombre',debe:hr(r.h)&&v?Math.max(0,hr(r.h)*v-num(r.m)-num(r.fav)):0})).filter(x=>x.debe>0)});
 /* lo que todavía falta pagar de cada deuda */
-const pendC=c=>deudasC(c).map((x,i)=>({...x,i,debe:x.debe-(c.transf||[]).filter(t=>t.i===i||(t.i==null&&t.k===x.k&&t.nombre===x.nombre)).reduce((a,t)=>a+t.monto,0)})).filter(x=>x.debe>0);
+/* cada transferencia va a su deuda por rubro y persona: el orden guardado (i) puede cambiar al volver de la base */
+function pendC(c){const D=deudasC(c).map((x,i)=>({...x,i}));(c.transf||[]).forEach(t=>{const ok=x=>x&&x.k===t.k&&x.nombre===t.nombre,x=(ok(D[t.i])&&D[t.i].debe>0&&D[t.i])||D.find(y=>ok(y)&&y.debe>0)||D.find(ok);if(x)x.debe-=num(t.monto)});return D.filter(x=>x.debe>0)}
 function saldar(c){if(!pendC(c).length)return'';
   return S.trc===c.id?`<div style="flex-basis:100%">${trForm(c)}<div id="trs-${c.id}" role="status" style="margin-bottom:10px">${trResumen(c)}</div><div class="row"><button type="button" class="btn" data-a="tr-reg" data-v="${c.id}">Registrar pago</button><button type="button" class="btn sec" data-a="tr-cerrar">Cancelar</button></div></div>`
   :`<button type="button" class="btn sec" style="flex-basis:100%;margin:0" data-a="tr-abrir" data-v="${c.id}">Pagar lo que falta</button>`}
@@ -2440,13 +2442,18 @@ const soyYo=()=>{const n=USERS[S.user]?.n||'Lucho';return n==='Administrador'?'L
 const quienEs=n=>n==='Administrador'?'Lucho':n;
 /* cada transferencia de la caja con su movimiento en la cuenta de los socios */
 function trConMov(c){const O=S.otros.filter(o=>o.caja===c.id);return(c.transf||[]).map((t,j)=>{const k=O.findIndex(o=>o.tipo===t.k&&num(o.mt)===num(t.monto)&&(t.nombre==='Cancha'?/por la cancha/.test(o.det):String(o.det).startsWith('Transferencia a '+t.nombre+' ')));return{t,j,o:k>=0?O.splice(k,1)[0]:null}})}
-/* lo que entró: el efectivo que rindió el encargado y las transferencias de los equipos del día, y qué cargo pagó cada una */
-function entradasC(c){const I=imputar(),M=new Map(),HC=leerHC(),add=(id,x)=>{if(!M.has(id))M.set(id,x);return M.get(id)};
-  (c.ef||[]).forEach(e=>{const h=HC.find(y=>y.id===e.id);add(e.id,{nombre:e.nombre,monto:e.monto,medio:'Efectivo',h,uso:[]})});
-  (c.pagos||[]).forEach((p,i)=>add('p'+i,{nombre:TEAMS[p.team]?.nombre||'',monto:p.monto,medio:p.medio,uso:[]}));
-  cargosDe(c,I).forEach(z=>z.pagos.forEach(p=>{if(p.id&&!M.has(p.id)){const h=HC.find(y=>y.id===p.id);if(h&&h.medio!=='Efectivo')add(p.id,{nombre:h.nombre,monto:h.monto,medio:h.medio,h,uso:[]})}}));
-  I.forEach(z=>z.pagos.forEach(p=>{const x=p.id&&M.get(p.id);if(x)x.uso.push([z.m.concepto,p.monto])}));
+/* lo que entró en la jornada, entre cuando entre: el efectivo que rindió el encargado más todo lo que pagó los partidos de ese día.
+   Si con un pago se cubrió también un partido de otra jornada, esa parte va a la otra: así nada se cuenta dos veces */
+function entradasC(c){const I=imputar(),M=new Map(),HC=leerHC(),mios=new Set(cruDe(c).map(x=>x.id)),cru=new Set(S.cruces.map(x=>x.id));
+  (c.ef||[]).forEach(e=>M.set(e.id,{nombre:e.nombre,monto:e.monto,medio:'Efectivo',h:HC.find(y=>y.id===e.id),uso:[],caja:1}));
+  (c.pagos||[]).forEach((p,i)=>M.set('p'+i,{nombre:TEAMS[p.team]?.nombre||'',monto:p.monto,medio:p.medio,uso:[],caja:1}));
+  I.forEach((z,n)=>z.pagos.forEach((p,q)=>{const mio=mios.has(z.m.cx),e=p.id&&M.get(p.id);
+    if(e?.caja){if(!mio&&cru.has(z.m.cx)){e.monto-=p.monto;e.fuera=(e.fuera||0)+p.monto;e.otra=z.m.fecha}else e.uso.push([z.m.concepto,p.monto]);return}
+    if(!mio||(!p.id&&(c.pagos||[]).length))return;
+    const k=p.id||'s'+n+'-'+q;if(!M.has(k)){const h=HC.find(y=>y.id===p.id);M.set(k,{nombre:h?.nombre||TEAMS[z.team]?.nombre||'',monto:0,medio:p.medio||'Otro medio',h,uso:[],tarde:tarde(c,p)})}
+    const x=M.get(k);x.monto+=p.monto;x.uso.push([z.m.concepto,p.monto])}));
   return[...M.values()]}
+const entroC=c=>entradasC(c).reduce((a,x)=>a+x.monto,0);
 /* a quién se le pagó: efectivo y transferencia por separado */
 function salidasC(c){const L=[],T=(c.transf||[]).map(t=>({...t})),pon=(k,n,ef)=>{const tr=T.filter(t=>!t.u&&t.k===k&&(t.nombre===n||!n)).reduce((a,t)=>(t.u=1,a+num(t.monto)),0);if(ef||tr)L.push({k,n,ef,tr})};
   [...new Set([...Object.keys(c.det||{}),...Object.keys(c.gas||{})])].forEach(k=>{const d=c.det?.[k],Q=gTipo(k);
@@ -2457,13 +2464,16 @@ function cajaVer(c){
   const E=entradasC(c),O=salidasC(c),su=(L,k)=>L.reduce((a,x)=>a+x[k],0),ef=E.filter(x=>x.medio==='Efectivo').reduce((a,x)=>a+x.monto,0),tr=su(E,'monto')-ef,gE=su(O,'ef'),gT=su(O,'tr'),falta=pendC(c),B=balJ(c);
   const hora=f=>{const d=new Date(f);return fshort(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')},fila=(a,b,x,t)=>`<tr${t?' style="font-weight:700"':''}><td>${a}</td><td>${b?money(b):'—'}</td><td>${x?money(x):'—'}</td></tr>`;
   const tm=trConMov(c);
-  return`<div style="flex-basis:100%"><div class="dayh">Entró ${money(ef+tr)}</div>${E.length?`<ul class="list">${E.map(x=>`<li><div style="flex:1;min-width:0"><strong>${esc(x.nombre)}</strong><small>${esc(x.medio)}${x.h?` · lo ${x.medio==='Efectivo'?'recibió':'aprobó'} ${esc(quienEs(x.h.por)||'')} el ${hora(x.h.acept)}`:''}${x.h?.lc?.destino?`<br>Fue a la cuenta de <strong>${esc(x.h.lc.destino)}</strong>`:''}${x.uso.length?`<br>Pagó: ${x.uso.map(([n,m])=>esc(n)+' '+money(m)).join(' · ')}`:''}</small></div><div class="amt pos">${money(x.monto)}</div></li>`).join('')}</ul>`:'<p class="muted" style="margin:0">No entró ningún pago en esta caja.</p>'}
+  const item=x=>`<li><div style="flex:1;min-width:0"><strong>${esc(x.nombre)}</strong><small>${x.medio==='Efectivo'?'':esc(x.medio)+' · '}${x.h?`${x.medio==='Efectivo'?'Lo recibió':'lo aprobó'} ${esc(quienEs(x.h.por)||'')} el ${hora(x.h.acept)}`:''}${x.tarde?'<br>⏱ Pago tardío: entró con la caja ya cerrada':''}${x.h?.lc?.destino?`<br>Fue a la cuenta de <strong>${esc(x.h.lc.destino)}</strong>`:''}${x.uso.length?`<br>Pagó: ${x.uso.map(([n,m])=>esc(n)+' '+money(m)).join(' · ')}`:''}${x.fuera?`<br>Otros ${money(x.fuera)} de este pago van a la jornada del ${esc(x.otra)}`:''}</small></div><div class="amt pos">${money(x.monto)}</div></li>`;
+  const grupo=(t,id,L,tot,vacio)=>{const k='ce-'+id+c.id,ab=!!S.cAb?.[k],ta=L.filter(x=>x.tarde).length;return`<div class="cj-g">${cabD(k,`${t} · ${money(tot)}`,L.length?`${L.length} ${L.length===1?'pago':'pagos'}${ta?` · ${ta} ${ta===1?'tardío':'tardíos'}`:''}`:'Ningún pago',0)}${ab?(L.length?`<ul class="list">${L.map(item).join('')}</ul>`:`<p class="muted" style="margin:8px 0 0">${vacio}</p>`):''}</div>`};
+  const Ef=E.filter(x=>x.medio==='Efectivo'),Tr=E.filter(x=>x.medio!=='Efectivo'),mano=sumO(c.cob)-MEDIOS.filter(k=>k!=='Efectivo').reduce((a,k)=>a+(c.cob?.[k]||0),0)-gE,tarEf=Ef.filter(x=>!x.caja),fue=Ef.reduce((a,x)=>a+(x.fuera||0),0);
+  return`<div style="flex-basis:100%"><div class="dayh">Entró ${money(ef+tr)}</div>${grupo('Efectivo','e',Ef,ef,'No entró efectivo en esta jornada.')}${grupo('Transferencia','t',Tr,tr,'Todavía no entró ninguna transferencia que pague los partidos de este día. Las que pagan inscripción o garantía se ven en Movimientos.')}
   ${B.falta?`<p class="hint">De los partidos de este día falta cobrar ${money(B.falta)}.</p>`:''}
   <div class="dayh">A dónde fue la plata · ${money(gE+gT)}</div>${O.length?`<table class="fin"><thead><tr><th>Se le pagó a</th><th>Efectivo</th><th>Transf.</th></tr></thead><tbody>${O.map(x=>fila(esc(x.k)+(x.n&&x.n!=='Cancha'?' · '+esc(x.n):''),x.ef,x.tr)).join('')}${fila('Total',gE,gT,1)}</tbody></table>`:'<p class="muted" style="margin:0">Sin gastos cargados.</p>'}
   ${tm.length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Transferencias que se hicieron (${tm.length})</summary><ul class="list">${tm.map(({t,o})=>`<li><div style="flex:1;min-width:0"><strong>${esc(t.nombre==='Cancha'?'Cancha':t.nombre)}</strong><small>${esc(t.k)} · la hizo ${esc(quienEs(t.quien||''))}${o?.fecha?' el '+fshort(new Date(o.fecha)):''}</small></div><div class="amt neg">${money(num(t.monto))}</div></li>`).join('')}</ul></details>`:''}
   ${falta.length?`<div class="alert bad" style="display:block">Falta pagar: ${falta.map(x=>esc(x.nombre==='Cancha'?'Cancha':x.k+' · '+x.nombre)+' '+money(x.debe)).join(', ')}.</div>`:''}
   <div class="dayh">Cómo quedó</div><table class="fin"><thead><tr><th></th><th>Entró</th><th>Salió</th><th>Queda</th></tr></thead><tbody><tr><td>Efectivo</td><td>${money(ef)}</td><td>${money(gE)}</td><td><strong>${smoney(ef-gE)}</strong></td></tr><tr><td>Transferencia y MP</td><td>${money(tr)}</td><td>${money(gT)}</td><td><strong>${smoney(tr-gT)}</strong></td></tr><tr style="font-weight:700"><td>Total</td><td>${money(ef+tr)}</td><td>${money(gE+gT)}</td><td>${smoney(ef+tr-gE-gT)}</td></tr></tbody></table>
-  <p class="muted" style="margin:6px 0">${ef-gE>0?`Los ${money(ef-gE)} en efectivo los tiene <strong>${esc(c.tiene||'')}</strong>.`:ef-gE<0?`<strong>${esc(c.tiene||'')}</strong> puso ${money(gE-ef)} en efectivo de más.`:`No quedó efectivo en mano de ${esc(c.tiene||'')}.`}</p>
+  <p class="muted" style="margin:6px 0">${mano>0?`<strong>${esc(c.tiene||'')}</strong> tiene ${money(mano)} en efectivo de esta caja${fue?` (incluye ${money(fue)} de otra jornada)`:''}.`:mano<0?`<strong>${esc(c.tiene||'')}</strong> puso ${money(-mano)} en efectivo de más.`:`No quedó efectivo en mano de ${esc(c.tiene||'')}.`}${tarEf.length?` Los ${money(su(tarEf,'monto'))} que entraron aparte los recibió ${esc([...new Set(tarEf.map(x=>quienEs(x.h?.por)||'otra persona'))].join(' y '))}.`:''}</p>
   ${c.aprob||c.hist?.length?`<details><summary style="cursor:pointer;font-weight:600">Historial de la caja</summary><ul class="list">${[c.aprob?{...c.aprob,t:'Aprobó la caja'}:null,...(c.hist||[])].filter(Boolean).reverse().map(h=>`<li><div><strong>${esc(h.q)}</strong><small>${hora(h.f)} · ${esc(h.t)}</small></div></li>`).join('')}</ul></details>`:''}
   ${S.role==='dueno'?`<div class="sp"></div><button type="button" class="btn sec" data-a="cok-ed" data-v="${esc(c.id)}">${c.borr?'Seguir corrigiendo':'Corregir esta caja'}</button>`:''}</div>`}
 /* corrección: gastos, transferencias hechas y quién tiene la plata. Nada cambia hasta tocar Guardar */
@@ -2542,7 +2552,7 @@ function vCajaSoc(){
   if(cs==='roles')return vRoles()+(SOCIOS[S.socio]?.f?'':vCuentas())+vGente();
   if(cs==='jor')return`${volverC('','Economía')}<h2>Cajas de jornada</h2>${itemC('rev','🕒 Jornadas en revisión',`${rev.length} para revisar · ${falta.length} sin enviar o a corregir`)}${itemC('ok','✅ Jornadas aprobadas',`${ok.length} ${ok.length===1?'aprobada':'aprobadas'}`)}`;
   if(cs==='ok')return`${volverC('jor','Cajas de jornada')}<h2>Jornadas aprobadas</h2>${ok.length?`<p class="muted" style="margin:6px 0 10px">Tocá una para ver a dónde fue la plata o corregirla.</p>${ok.map(c=>{const id='cj-'+c.id,ab=!!S.cAb?.[id],ed=S.cajaEdit===c.id,falta=pendC(c).reduce((a,x)=>a+x.debe,0);
-    return`<section class="card">${cabD(id,esc(cajaTit(c)),`Cobrado ${money(sumO(c.cob))} · gastos ${money(sumO(c.gas)+trTot(c))}${falta?` · <span style="color:var(--bad)">falta pagar ${money(falta)}</span>`:''}`,0)}${ab?`<div style="margin-top:10px">${ed?cajaCorregir(c):cajaVer(c)+(S.role==='dueno'?saldar(c):'')}</div>`:''}</section>`}).join('')}`:'<section class="card">Todavía no hay jornadas aprobadas.</section>'}`;
+    return`<section class="card">${cabD(id,esc(cajaTit(c)),`Cobrado ${money(entroC(c))} · gastos ${money(sumO(c.gas)+trTot(c))}${falta?` · <span style="color:var(--bad)">falta pagar ${money(falta)}</span>`:''}`,0)}${ab?`<div style="margin-top:10px">${ed?cajaCorregir(c):cajaVer(c)+(S.role==='dueno'?saldar(c):'')}</div>`:''}</section>`}).join('')}`:'<section class="card">Todavía no hay jornadas aprobadas.</section>'}`;
   if(cs==='rev')return`${volverC('jor','Cajas de jornada')}<h2>Jornadas en revisión</h2>
   ${rev.length?'':'<div class="card"><strong>No hay cajas para revisar.</strong></div>'}
   ${rev.map(c=>{const res=balJ(c).res,dif=MEDIOS.map(k=>(c.app[k]||0)-(c.cob[k]||0));
