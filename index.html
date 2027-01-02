@@ -2953,7 +2953,7 @@ function vInfo(){
   A.forEach(x=>{x.ult=Math.max(0,...grupoCopa(x.id).flatMap(i=>(FIX[i]||[]).filter(F=>F.partidos.some(m=>m.gl!=null)).map(F=>+F.fecha)))});
   A.sort((a,b)=>b.anio-a.anio||b.ult-a.ult||orden(b)-orden(a));
   const nombre=x=>{const n=nombreG(x);return n.includes(x.anio)?n:n+' '+x.anio};
-  const item=x=>`<button class="team${estG(x.nombre)}" data-a="nav" data-k="it" data-v="${x.id}"><div><strong>${esc(nombre(x))}</strong><small>${esc(x.sub)}${x.ult?' · terminó el '+fdate(new Date(x.ult)):''}</small></div></button>`;
+  const item=x=>`<button class="team${estG(x.nombre)}" data-a="nav" data-k="it" data-v="${x.id}"><div><strong>${esc(nombre(x))}</strong><small>${esc(x.sub).replace(/^(Copa · grupos|Copa|Liga)(?= · )/,'<b style="font-weight:800">$1</b>')}${x.ult?' · terminó el '+fdate(new Date(x.ult)):''}</small></div></button>`;
   /* modalidad → año → temporada */
   const tempDe=x=>(x.t&&x.t.temp)||(/Clausura/.test(x.nombre)?'Clausura':'Apertura');
   const pliegue=(a,v,abierto,titulo,n,cls)=>`<button type="button" class="${cls}" data-a="${a}" data-v="${v}" aria-expanded="${abierto}"><span>${titulo}</span><small>${n} ${n===1?'torneo':'torneos'} ${abierto?'▲':'▼'}</small></button>`;
