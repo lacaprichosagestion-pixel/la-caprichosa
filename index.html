@@ -1886,7 +1886,7 @@ function vFicha(){
 }
 const FAQ=[
  ['Juego',[
-  ['¿Cuántos jugadores hay por equipo en cancha?','Ocho: siete y el arquero. Se puede empezar el partido con seis.'],
+  ['¿Cuántos jugadores hay por equipo en Fútbol 8?','Ocho: siete y el arquero. Se puede empezar el partido con seis.'],
   ['¿Los cambios son ilimitados?','Sí, y el que sale puede volver a entrar. Los cambios se hacen por la mitad de la cancha, con aviso al árbitro.'],
   ['¿Cuánto dura el partido?','Dos tiempos de 25 minutos con 5 de descanso.'],
   ['¿Cuánta tolerancia hay para presentarse?','Diez minutos desde el horario de la grilla. Pasado eso, el partido se da por perdido.']]],
@@ -1897,25 +1897,25 @@ const FAQ=[
  ['Delegado',[
   ['¿Quién es el delegado?','Uno por equipo. Es el único que sube los comprobantes de pago y pide los horarios.'],
   ['¿Cómo se cambia el delegado?','El delegado le ofrece el rol a otro jugador y ese jugador lo acepta. Si el delegado se fue del equipo, lo cambia el organizador.'],
-  ['¿Cómo me sumo a un equipo?','Te registrás una vez con tu DNI, pedís sumarte a tu equipo desde la app y el delegado acepta.'],
+  ['¿Cómo me sumo a un equipo?','Te registrás una sola vez con Google, escaneás tu DNI, pedís sumarte a tu equipo desde la app y el delegado acepta.'],
   ['¿Dónde hacemos un reclamo o una consulta?','Por WhatsApp. La app es para que el torneo les informe: fechas, horarios, deudas y resultados.']]],
  ['Tarjetas y sanciones',[
-  ['¿Cuántas amarillas son una fecha de suspensión?','Cuatro amarillas acumuladas en el torneo. La app te avisa cuando estás en tres.'],
-  ['¿Quién ve mi sanción?','Todos los del torneo. Fuera del torneo no se ve: otro organizador solo sabe si estás habilitado o si tenés una suspensión grave vigente.']]],
+  ['¿Cuántas amarillas son una fecha de suspensión?','Cuatro amarillas acumuladas en el torneo.'],
+  ['¿Quién ve mi sanción?','Todos los del torneo.']]],
  ['Pagos',[
-  ['¿Cómo pagamos?','El delegado transfiere y sube el comprobante en Pagos. Se acredita cuando el staff confirma que entró la plata.'],
-  ['¿Para qué es la garantía?','En F8 sábado es medio partido y en F8 semanal un partido completo. Cubre el último partido o se usa si el equipo abandona. En F11 no hay garantía.'],
+  ['¿Cómo pagamos?','El delegado transfiere y sube el comprobante en Equipo → Economía. Se acredita cuando la organización confirma que entró la plata.'],
+  ['¿Para qué es la garantía?','Cubre el último partido o se usa si el equipo abandona. La pagan los equipos en todos los torneos; el monto de cada uno está en Equipo → Economía.'],
   ['¿Quién ve la deuda del equipo?','Todo el plantel, con el monto, no solo el delegado. Así la responsabilidad no cae en una sola persona.'],
   ['¿Hay descuento por traer un equipo?','Sí: si se anota un equipo que trajeron ustedes, los dos tienen 50% de descuento en la inscripción.']]],
  ['Horarios',[
-  ['¿Cómo pedimos horario?','El delegado toca el próximo partido en el fixture y elige el horario, hasta el lunes a las 12.'],
+  ['¿Cómo pedimos horario?','Lo pide el delegado en Equipo → Horario. Los que juegan el sábado, del domingo a las 12 al lunes a las 12. Los semanales, del viernes a las 12 al sábado a las 12. Con deuda no se puede pedir horario.'],
   ['¿Por qué no me dieron el horario que pedí?','Tiene prioridad el que pide poco: hasta un pedido cada cuatro fechas no perdés prioridad. Si no se te cumplió, subís en la próxima.']]],
  ['Convivencia',[
   ['¿Qué pasa si hay una pelea?','Se suspende el partido y el tribunal decide sanciones para los jugadores y el equipo. Acá venimos a jugar a la pelota.'],
   ['¿Se puede discutir con el árbitro?','Solo el capitán habla con el árbitro, y con respeto. Las protestas en grupo son amarilla.']]]
 ];
 function vFaq(){
-  return`<h2>Preguntas frecuentes</h2><p class="muted" style="margin:6px 0 6px">Reglamento mini de F8. Las respuestas son texto de ejemplo para que el staff las revise.</p>
+  return`<h2>Preguntas frecuentes</h2><p class="muted" style="margin:6px 0 6px">Lo principal del reglamento y de la app.</p>
   ${FAQ.map(([g,qs])=>`<div class="dayh">${esc(g)}</div>${qs.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}`).join('')}
   <div class="sp"></div><div class="sp"></div>
   `;
