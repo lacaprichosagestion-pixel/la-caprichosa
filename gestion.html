@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><meta name="robots" content="noindex"><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><link rel="manifest" href="manifest-gestion.webmanifest?v=2"><script type="text/x-almacen" data-src="instalar.js"></script><link rel="apple-touch-icon" href="icono-gestion-192.png?v=2"><meta name="theme-color" content="#0f1015">
+<head><meta name="robots" content="noindex"><script>/* modo oscuro: se pone antes de dibujar, para que no aparezca un destello claro */
+window.OSC=(()=>{const P=Storage.prototype,g=P.getItem,s=P.setItem,L=window.localStorage,h=document.documentElement,pon=v=>v?h.setAttribute('data-oscuro',''):h.removeAttribute('data-oscuro');
+let v=false;try{v=g.call(L,'modoOscuroG')==='1'}catch(e){}pon(v);
+return{hay:()=>h.hasAttribute('data-oscuro'),poner:x=>{pon(x);try{s.call(L,'modoOscuroG',x?'1':'0')}catch(e){}}}})()</script><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><link rel="manifest" href="manifest-gestion.webmanifest?v=2"><script type="text/x-almacen" data-src="instalar.js"></script><link rel="apple-touch-icon" href="icono-gestion-192.png?v=2"><meta name="theme-color" content="#0f1015">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>La Caprichosa · Gestión</title>
@@ -251,8 +254,8 @@ html,body{background:#eef0f3!important;color:#1c2129;font-size:14px}
 .shell~nav.tabs button svg{width:19px;height:19px}
 .shell~nav.tabs button[aria-current=page]{color:#E8500A!important;font-weight:800;box-shadow:inset 0 2px 0 #E8500A}
 @media (min-width:900px){
- .shell{max-width:none!important;width:auto!important;margin:0 0 0 210px!important;min-height:100vh;border:0!important}
- .shell~nav.tabs{position:fixed!important;left:0!important;top:0!important;bottom:0!important;right:auto!important;width:210px!important;max-width:210px!important;transform:none!important;margin:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;border-top:0!important;border-right:1px solid #e1e4e9!important;padding:64px 8px 0!important;z-index:30}
+ .shell{max-width:none!important;width:auto!important;margin:0 0 0 calc(210px*var(--nz,1))!important;min-height:100vh;border:0!important}
+ .shell~nav.tabs{zoom:var(--nz,1);position:fixed!important;left:0!important;top:0!important;bottom:0!important;right:auto!important;width:210px!important;max-width:210px!important;transform:none!important;margin:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;border-top:0!important;border-right:1px solid #e1e4e9!important;padding:64px 8px 0!important;z-index:30}
  .shell~nav.tabs button{flex:none!important;flex-direction:row!important;justify-content:flex-start!important;gap:10px!important;font-size:13.5px!important;padding:8px 12px!important;min-height:38px!important;border-radius:6px}
  .shell~nav.tabs button[aria-current=page]{background:#fdf0e9!important;box-shadow:none}
  .top #logo{left:-105px!important;transform:translate(-50%,-50%)!important;position:absolute!important}
@@ -306,9 +309,35 @@ html,body{background:#eef0f3!important;color:#1c2129;font-size:14px}
 @media (min-width:900px){#app .lista{display:grid;grid-template-columns:1fr 1fr;gap:10px}#app .lista>button.team{border-radius:8px!important;margin:0!important}}
 /* computadora: todo más grande */
 @media (min-width:900px){#app .lista>button.team:nth-child(n){border-radius:8px!important;border:1px solid var(--line)!important}}
-@media (min-width:900px){html{zoom:1.15}}
-@media (min-width:1200px){html{zoom:1.3}}
-@media (min-width:1700px){html{zoom:1.45}}
+/* el contenido va al 80% y los botones del costado (--nz) quedan del tamaño de siempre */
+@media (min-width:900px){html{zoom:1;--nz:1.15}}
+@media (min-width:1200px){html{zoom:1.04;--nz:1.25}}
+@media (min-width:1700px){html{zoom:1.16;--nz:1.25}}
+</style>
+<style>/* modo oscuro de Gestión: se activa arriba, al lado de Noticias */
+:root[data-oscuro][data-oscuro]{color-scheme:dark!important;--bg:#14161b;--out:#0e1014;--card:#1c1f25;--line:#343841;--ink:#eceef2;--mut:#a7adb9;--orink:#ff8f4d;--ok:#62d69d;--bad:#ff8f86;--warn:#ffc266}
+[data-oscuro] body,html[data-oscuro],[data-oscuro] .shell{background:#0e1014!important;color:#eceef2}
+[data-oscuro] .shell,[data-oscuro] .shell .card,[data-oscuro] .shell .rolebar{--mut:#a7adb9}
+[data-oscuro] .top,[data-oscuro] .rolebar{background:#14161b!important;border-color:#343841!important;color:#a7adb9}
+[data-oscuro] .top::after{background:#E8500A}
+[data-oscuro] .top #logo,[data-oscuro] nav.tabs#nav::before{filter:none!important}
+[data-oscuro] .top #salir{color:#eceef2}[data-oscuro] .top #salir small{color:#a7adb9}
+[data-oscuro] .rolebar strong{color:#eceef2!important}
+[data-oscuro] #app .card,[data-oscuro] #app .stats div{background:#1c1f25!important;color:#eceef2;border-color:#343841}
+[data-oscuro] #app .stats strong{color:#eceef2}[data-oscuro] #app .stats span{color:#a7adb9}
+[data-oscuro] #app button.team,[data-oscuro] #app details>summary{background:#1c1f25!important;color:#eceef2!important;border-color:#343841!important}
+[data-oscuro] #app button.team:hover{background:#262a32!important}
+[data-oscuro] #app button.team strong{color:#eceef2}
+[data-oscuro] #app button.team small,[data-oscuro] #app button.team .muted{color:#a7adb9!important}
+[data-oscuro] #app .chip,[data-oscuro] #app .btn.sec,[data-oscuro] .rolebar .atajo{background:#23272e!important;color:#eceef2!important;border-color:#454a55!important}
+[data-oscuro] #app input,[data-oscuro] #app select,[data-oscuro] #app textarea{background:#14161b!important;color:#eceef2!important;border-color:#454a55!important}
+[data-oscuro] #app label,[data-oscuro] #app h3.grp{color:#a7adb9}
+[data-oscuro] .shell~nav.tabs{background:#14161b!important;border-color:#343841!important}
+[data-oscuro] .shell~nav.tabs button{color:#a7adb9!important}
+[data-oscuro] .shell~nav.tabs button[aria-current=page]{color:#ff8f4d!important}
+@media (min-width:900px){[data-oscuro] .shell~nav.tabs button[aria-current=page]{background:#3a2117!important}}
+[data-oscuro] #app .chip[aria-pressed=true],[data-oscuro] #app .seg button[aria-pressed=true]{background:#3a2117!important;border-color:#ff7a3d!important;color:#ffb48c!important}
+[data-oscuro] .rolebar .atajo[aria-current]{border-color:#ff7a3d!important;color:#ffb48c!important}
 </style>
 </head>
 <body>
@@ -1910,6 +1939,8 @@ async function mandarSalidas(){
   }catch(e){window.soltarNube()}
   desAndando=false;if(COLA_DES.length)return mandarSalidas();traerSolicitudes();
 }
+const btnOsc=()=>`<button type="button" class="atajo" data-a="oscuro" aria-pressed="${window.OSC.hay()}" aria-label="${window.OSC.hay()?'Activar modo claro':'Activar modo oscuro'}">${window.OSC.hay()?'☀️ Claro':'🌙 Oscuro'}</button>`;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="oscuro"]');if(!b)return;window.OSC.poner(!window.OSC.hay());b.outerHTML=btnOsc()});
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="nv"]');if(x)go(()=>{S.nv=x.dataset.v})});
 function solCard(){
   return`<section class="card"><h3>Equipos nuevos desde la app${solEq().length?' · '+solEq().length:''}</h3>${solEq().length?`<ul class="list">${solEq().map(r=>{const p=PERF[r.user_id]||{};
@@ -3843,7 +3874,7 @@ function render(){
   $('#logo').disabled=sin;
   $('#rolebar').style.display=sin?'none':'';
   if(sin){$('#app').innerHTML=vIngreso();$('#nav').hidden=true;return}
-  $('#rolebar').innerHTML=S.role==='veedor'||!isStaff()||S.org!=='lcap'?rolebar():`<span class="quien">${rolebar()}</span><button type="button" class="atajo" data-a="go-tab" data-v="noticias"${S.tab==='noticias'?' aria-current="page"':''}>Noticias</button>${S.role==='dueno'?`<button type="button" class="atajo" data-a="accesos"${S.tab==='caja'&&S.cs==='roles'?' aria-current="page"':''}>Accesos</button>`:''}`;
+  $('#rolebar').innerHTML=!isStaff()?rolebar():S.role==='veedor'||S.org!=='lcap'?`<span class="quien">${rolebar()}</span>${btnOsc()}`:`<span class="quien">${rolebar()}</span><button type="button" class="atajo" data-a="go-tab" data-v="noticias"${S.tab==='noticias'?' aria-current="page"':''}>Noticias</button>${S.role==='dueno'?`<button type="button" class="atajo" data-a="accesos"${S.tab==='caja'&&S.cs==='roles'?' aria-current="page"':''}>Accesos</button>`:''}${btnOsc()}`;
   let html;
   const V={cuentas:()=>{S.tab='caja';S.cs='roles';return vCaja()},fixture:vFixtureDueno,veedor:vVeedor,staff:vStaff,caja:vCaja,grilla:vGrilla,armar:vArmar,torneo:vTorneo,faq:vFaq,fin:vFin,roles:vRoles,noticias:vNoticias};
   if(S.orgOpen)html=vOrgs();
