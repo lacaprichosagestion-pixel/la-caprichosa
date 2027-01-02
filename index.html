@@ -2784,16 +2784,34 @@ function glosario(P){
 }
 document.addEventListener('toggle',e=>{const d=e.target.closest?.('details[data-anio]');if(d)S.eqa={...S.eqa,[d.dataset.anio]:d.open}},true);
 document.addEventListener('click',e=>{const x=e.target.closest('[data-a="eqt"]');if(x){S.eqt=[x.dataset.k,x.dataset.v];render()}});
+/* todos los partidos jugados por el equipo, de todos sus torneos: racha, filtro y lista por año */
+function partidosEquipo(nombre){
+  const L=[];TORNEOS.concat(NUEVOS).filter(verT).forEach(to=>(FIX[to.id]||[]).forEach(F=>F.partidos.forEach((m,mi)=>{
+    const loc=TEAMS[m.h]&&TEAMS[m.h].nombre===nombre,vis=TEAMS[m.a]&&TEAMS[m.a].nombre===nombre;if(!loc&&!vis)return;
+    const r=matchRes(to.id,F.n,mi,m);if(!r)return;
+    const ps=r[0]===r[1]&&m.ps,d=r[0]-r[1]||0,x=(loc?1:-1)*Math.sign(d);
+    L.push({to,F,m,k:mk3(to.id,F.n,mi),r,ps,x,res:x>0?'G':x<0?'P':'E',y:new Date(F.fecha).getFullYear()})})));
+  if(!L.length)return'<p class="muted" style="text-align:center">Todavía no tiene partidos jugados.</p>';
+  L.sort((a,b)=>new Date(b.F.fecha)-new Date(a.F.fecha));
+  const C={G:['#2e9e5b','Ganó'],E:['#8a8378','Empató'],P:['#d64545','Perdió']},ico=(q,z=22)=>`<span role="img" aria-label="${C[q][1]}" style="display:inline-flex;align-items:center;justify-content:center;width:${z}px;height:${z}px;border-radius:6px;background:${C[q][0]};color:#fff;font:700 ${z>20?13:11}px DIN,sans-serif">${q}</span>`;
+  const f=S.pef&&S.pef[0]===nombre?S.pef[1]:'T',V=L.filter(p=>f==='T'||p.res===f),anios=[...new Set(V.map(p=>p.y))],n=q=>L.filter(p=>p.res===q).length;
+  return`<section class="card" style="text-align:center"><p class="muted" style="margin:0 0 8px">Últimos ${Math.min(5,L.length)} partidos</p><div style="display:flex;gap:6px;justify-content:center">${L.slice(0,5).reverse().map(p=>ico(p.res,26)).join('')}</div></section>
+  <div class="chips filtros">${[['T','Todos '+L.length],['G','Ganados '+n('G')],['E','Empatados '+n('E')],['P','Perdidos '+n('P')]].map(([k,l])=>`<button type="button" class="chip" data-a="pef" data-v="${k}" data-k="${esc(nombre)}" aria-pressed="${f===k}">${l}</button>`).join('')}</div>
+  ${anios.map((y,i)=>{const Y=V.filter(p=>p.y===y),k='pe|'+nombre+'|'+y;return`<details class="h-det" data-anio="${esc(k)}"${((S.eqa||{})[k]??i===0)?' open':''}><summary class="h-anio"><strong>${y}</strong><span>${Y.length} ${Y.length===1?'partido':'partidos'}</span></summary><section class="burbuja">${Y.map(p=>{
+    const eq=(id,pierde)=>`<span class="b-eq${pierde?' pierde':''}">${crest(TEAMS[id],22)}<span>${esc(TEAMS[id].nombre)}</span></span>`,g=Math.sign(p.r[0]-p.r[1]),pn=id=>p.ps?` <small>(${p.ps[id]})</small>`:'';
+    return`<p class="muted" style="margin:8px 0 -2px;font-size:11px">${esc(p.to.nombre)} · ${esc(p.F.nombre||'')}${p.m.yt?' · <b style="color:var(--orink)">▶ Video</b>':''}</p><button type="button" class="b-fila" data-a="ir-part" data-v="${p.k}"><span class="b-hora">${fdate(p.F.fecha)}<small>${ico(p.res,18)}</small></span><span class="b-eqs">${eq(p.m.h,g<0)}${eq(p.m.a,g>0)}</span><span class="b-fin"><strong>${p.r[0]}${pn(p.m.h)}</strong><strong>${p.r[1]}${pn(p.m.a)}</strong></span></button>`}).join('')}</section></details>`}).join('')||'<p class="muted" style="text-align:center">No hay partidos con ese resultado.</p>'}`;
+}
+document.addEventListener('click',e=>{const x=e.target.closest('[data-a="pef"]');if(x){S.pef=[x.dataset.k,x.dataset.v];render()}});
 function vEquipoPub(id){
   const t=TEAMS[id],P=participaciones(t.nombre),C=S.champs.filter(c=>TEAMS[c.team]&&TEAMS[c.team].nombre===t.nombre);
   const fila=p=>p.tabla.find(r=>r.id===p.team)||{pj:0,g:0,e:0,p:0,gf:0,gc:0,pts:0};
   const tot=k=>P.reduce((a,p)=>a+(fila(p)[k]||0),0),prim=P[P.length-1],anios=[...new Set(P.map(p=>p.anio))];
   const n=(v,k)=>`<div><strong>${v}</strong><span>${k}</span></div>`;
   const tab=S.eqt&&S.eqt[0]===t.nombre?S.eqt[1]:'gen';
-  const seg=`<div class="seg eqt" role="group" aria-label="Secciones del equipo">${[['gen','Estadísticas generales'],['glo','Registros'],['his','Historia']].map(([k,l])=>`<button type="button" data-a="eqt" data-v="${k}" data-k="${esc(t.nombre)}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg eqt" role="group" aria-label="Secciones del equipo">${[['gen','Estadísticas generales'],['par','Partidos'],['glo','Registros'],['his','Historia']].map(([k,l])=>`<button type="button" data-a="eqt" data-v="${k}" data-k="${esc(t.nombre)}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
   return`<section class="hero-j equipo">${crest(t,104)}<h2>${esc(t.nombre)}</h2><p>ID ${clubId(t.nombre)}${prim&&prim.ingreso?'<br>En La Caprichosa desde '+esc(prim.ingreso):''}</p></section>
   ${seg}
-  ${tab==='gen'?`<div class="eq-tiles">${tiles([['Partidos',tot('pj')],['Ganados',tot('g')],['Empatados',tot('e')],['Perdidos',tot('p')]])}</div>`:tab==='glo'?glosario(P):''}
+  ${tab==='gen'?`<div class="eq-tiles">${tiles([['Partidos',tot('pj')],['Ganados',tot('g')],['Empatados',tot('e')],['Perdidos',tot('p')]])}</div>`:tab==='glo'?glosario(P):tab==='par'?partidosEquipo(t.nombre):''}
   ${tab!=='his'?'':anios.map(y=>{const k=t.nombre+'|'+y,c=P.filter(p=>p.anio===y).length;return`<details class="h-det" data-anio="${esc(k)}"${(S.eqa||{})[k]?' open':''}><summary class="h-anio"><strong>${y}</strong><span>${c} ${c===1?'torneo':'torneos'}</span></summary>${P.filter(p=>p.anio===y).map(p=>{const r=fila(p),camp=C.some(c=>c.hid===p.tid),J=jugaron(p),pos=p.tabla.findIndex(x=>x.id===p.team)+1;
     const estado=p.baja?(p.baja.por?'Reemplazado':'Baja'):camp?'🏆 Campeón':p.fin||torneo(p.tid)&&terminado(torneo(p.tid))?(p.tipo==='Copa de liga'?'Terminado':pos+'° puesto'):'En juego'+(r.pj&&p.tipo!=='Copa de liga'?' · va '+pos+'°':'');
     return`<details class="h-row${camp?' win':''}"><summary><div><strong>${esc(p.nombre)}${p.div?' · '+nombreDiv(p.div):''}</strong><small>${estado}</small></div><span class="h-gep"><b>${r.g}</b>G <b>${r.e}</b>E <b>${r.p}</b>P</span></summary>
