@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
-<head><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#141518"><script type="text/x-almacen">/* si la entrada con Google se pidió desde Gestión, la vuelta sigue allá (sin que la app de jugadores lea la sesión) */
+<head><script>/* modo oscuro: se pone antes de dibujar, para que no aparezca un destello claro */
+window.OSC=(()=>{const P=Storage.prototype,g=P.getItem,s=P.setItem,L=window.localStorage,h=document.documentElement,pon=v=>v?h.setAttribute('data-oscuro',''):h.removeAttribute('data-oscuro');
+let v=false;try{v=g.call(L,'modoOscuro')==='1'}catch(e){}pon(v);
+return{hay:()=>h.hasAttribute('data-oscuro'),poner:x=>{pon(x);try{s.call(L,'modoOscuro',x?'1':'0')}catch(e){}}}})()</script><link rel="manifest" href="manifest.webmanifest?v=2"><script src="almacen.js?v=2"></script><script defer src="emojis.js?v=1"></script><script type="text/x-almacen" data-src="dni.js?v=2"></script><script type="text/x-almacen" data-src="instalar.js"></script><script type="text/x-almacen" data-src="resultados.js?v=1"></script><link rel="apple-touch-icon" href="icono-192.png?v=2"><meta name="theme-color" content="#141518"><script type="text/x-almacen">/* si la entrada con Google se pidió desde Gestión, la vuelta sigue allá (sin que la app de jugadores lea la sesión) */
 var __volverG=false;try{const g=+sessionStorage.getItem("volverGestion")||0;sessionStorage.removeItem("volverGestion");if(g&&Date.now()-g<900000&&/access_token=|error_description=/.test(location.hash)){sessionStorage.setItem("hashGestion",location.hash);__volverG=true}}catch(e){}
 if(__volverG){history.replaceState(null,"",location.pathname);location.replace(location.pathname.replace(/[^/]*$/,"")+"gestion.html")}
 else if(location.pathname.endsWith("/"))history.replaceState(null,"",location.pathname+"index.html"+location.search+location.hash)</script>
@@ -385,7 +388,7 @@ button.fav[aria-pressed="true"] svg{fill:#fff;stroke:#fff;animation:favpop .35s 
 .vt.win{border-left-color:#c99a1d}.vt>.vn{flex:1;min-width:0}
 .vt strong{display:block;font-size:12.5px;line-height:1.25}.vt small{display:block;font-size:11px;color:var(--mut)}
 .vt.win small b{color:#8a6100}
-.vr{display:flex;gap:7px;align-items:baseline;white-space:nowrap;font-size:11px;color:var(--mut)}.vr b{font-size:13.5px;color:var(--fg,#141518)}
+.vr{display:flex;gap:7px;align-items:baseline;white-space:nowrap;font-size:11px;color:var(--mut)}.vr b{font-size:13.5px;color:var(--ink)}
 .vr i.cy,.vr i.cr,.vh i.cy,.vh i.cr{margin-right:3px}
 .vc{display:grid;grid-template-columns:1fr repeat(4,30px);align-items:center;column-gap:2px;padding:6px 0 6px 9px;border-bottom:1px solid var(--line);border-left:3px solid transparent}
 .vc.win{border-left-color:#c99a1d}.vc strong{display:block;font-size:12.5px;line-height:1.25}.vc small{display:block;font-size:11px;color:var(--mut)}.vc.win small b{color:#8a6100}
@@ -3716,8 +3719,10 @@ function vEquipoReal(){
   <details class="ajustes"${S.ajAbierto?' open':''}><summary>Ajustes de mi perfil</summary>
   ${tarjetaDni()}
   <section class="card"><label for="aj-pos" style="margin-top:0">Posición</label><select id="aj-pos">${['Comodín','Arquero','Defensor','Volante','Delantero'].map(o=>`<option value="${o}"${(aj.posicion||'Comodín')===o?' selected':''}>${PICO[o]} ${o}</option>`).join('')}</select>
-  <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section></details>`;
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="aj-libre" style="width:auto"${aj.libre?' checked':''}> Estoy libre para jugar en otro equipo</label><div class="sp"></div><button type="button" class="btn" data-a="aj-guardar">Guardar</button></section>
+  <section class="card"><strong>Colores de la app</strong><p class="muted" style="margin:4px 0 10px">${window.OSC.hay()?'Está en modo oscuro.':'Si te molesta el fondo claro, pasala a oscuro.'} Queda guardado en este celular.</p><button type="button" class="btn sec" data-a="oscuro" aria-pressed="${window.OSC.hay()}">${window.OSC.hay()?'☀️ Activar modo claro':'🌙 Activar modo oscuro'}</button></section></details>`;
 }
+document.addEventListener('click',e=>{if(!e.target.closest('[data-a="oscuro"]'))return;const y=window.scrollY;window.OSC.poner(!window.OSC.hay());S.ajAbierto=true;render();window.scrollTo(0,y)});
 /* si el DNI escaneado y el nombre coinciden con su ficha, la cuenta se aprueba sola; si no, la revisa la organización */
 const enRevision=c=>c.revision==='pendiente'&&(c.dni_leido||c.dni_via==='miarg');
 function avisoDni(){
@@ -3965,6 +3970,22 @@ header.top .link,header.top button{color:#f7ebdd!important}
 .pos th:first-child{border-radius:5px 0 0 5px!important}.pos th:last-child{border-radius:0 5px 5px 0!important}
 .rk-h,.plg,.vit-tit,.hero-j,.card{border-radius:8px!important}
 .mday h3,#app h3.grilla{letter-spacing:.3px}
+</style>
+<style id="oscuro">/* modo oscuro: se activa en Ficha, Ajustes de mi perfil */
+:root[data-oscuro][data-oscuro]{--bg:#0f1013!important;--out:#08090b!important;--card:#1b1d22!important;--line:#353841!important;--mut:#b0a69a!important;--ink:#f7ebdd!important;--or:#ff5a00!important;--orink:#ff8f4d!important;--mod:#f7ebdd;--aro:#141518;--perd:#383b44;--ok:#62d69d!important;--bad:#ff8f86!important;--okbg:#173a2a!important;--barra:#2a2d35;color-scheme:dark!important}
+[data-oscuro] body{background:#0f1013;color:#f7ebdd}
+[data-oscuro] .burbuja{background:#1b1d22!important}
+[data-oscuro] .pos:not(.copa-v .pos):not(.ver-v .pos) thead tr,[data-oscuro] .pos:not(.copa-v .pos):not(.ver-v .pos) tr:first-child,[data-oscuro] .rk-h,[data-oscuro] .vit-tit,[data-oscuro] .plg,[data-oscuro] .chips.filtros,[data-oscuro] .hero-j,[data-oscuro] #app button.team.selt{background-color:var(--barra)!important}
+[data-oscuro] .pos tbody tr:first-child:not(:has(th)){background-color:transparent}
+[data-oscuro] .btn.ok{color:#0c2117!important}
+[data-oscuro] .alert.good{color:#a8ecc8!important;background:#173a2a!important}
+[data-oscuro] .pill.ok{color:#a8ecc8!important;background:#1a4331!important}
+[data-oscuro] .pill.bad,[data-oscuro] .pill.rech{color:#ffc1bb!important;background:#51211d!important}
+[data-oscuro] .pill.rev{color:#ffdf94!important;background:#493816!important}
+[data-oscuro] .h-row.win small{color:#f0c350!important}
+[data-oscuro] #app #q-busca,[data-oscuro] .busca button{background:#1b1d22!important;color:#f7ebdd!important}
+[data-oscuro] #app #q-busca::placeholder{color:#a59c90}
+[data-oscuro] #app #q-busca::-webkit-search-cancel-button{filter:none}
 </style>
 <style id="compu">/* computadora: menú al costado y todo más grande; en el celular no cambia nada */
 @media (min-width:900px){
