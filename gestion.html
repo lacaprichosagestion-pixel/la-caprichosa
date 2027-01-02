@@ -3322,7 +3322,9 @@ function yaJugado(tId,h,a,fase){
   return L.length?(S.fechas.find(f=>f.id===L[L.length-1].f)||{}).n:donde;
 }
 /* las temporadas terminadas vienen de 'archivo' y no se editan: se guarda solo lo del fixture del año */
-const guardar=()=>{try{const A=ARCH();const f=S.fechas.filter(x=>!A.fi.has(x.id)),c=S.cruces.filter(x=>!A.ci.has(x.id)),r=Object.fromEntries(Object.entries(S.res||{}).filter(([k])=>!A.ci.has(k)));
+/* partidos de temporadas terminadas corregidos o cargados después: van a la tabla de resultados y pisan lo del archivo */
+const ARCH_ED=new Set(),resCambio=(x,a)=>!!x&&(a?RES.canon(x)!==RES.canon(a):!!(x.ok||x.vivo||['g','t','pres','sg'].some(k=>Object.keys(x[k]||{}).length)));
+const guardar=()=>{try{const A=ARCH();const f=S.fechas.filter(x=>!A.fi.has(x.id)),c=S.cruces.filter(x=>!A.ci.has(x.id)),r=Object.fromEntries(Object.entries(S.res||{}).filter(([k,x])=>!A.ci.has(k)||ARCH_ED.has(k)&&resCambio(x,A.a.r[k])));
   localStorage.setItem('fixture',JSON.stringify({f,c,r,n:S.nid}))}catch(e){}};
 /* íconos de línea, chicos: se ven iguales en todos los celulares */
 const TRAZO={ojo:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',ojono:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.3-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',campana:'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M13.7 20a2 2 0 0 1-3.4 0"/>',lapiz:'<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',tacho:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',reloj:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
@@ -4384,7 +4386,10 @@ document.addEventListener('click',e=>{
   go(()=>S.news.splice(+x.dataset.v,1));
 });
 
-const dato=id=>S.res[id]||(S.res[id]={g:{},t:{},fig:'',pres:{},ok:false});
+const dato=id=>{const A=ARCH();
+  /* temporada terminada: se trabaja sobre una copia, así se nota qué cambió y se guarda solo ese partido */
+  if(A.ci.has(id)){ARCH_ED.add(id);if(S.res[id]&&S.res[id]===A.a.r[id])S.res[id]=JSON.parse(JSON.stringify(S.res[id]))}
+  return S.res[id]||(S.res[id]={g:{},t:{},fig:'',pres:{},ok:false})};
 /* links de YouTube: se cruza el título de cada video con los dos equipos del partido */
 const YT_SOBRA=['fc','f','c','club','cf','la','el','los','las','deportivo'];
 const ytPal=s=>{const t=String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\(f(5|11)\)/g,'').split(/[^a-z0-9]+/).filter(Boolean),u=t.filter(x=>!YT_SOBRA.includes(x));return u.length?u:t};
@@ -4655,7 +4660,7 @@ function vExpulsados(){
 }
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a="xp-ok"]');if(!b)return;
-  const{id,p}=b.dataset,x=S.res[id]?.exp?.[p];if(!x)return;
+  const{id,p}=b.dataset;if(!S.res[id]?.exp?.[p])return;const x=dato(id).exp[p];
   const n=(document.getElementById('xp-'+id+'-'+p)?.value||'').replace(/\D/g,'');
   if(n===''){toast('Poné la cantidad de fechas.');return}
   x.n=n;delete x.auto;guardar();render();toast('Listo: '+(PL[p]?.nombre||p)+', '+n+(n==='1'?' fecha':' fechas')+'.');
@@ -4775,6 +4780,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="cdel"],
 function ARCH(){if(ARCH_&&ARCH_.s===(localStorage.getItem('histAlias')||'{}'))return ARCH_;let A=null;try{A=JSON.parse(localStorage.getItem('fixArchivo'))}catch(e){}A=A&&A.f?A:{f:[],c:[],r:{}};A=conAlias(A);
   ARCH_={a:A,s:localStorage.getItem('histAlias')||'{}',fi:new Set(A.f.map(x=>x.id)),ci:new Set((A.c||[]).map(x=>x.id))};return ARCH_}
 function fixUnido(){let g=null;try{g=JSON.parse(localStorage.getItem('fixture'))}catch(e){}if(!g)return g;const A=ARCH().a;if(!A.f.length)return g;
+  Object.keys(g.r||{}).forEach(k=>{if(ARCH().ci.has(k))ARCH_ED.add(k)});
   const fi=new Set((g.f||[]).map(x=>x.id)),ci=new Set((g.c||[]).map(x=>x.id));
   return{...g,f:A.f.filter(x=>!fi.has(x.id)).concat(g.f||[]),c:(A.c||[]).filter(x=>!ci.has(x.id)).concat(g.c||[]),r:{...(A.r||{}),...(g.r||{})}}}
 /* la app se recarga sola después de aprobar cosas: se vuelve a la misma pantalla y no al Tablero */
