@@ -2258,10 +2258,12 @@ function imputar(){
 }
 const cargosDe=(c,I)=>{const ids=new Set(cruDe(c).map(x=>x.id));return(I||imputar()).filter(x=>ids.has(x.m.cx))};
 const tarde=(c,p)=>!!(c.cerrada&&p.acept&&new Date(p.acept)>new Date(c.cerrada));
+/* un pago aprobado que cubre otra deuda del equipo (inscripción, garantía, atrasos) va a la jornada de ese equipo más cercana a la fecha del pago, hasta 30 días */
+function diaPago(team,acept){const t=new Date(acept).getTime();if(!t)return'';let m=30.5*864e5,r='';S.cruces.forEach(x=>{if(!x.d||(x.home!==team&&x.away!==team)||esDemo(x))return;const d=Math.abs(new Date(x.d+'T12:00:00').getTime()-t);if(d<m||(d===m&&x.d<r)){m=d;r=x.d}});return r}
 /* la balanza de una jornada: lo que ya entró de sus partidos, entre cuando entre */
 function balJ(c,I){const tr=trTot(c),gas=sumO(c.gas)+tr;
   if(!c.day&&!c.fid)return{cob:sumO(c.cob),falta:0,tard:0,gas,res:sumO(c.cob)-gas,L:[]};
-  const L=cargosDe(c,I),cob=L.reduce((a,x)=>a+x.pagos.reduce((s,p)=>s+p.monto,0),0),falta=L.reduce((a,x)=>a+x.falta,0),tard=L.reduce((a,x)=>a+x.pagos.filter(p=>tarde(c,p)).reduce((s,p)=>s+p.monto,0),0);
+  const L=cargosDe(c,I),E=entradasC(c,I),cob=E.reduce((a,x)=>a+x.monto,0),falta=L.reduce((a,x)=>a+x.falta,0),tard=E.filter(x=>x.tarde).reduce((a,x)=>a+x.monto,0);
   return{cob,falta,tard,gas,res:cob-gas,L};
 }
 /* los equipos del día y cómo viene el pago de cada uno */
@@ -2444,11 +2446,12 @@ const quienEs=n=>n==='Administrador'?'Lucho':n;
 function trConMov(c){const O=S.otros.filter(o=>o.caja===c.id);return(c.transf||[]).map((t,j)=>{const k=O.findIndex(o=>o.tipo===t.k&&num(o.mt)===num(t.monto)&&(t.nombre==='Cancha'?/por la cancha/.test(o.det):String(o.det).startsWith('Transferencia a '+t.nombre+' ')));return{t,j,o:k>=0?O.splice(k,1)[0]:null}})}
 /* lo que entró en la jornada, entre cuando entre: el efectivo que rindió el encargado más todo lo que pagó los partidos de ese día.
    Si con un pago se cubrió también un partido de otra jornada, esa parte va a la otra: así nada se cuenta dos veces */
-function entradasC(c){const I=imputar(),M=new Map(),HC=leerHC(),mios=new Set(cruDe(c).map(x=>x.id)),cru=new Set(S.cruces.map(x=>x.id));
+function entradasC(c,I){I=I||imputar();const enOtra=new Set(S.cajas.flatMap(x=>(x.ef||[]).map(e=>e.id))),M=new Map(),HC=leerHC(),mios=new Set(cruDe(c).map(x=>x.id)),cru=new Set(S.cruces.map(x=>x.id));
   (c.ef||[]).forEach(e=>M.set(e.id,{nombre:e.nombre,monto:e.monto,medio:'Efectivo',h:HC.find(y=>y.id===e.id),uso:[],caja:1}));
   (c.pagos||[]).forEach((p,i)=>M.set('p'+i,{nombre:TEAMS[p.team]?.nombre||'',monto:p.monto,medio:p.medio,uso:[],caja:1}));
-  I.forEach((z,n)=>z.pagos.forEach((p,q)=>{const mio=mios.has(z.m.cx),e=p.id&&M.get(p.id);
+  I.forEach((z,n)=>z.pagos.forEach((p,q)=>{const e=p.id&&M.get(p.id);let mio=mios.has(z.m.cx);
     if(e?.caja){if(!mio&&cru.has(z.m.cx)){e.monto-=p.monto;e.fuera=(e.fuera||0)+p.monto;e.otra=z.m.fecha}else e.uso.push([z.m.concepto,p.monto]);return}
+    if(!mio&&!cru.has(z.m.cx)&&c.day&&p.id&&!enOtra.has(p.id)&&TEAMS[z.team]&&fmtT(TEAMS[z.team].torneo)===c.fmt){const h=HC.find(y=>y.id===p.id);mio=!!h&&!aRevisar(h)&&diaPago(z.team,p.acept)===c.day}
     if(!mio||(!p.id&&(c.pagos||[]).length))return;
     const k=p.id||'s'+n+'-'+q;if(!M.has(k)){const h=HC.find(y=>y.id===p.id);M.set(k,{nombre:h?.nombre||TEAMS[z.team]?.nombre||'',monto:0,medio:p.medio||'Otro medio',h,uso:[],tarde:tarde(c,p)})}
     const x=M.get(k);x.monto+=p.monto;x.uso.push([z.m.concepto,p.monto])}));
@@ -2467,7 +2470,7 @@ function cajaVer(c){
   const item=x=>`<li><div style="flex:1;min-width:0"><strong>${esc(x.nombre)}</strong><small>${x.medio==='Efectivo'?'':esc(x.medio)+' · '}${x.h?`${x.medio==='Efectivo'?'Lo recibió':'lo aprobó'} ${esc(quienEs(x.h.por)||'')} el ${hora(x.h.acept)}`:''}${x.tarde?'<br>⏱ Pago tardío: entró con la caja ya cerrada':''}${x.h?.lc?.destino?`<br>Fue a la cuenta de <strong>${esc(x.h.lc.destino)}</strong>`:''}${x.uso.length?`<br>Pagó: ${x.uso.map(([n,m])=>esc(n)+' '+money(m)).join(' · ')}`:''}${x.fuera?`<br>Otros ${money(x.fuera)} de este pago van a la jornada del ${esc(x.otra)}`:''}</small></div><div class="amt pos">${money(x.monto)}</div></li>`;
   const grupo=(t,id,L,tot,vacio)=>{const k='ce-'+id+c.id,ab=!!S.cAb?.[k],ta=L.filter(x=>x.tarde).length;return`<div class="cj-g">${cabD(k,`${t} · ${money(tot)}`,L.length?`${L.length} ${L.length===1?'pago':'pagos'}${ta?` · ${ta} ${ta===1?'tardío':'tardíos'}`:''}`:'Ningún pago',0)}${ab?(L.length?`<ul class="list">${L.map(item).join('')}</ul>`:`<p class="muted" style="margin:8px 0 0">${vacio}</p>`):''}</div>`};
   const Ef=E.filter(x=>x.medio==='Efectivo'),Tr=E.filter(x=>x.medio!=='Efectivo'),mano=sumO(c.cob)-MEDIOS.filter(k=>k!=='Efectivo').reduce((a,k)=>a+(c.cob?.[k]||0),0)-gE,tarEf=Ef.filter(x=>!x.caja),fue=Ef.reduce((a,x)=>a+(x.fuera||0),0);
-  return`<div style="flex-basis:100%"><div class="dayh">Entró ${money(ef+tr)}</div>${grupo('Efectivo','e',Ef,ef,'No entró efectivo en esta jornada.')}${grupo('Transferencia','t',Tr,tr,'Todavía no entró ninguna transferencia que pague los partidos de este día. Las que pagan inscripción o garantía se ven en Movimientos.')}
+  return`<div style="flex-basis:100%"><div class="dayh">Entró ${money(ef+tr)}</div>${grupo('Efectivo','e',Ef,ef,'No entró efectivo en esta jornada.')}${grupo('Transferencia','t',Tr,tr,'Todavía no entró ninguna transferencia para esta jornada.')}
   ${B.falta?`<p class="hint">De los partidos de este día falta cobrar ${money(B.falta)}.</p>`:''}
   <div class="dayh">A dónde fue la plata · ${money(gE+gT)}</div>${O.length?`<table class="fin"><thead><tr><th>Se le pagó a</th><th>Efectivo</th><th>Transf.</th></tr></thead><tbody>${O.map(x=>fila(esc(x.k)+(x.n&&x.n!=='Cancha'?' · '+esc(x.n):''),x.ef,x.tr)).join('')}${fila('Total',gE,gT,1)}</tbody></table>`:'<p class="muted" style="margin:0">Sin gastos cargados.</p>'}
   ${tm.length?`<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Transferencias que se hicieron (${tm.length})</summary><ul class="list">${tm.map(({t,o})=>`<li><div style="flex:1;min-width:0"><strong>${esc(t.nombre==='Cancha'?'Cancha':t.nombre)}</strong><small>${esc(t.k)} · la hizo ${esc(quienEs(t.quien||''))}${o?.fecha?' el '+fshort(new Date(o.fecha)):''}</small></div><div class="amt neg">${money(num(t.monto))}</div></li>`).join('')}</ul></details>`:''}
