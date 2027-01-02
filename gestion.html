@@ -4421,13 +4421,15 @@ async function ytActualizar(){
   try{
     const r=await fetch(NUBE.url+'/functions/v1/videos',{method:'POST',headers:{apikey:NUBE.clave,Authorization:'Bearer '+await NUBE.token(),'Content-Type':'application/json'},body:'{}'}),j=await r.json();
     if(!r.ok||!j.videos)throw 0;
-    const partidos=S.cruces.flatMap(c=>{const f=S.fechas.find(x=>x.id===c.f),t=S.creados.find(x=>x.id===c.t),h=TEAMS[c.home],a=TEAMS[c.away];
-      return f&&t&&h&&a?[{id:c.id,d:c.d||f.d,h:h.nombre,a:a.nombre,ronda:f.n||'',comp:[t.mod,t.temp,t.turno,t.nc,t.tipo].filter(Boolean).join(' ')}]:[]});
-    const{por,sin}=ytCruzar(j.videos,partidos);let nuevos=0;
+    /* solo videos subidos este año y partidos recientes: los de temporadas anteriores ya quedaron enlazados o no tienen partido cargado */
+    const anio=new Date().getFullYear(),vids=j.videos.filter(v=>new Date(v.f).getFullYear()===anio);
+    const partidos=S.cruces.flatMap(c=>{if(c.d&&+c.d.slice(0,4)<anio)return[];const f=S.fechas.find(x=>x.id===c.f),t=S.creados.find(x=>x.id===c.t),h=TEAMS[c.home],a=TEAMS[c.away];
+      return f&&t&&h&&a&&+String(c.d||f.d).slice(0,4)>=anio?[{id:c.id,d:c.d||f.d,h:h.nombre,a:a.nombre,ronda:f.n||'',comp:[t.mod,t.temp,t.turno,t.nc,t.tipo].filter(Boolean).join(' ')}]:[]});
+    const{por,sin}=ytCruzar(vids,partidos);let nuevos=0;
     S.cruces.forEach(c=>{const L=por[c.id];if(!L)return;const u=[...new Set([...(c.yt||[]),...L])];if(u.length!==(c.yt||[]).length){c.yt=u;nuevos++}});
     if(nuevos)guardar();
     const con=Object.keys(por).length;
-    S.ytAviso=`Se revisaron ${j.videos.length} videos: ${con} ${con===1?'partido tiene':'partidos tienen'} video (${nuevos} ${nuevos===1?'nuevo':'nuevos'}). ${sin?sin+' sin partido que coincida. ':''}${j.completo?'':'Por ahora YouTube solo deja ver los últimos 15.'}`;
+    S.ytAviso=!vids.length?`Todavía no hay videos de ${anio} en el canal.`:`Se revisaron ${vids.length} ${vids.length===1?'video':'videos'} de ${anio}: ${con} ${con===1?'partido tiene':'partidos tienen'} video (${nuevos} ${nuevos===1?'nuevo':'nuevos'}). ${sin?sin+' sin partido que coincida. ':''}${j.completo?'':'Por ahora YouTube solo deja ver los últimos 15.'}`;
   }catch(e){S.ytAviso='No se pudo leer el canal. Fijate la conexión y probá de nuevo.'}
   S.ytBusca=window.ytBuscando=false;render();
 }
