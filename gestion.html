@@ -124,6 +124,7 @@ details p{color:var(--mut);padding-bottom:6px}
 #visor{position:fixed;inset:0;z-index:2147483100;background:#000;overflow:auto;display:flex;align-items:flex-start}
 #visor img{width:100%;margin:auto;display:block;cursor:zoom-in;pointer-events:auto!important}
 #visor.zoom img{width:260%;max-width:none;margin:0;cursor:zoom-out}
+.comp-t{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}.comp-t strong,.comp-t small{display:block}.comp-t small{font-size:14px;color:var(--mut);margin-top:2px}.comp-t small.comp-av{color:var(--bad);font-weight:600}
 #visor button{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;border:0;border-radius:999px;background:#fff;color:#111;font:700 15px system-ui,sans-serif;padding:10px 16px;cursor:pointer}
 .receipt .rk{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .receipt .rk span{color:var(--mut)}
@@ -370,6 +371,8 @@ const lee=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null
 const MEMO={};
 const leeM=(k,d)=>{const raw=localStorage.getItem(k),m=MEMO[k];if(!m||m.raw!==raw){let v=null;try{v=JSON.parse(raw)}catch(e){}MEMO[k]={raw,v}}const v=MEMO[k].v;return v==null?d:typeof v==='object'&&!Array.isArray(v)?{...v}:v};
 const pon=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+/* cada copia anota de qué versión es: si el celular se cerró antes de terminar de guardarla, se nota y se vuelve a bajar */
+const ponU=(ult,ver)=>{ult.__v={...ver};pon('nubeUlt',ult);pon('nubeVer',ver)};
 const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(q=>[q,x[q]])):x);
 
 window.LIMPIA=true;
@@ -462,7 +465,7 @@ async function subirFixture(ult,ver){
   }
   const nueva={...est,r:RES.vista()},ahora=local('fixture'),fin=mezclar(v,ahora,nueva);/* por si tocaron algo mientras subía */
   if(canon(fin)!==canon(ahora)){aplicar('fixture',fin);window.refrescarFix?.()}
-  ult.fixture=canon(nueva);ver.fixture=verEst;pon('nubeUlt',ult);pon('nubeVer',ver);return true;
+  ult.fixture=canon(nueva);ver.fixture=verEst;ponU(ult,ver);return true;
 }
 /* lo que cargan otros celulares: baja solo los partidos que cambiaron, y fechas y cruces si cambiaron */
 async function traerFix(){
@@ -472,7 +475,7 @@ async function traerFix(){
     const ult=leeM('nubeUlt',{});if(canon(local('fixture'))!==ult.fixture)return false;/* hay cambios de este celular sin subir: los junta la subida */
     const nueva={...(F?sinR(F.datos):estDe(ult.fixture)),r:RES.vista()},cn=canon(nueva),cambio=cn!==ult.fixture;
     if(cambio)aplicar('fixture',nueva);
-    ult.fixture=cn;if(F)ver.fixture=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);return cambio;
+    ult.fixture=cn;if(F)ver.fixture=F.actualizado;ponU(ult,ver);return cambio;
   }catch(e){return false}
   finally{ocupado=false}
 }
@@ -501,14 +504,14 @@ async function equiposPorPartes(ult){
 /* antes de bajar la lista entera: hasta dónde llegan los cambios anotados */
 const marcaEquipos=async()=>{try{const m=await(await api('equipos_cambios?select=actualizado&order=actualizado.desc&limit=1')).json();return Array.isArray(m)?(m.length?Date.parse(m[0].actualizado):0):null}catch(e){return null}};
 const leerNubeLiviano=async(ult,ver)=>{
-  const out=[];
+  const out=[],rota=c=>ult.__v?.[c]!==ver[c];
   await Promise.all(['publico','privado'].map(async t=>{
     let H=await(await api(t+'?select=clave,actualizado')).json();if(!Array.isArray(H))throw 0;
     if(t==='privado')H=H.filter(h=>!porRol().includes(h.clave));
-    let bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado)).map(h=>h.clave);
+    let bajar=H.filter(h=>KEYS[h.clave]&&(ult[h.clave]==null||ver[h.clave]!==h.actualizado||rota(h.clave)||(h.clave!=='fixture'&&localC(h.clave).l!==ult[h.clave]))).map(h=>h.clave);
     H.filter(h=>KEYS[h.clave]&&!bajar.includes(h.clave)).forEach(h=>out.push({clave:h.clave,actualizado:h.actualizado,igual:true}));
     if(t==='publico'&&bajar.includes('equipos')){
-      let P_=null;try{P_=await equiposPorPartes(ult)}catch(e){P_=null}
+      let P_=null;try{P_=rota('equipos')?null:await equiposPorPartes(ult)}catch(e){P_=null}
       if(P_){out.push({clave:'equipos',datos:P_.datos,actualizado:H.find(x=>x.clave==='equipos').actualizado});bajar=bajar.filter(k=>k!=='equipos');eqPendiente={h:P_.h,datos:P_.datos}}
       else{const m=await marcaEquipos();eqPendiente=m==null?null:{h:m,datos:null}}
     }
@@ -569,20 +572,24 @@ async function sincronizar(){
         /* el veedor no sube el resto: si en la base no cambió nada, no hay que recargar */
         if(esVeedor()&&clave!=='fixture'&&r===ult[clave]){ver[clave]=actualizado;return}
         if(clave==='fixture'){if(!pendiente){const nueva={...(igual?estDe(ult[clave]):sinR(datos)),r:RES.vista()},rv=canon(nueva);if(rv!==l){aplicar(clave,nueva);window.refrescarFix?.()}ult[clave]=rv;ver[clave]=actualizado}return}
-        if(pendiente){if(ver[clave]&&ver[clave]!==actualizado&&r!==l)mal=true;else ver[clave]=actualizado;return}
+        /* el archivo de temporadas viejas no se edita en Gestión: siempre manda la base */
+        if(clave==='archivo'){if(igual)return;if(r!==l){aplicar(clave,datos);cambio=true;tocadas.add(clave)}ult[clave]=r;ver[clave]=actualizado;return}
+        /* lo de este celular ya es lo que está en la base: no hay nada para subir */
+        if(pendiente&&!igual&&r===l){ult[clave]=r;ver[clave]=actualizado;return}
+        if(pendiente){if(ver[clave]&&(ver[clave]!==actualizado||ult.__v&&ult.__v[clave]!==ver[clave])&&r!==l)mal=true;else ver[clave]=actualizado;return}
         if(r!==l){aplicar(clave,datos);cambio=true;tocadas.add(clave)}
         ult[clave]=r;ver[clave]=actualizado});
       if(eqPendiente){const fe=filas.find(f=>f.clave==='equipos'&&!f.igual);if(fe&&ult.equipos===canon(fe.datos))pon('eqHastaG',eqPendiente.h)}eqPendiente=null;
-      pon('nubeUlt',ult);pon('nubeVer',ver);listo=true;if(cambio){if(enSitio&&[...tocadas].every(c=>c==='equipos')){window.repintarPlanteles();return}if(window.ytBuscando){listo=false;return}location.reload();return}
+      ponU(ult,ver);listo=true;if(cambio){if(enSitio&&[...tocadas].every(c=>c==='equipos')){window.repintarPlanteles();return}if(window.ytBuscando){listo=false;return}location.reload();return}
       if(mal){hayChoque();return}
     }
-    for(const c of Object.keys(KEYS)){if(esVeedor()&&c!=='fixture')continue;const{v,l}=localC(c);if(v==null)continue;if(l===ult[c])continue;
+    for(const c of Object.keys(KEYS)){if(c==='archivo'||esVeedor()&&c!=='fixture')continue;const{v,l}=localC(c);if(v==null)continue;if(l===ult[c])continue;
       if(c==='fixture'&&await subirFixture(ult,ver))continue;
       if(esVeedor())continue;
       if(noSube().includes(c))continue;
-      if(porRol().includes(c)){const F=await rpc('rol_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
-      if(esSoc()&&(c==='cajas'||c==='otros')){const F=await rpc('socio_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
-      if(esEnc()&&POR_RPC.includes(c)){const F=await rpc('encargado_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);continue}
+      if(porRol().includes(c)){const F=await rpc('rol_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;ponU(ult,ver);continue}
+      if(esSoc()&&(c==='cajas'||c==='otros')){const F=await rpc('socio_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;ponU(ult,ver);continue}
+      if(esEnc()&&POR_RPC.includes(c)){const F=await rpc('encargado_guardar',{p_clave:c,p_datos:v,p_prev:ver[c]||null});if(!F.length){hayChoque();return}ult[c]=l;ver[c]=F[0].actualizado;ponU(ult,ver);continue}
       const sube=v;
       const fila=JSON.stringify({clave:c,datos:sube,actualizado:new Date().toISOString()}),H={Prefer:'return=representation'};
       /* solo pisa la version que este equipo conocia */
@@ -590,7 +597,7 @@ async function sincronizar(){
       const r=ver[c]?await api(tabla(c)+'?clave=eq.'+c+'&actualizado=eq.'+encodeURIComponent(ver[c])+'&select=clave,actualizado',{method:'PATCH',headers:H,body:fila})
                     :await api(tabla(c)+'?on_conflict=clave&select=clave,actualizado',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=representation'},body:fila});
       const F=await r.json();if(!F.length){hayChoque();return}
-      ult[c]=l;ver[c]=F[0].actualizado;pon('nubeUlt',ult);pon('nubeVer',ver)}
+      ult[c]=l;ver[c]=F[0].actualizado;ponU(ult,ver)}
     cartel('');
   }catch(e){cartel('⚠️ Sin conexión con la base: los cambios todavía no se guardaron allá. Se reintenta solo.')}
   finally{ocupado=false}
@@ -613,7 +620,7 @@ async function traer(c){
     if(F.actualizado===ver[c]||(canon(local(c))!==ult[c]&&!(esVeedor()&&c!=='fixture')))return false;
     const cambio=canon(F.datos)!==ult[c];
     if(cambio)aplicar(c,F.datos);
-    ult[c]=canon(F.datos);ver[c]=F.actualizado;pon('nubeUlt',ult);pon('nubeVer',ver);if(c==='equipos'&&marca!=null)pon('eqHastaG',marca);return cambio;
+    ult[c]=canon(F.datos);ver[c]=F.actualizado;ponU(ult,ver);if(c==='equipos'&&marca!=null)pon('eqHastaG',marca);return cambio;
   }catch(e){return false}
   finally{ocupado=false}
 }
@@ -1865,17 +1872,27 @@ function alerts(c){
   return out;
 }
 const compCard=c=>{const ins=c.kind==='insc',to=torneo(ins?c.torneo:TEAMS[c.team].torneo),A=alerts(c),t=ins?{nombre:c.nombre,color:'#555'}:TEAMS[c.team];
-   return`<article class="card"><div class="row" style="flex-wrap:nowrap;align-items:center">${crest(t)}<div style="flex:1"><strong>${esc(t.nombre)}</strong><div class="muted" style="font-size:14px">${esc(to.nombre)} · ${ins?'inscripción online'+(c.ref?`, la trajo ${esc(TEAMS[c.ref].nombre)} (50% a los dos)`:''):'debe '+money(Math.min(saldo(c.team),0))}</div></div><span class="pill ${ins?'or':'rev'}">${ins?'Inscripción':'En revisión'}</span></div>
+   const ab=!!S.cAb?.[c.id],lee=leerNumero(c);
+   return`<article class="card comp"><button type="button" class="comp-t" data-a="comp-ab" data-v="${esc(c.id)}" aria-expanded="${ab}">${crest(t)}<span style="flex:1;min-width:0"><strong>${esc(t.nombre)}</strong><small>${esc(to.nombre)}</small><small>${money(c.monto)} · ${esc(c.medio)} · ${c.fecha}</small><span data-avc="${esc(c.id)}">${avComp(c)}</span></span><span aria-hidden="true">${ab?'▲':'▼'}</span></button>${!ab?'':`
+   <div class="muted" style="font-size:14px;margin:8px 0">${ins?'Inscripción online'+(c.ref?`, la trajo ${esc(TEAMS[c.ref].nombre)} (50% a los dos)`:''):'Debe '+money(Math.min(saldo(c.team),0))}</div>
    ${A.map(([k,x])=>`<div class="alert ${k}">${esc(x)}</div>`).join('')}
    <div class="receipt">${IMGS[c.id]?.startsWith('data:application/pdf')?`<a class="link" href="${IMGS[c.id]}" download="comprobante.pdf">Descargar comprobante (PDF)</a>`:IMGS[c.id]?`<button type="button" class="ver-comp" data-ver="${esc(c.id)}"><img src="${IMGS[c.id]}" alt="Comprobante subido">Tocá la imagen para verla grande</button>`:c.archivo?`<p class="muted">Archivo adjunto: ${esc(c.archivo)}</p>`:''}
     ${ins&&c.deleg?`<div class="rk"><span>Delegado</span><span style="color:inherit">${esc(c.deleg.nombre)}</span></div><div class="rk"><span>DNI</span><span style="color:inherit">${esc(fdni(c.deleg.dni))}</span></div>`:''}<div class="rk"><span>Monto</span><strong>${money(c.monto)}</strong></div><div class="rk"><span>Medio</span><span style="color:inherit">${esc(c.medio)}</span></div>${c.op?`<div class="rk"><span>N° de operación</span><span style="color:inherit">${esc(c.op)}</span></div>`:''}<div class="rk"><span>Cargó</span><span style="color:inherit">${esc(c.quien)} · ${c.fecha}</span></div></div>
-   ${leerNumero(c)}
+   ${lee}
    ${S.rechazo===c.id?`<form data-f="rech" data-id="${c.id}"><label for="motivo">Motivo del rechazo (lo ve el equipo)</label>
-     <div class="chips">${['No entró la plata','Operación repetida','Monto distinto','No se lee'].map(x=>`<button type="button" class="chip" data-a="motivo" data-v="${x}" aria-pressed="${(S.draft.motivo||'')===x}">${x}</button>`).join('')}</div>
+     <div class="chips">${['No entró la plata','Operación repetida','Monto distinto','No se lee','Mandá el comprobante completo'].map(x=>`<button type="button" class="chip" data-a="motivo" data-v="${x}" aria-pressed="${(S.draft.motivo||'')===x}">${x}</button>`).join('')}</div>
      <input id="motivo" value="${esc(S.draft.motivo||'')}" placeholder="Escribí el motivo"><div class="sp"></div>
      <div class="row"><button class="btn bad" type="submit">Rechazar</button><button class="btn sec" type="button" data-a="no-rech">Volver</button></div></form>`
-   :`<div class="row"><button class="btn ok" data-a="aprobar" data-v="${c.id}">${ins?'Aprobar inscripción':'Aprobar y acreditar'}</button><button class="btn bad" data-a="rechazar" data-v="${c.id}">Rechazar</button></div>`}
+   :`<div class="row"><button class="btn ok" data-a="aprobar" data-v="${c.id}">${ins?'Aprobar inscripción':'Aprobar y acreditar'}</button><button class="btn bad" data-a="rechazar" data-v="${c.id}">Rechazar</button></div>`}`}
    </article>`};
+/* en la lista cerrada se ve si hay algo para mirar antes de aprobar */
+const avComp=c=>{const img=IMGS[c.id],x=LECT[c.id];if(img&&!img.startsWith('data:application/pdf')&&x==null)return'<small>🔎 Leyendo el comprobante…</small>';
+  const M=(lecturaDe(c).match(/class="alert bad"/g)||[]).length+alerts(c).filter(a=>a[0]==='bad').length;
+  return M?`<small class="comp-av">⚠️ ${M===1?'1 aviso para revisar':M+' avisos para revisar'}</small>`:''};
+const lecturaDe=c=>{const img=IMGS[c.id];return img&&!img.startsWith('data:application/pdf')&&LECT[c.id]!=null?lecturaHTML(c):''};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="comp-ab"]');
+  if(b){const v=b.dataset.v;S.cAb={...S.cAb,[v]:!S.cAb?.[v]};if(S.rechazo===v)S.rechazo=null;render();return}
+  if(e.target.closest('#nav button,[data-a="ir-pagos"],[data-a="ir-insc"]'))S.cAb={}},true);
 /* pedidos que llegan desde la app: anotar un equipo o sumarse a uno */
 let SOL=[],PERF={},solOcupado=false;
 let PUESTOS={},BAJ=[],MOVS=[],PNOM=[],REV={cuentas:[],historial:[],solas:[],avisos:[]},revLim=10,revConf='',solLim=10,revVa=false;
@@ -2090,22 +2107,36 @@ function leerComp(texto){
   /* monto: el primer $ con número */
   for(const x of L){const m=x.match(/\$\s?([\d.]+(?:,\d{1,2})?)/);if(m){const v=+m[1].replace(/\./g,'').replace(',','.');if(v>0){r.monto=Math.round(v);break}}}
   /* fecha y hora */
-  for(const x of N){let m=x.match(/(\d{1,2})\s?(?:\/|de|-|\s)\s?([a-z]{3,10})\.?\s?(?:\/|de|-|\s)\s?(\d{4})/);let d,mo,y;
+  for(let i=0;i<N.length;i++){const m=N[i].match(/^\W*(\d{1,2})\s?(?:\/|de|-|\s)\s?([a-z]{3,10})\.?\s?(?:-|a las|,|\s)\s?(\d{1,2}):(\d{2})/);/* "7/nov - 13:25": sin año, es la última vez que pasó ese día */
+    if(m&&MES[m[2]]&&+m[1]<=31){const h=new Date(),mo=MES[m[2]],d=+m[1];let y=h.getFullYear();if(new Date(y,mo-1,d)>new Date(h.getTime()+864e5))y--;
+      r.fecha=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;r.hora=m[3].padStart(2,'0')+':'+m[4];break}}
+  if(!r.fecha)for(const x of N){let m=x.match(/(\d{1,2})\s?(?:\/|de|-|\s)\s?([a-z]{3,10})\.?\s?(?:\/|de|-|\s)\s?(\d{4})/);let d,mo,y;
     if(m&&MES[m[2]]){d=+m[1];mo=MES[m[2]];y=+m[3]}else{m=x.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);if(m){d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000}}
     if(d&&mo>=1&&mo<=12&&d<=31&&y>2000){r.fecha=`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const h=x.match(/(\d{1,2}):(\d{2})/);if(h)r.hora=h[1].padStart(2,'0')+':'+h[2];break}}
   /* número de operación: en la línea de la etiqueta o en la siguiente */
   const ETQ=/(n\.?\s?[°ºo]?\s?(de )?operaci|numero de operaci|nro\.? de operaci|id de (la )?(operaci|transacci)|numero de transacci|nro\.? (de )?transacci|codigo de operaci|n[°º] de comprobante|numero de comprobante|nro\.? (de )?comprobante|id transacci|transaccion n)/;
-  for(let i=0;i<N.length;i++){if(!ETQ.test(N[i]))continue;
-    for(const x of [L[i].replace(/^.*?(operaci[oó]n|transacci[oó]n|comprobante)[^:\d]*:?/i,''),L[i+1]||'']){const m=x.replace(/[ .]/g,'').match(/[0-9A-Z]{6,}/);if(m&&!sensible(x)){r.op=m[0];break}}
-    if(r.op)break}
+  /* el valor: un solo bloque de letras y números (al lado puede venir el ícono de copiar leído como una letra suelta) */
+  const valor=i=>{for(const x of [L[i].replace(/^.*?(operaci[oó]n|transacci[oó]n|comprobante|movimiento|identificaci[oó]n|referencia|coelsa( id)?)[^:\d]*:?/i,''),L[i+1]||'']){if(sensible(x))continue;
+      const j=x.replace(/[.]/g,'').match(/^\W*(\d+(?: \d+)+)\W*$/);if(j&&j[1].replace(/ /g,'').length>=6)return j[1].replace(/ /g,'');
+      const k=x.split(' ').map(q=>q.replace(/[^0-9A-Za-z]/g,'')).find(q=>q.length>=6&&/\d/.test(q));if(k)return k.toUpperCase()}return''};
+  const MOV=/(^\W*n\S{0,4} ?(de )?|numero de |nro\.? (de )?|id de(l)? )movimiento/,COD=/c.digo de identificaci|coelsa id|id (de )?coelsa|codigo de transferencia/,REF=/(^\W*n\S{0,4} ?(de )?|numero de |nro\.? (de )?|codigo de )referencia/;
+  const busca=re=>{for(let i=0;i<N.length;i++)if(re.test(N[i])){const v=valor(i);if(v)return v}return''};
+  r.op=busca(ETQ);if(!r.op){r.op=busca(MOV);if(r.op)r.mov=true}if(!r.op)r.op=busca(REF);if(!r.op)delete r.op;
+  /* este código puede aparecer en las dos formas de comprobante de Mercado Pago */
+  const cod=busca(COD);if(cod)r.cod=cod;
+  /* captura de la pantalla del movimiento, no el comprobante */
+  if(r.mov||N.some(x=>/compartir comprobante|dinero disponible/.test(x)))r.pantalla=true;
   /* quién paga y a quién: después de "Origen", "De", "Ordenante"; destino después de "Destino", "Para", "A" */
-  const esNombre=s=>/^[A-ZÁÉÍÓÚÑa-záéíóúñ' .]{5,60}$/.test(s)&&s.split(' ').length>=2&&!sensible(s)&&!ENT.some(([,re])=>re.test(sinAc(s).toLowerCase()))&&!/comprobante|transferencia|origen|destino|motivo|operaci|transacci|codigo|fecha|importe|enviada|recibida/i.test(sinAc(s));
+  const esNombre=s=>/^[A-ZÁÉÍÓÚÑa-záéíóúñ' .]{5,60}$/.test(s)&&s.split(' ').length>=2&&!sensible(s)&&!ENT.some(([,re])=>re.test(sinAc(s).toLowerCase()))&&!/comprobante|transferencia|origen|destino|motivo|operaci|transacci|codigo|fecha|importe|enviada|recibida|coelsa|dinero|disponible|compartir|saldo|movimiento/i.test(sinAc(s));
   const limpio=s=>s.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ]+/,'').replace(/^A(?=[A-ZÁÉÍÓÚÑ] )/,'').trim();
   const nombres=[];const io=N.findIndex(x=>/origen|^de:?$|^de |ordenante|quien envia|enviaste a|titular/.test(x));
   for(let i=Math.max(0,io);i<L.length&&nombres.length<2;i++){const s=limpio(L[i]);if(esNombre(s))nombres.push(s)}
   /* si el comprobante dice "De/Desde" y "Para", eso manda */
   const rot=(re)=>{for(let i=0;i<L.length;i++){const m=L[i].match(re);if(!m)continue;const s=limpio(m[1]||L[i+1]||'');if(esNombre(s))return s}return''};
   const de=rot(/^(?:de|desde|origen|ordenante)\b:?\s*(.*)$/i),para=rot(/^(?:para|a|destino|destinatario|beneficiario)\b:?\s*(.*)$/i);
+  /* pantalla de Mercado Pago: el nombre grande debajo del monto es la otra persona (a quién le mandaste, o quién te mandó) */
+  const im=L.findIndex(x=>/\$\s?\d/.test(x)),gr=im>=0?limpio(L[im+1]||''):'',que=N.slice(im+2,im+5).join(' ');
+  if(im>=0&&esNombre(gr)&&/enviad|recibid/.test(que)){if(/enviad/.test(que))r.destino=gr;else r.pagador=gr;return r}
   if(de)r.pagador=de;else if(nombres[0]&&nombres[0]!==para)r.pagador=nombres[0];
   if(para)r.destino=para;else if(nombres[1])r.destino=nombres[1];
   if(r.pagador&&r.pagador===r.destino)delete r.destino;
@@ -2114,24 +2145,27 @@ function leerComp(texto){
 return leerComp})();
 /* lo leído de cada comprobante: quién pagó, a quién, fecha, monto, banco y número. Nunca CBU, CVU ni CUIT */
 const opN=x=>String(x||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
-function opRepetido(c,op){const n=opN(op);if(n.length<6)return null;
-  const h=leerHC().find(x=>x.id!==c.id&&(opN(x.op)===n||opN(x.lc?.op)===n));if(h)return`el pago de ${h.nombre} aprobado el ${fdmy(new Date(h.acept))}`;
-  const o=(S.comps||[]).find(x=>x.id!==c.id&&x.estado==='rev'&&(opN(x.op)===n||opN(LECT[x.id]?.d?.op)===n));if(o)return`otro comprobante en revisión de ${TEAMS[o.team]?.nombre||o.nombre||'otro equipo'}`;
+/* O y 0, I, L y 1 se confunden al leer: para comparar valen lo mismo */
+const opC=x=>opN(x).replace(/O/g,'0').replace(/[IL]/g,'1'),claves=(...v)=>v.map(opC).filter(x=>x.length>=6);
+function opRepetido(c,d){const K=claves(c.op,d?.op,d?.cod);if(!K.length)return null;const toca=(...v)=>claves(...v).some(x=>K.includes(x));
+  const h=leerHC().find(x=>x.id!==c.id&&toca(x.op,x.lc?.op,x.lc?.cod));if(h)return`el pago de ${h.nombre} aprobado el ${fdmy(new Date(h.acept))}`;
+  const o=(S.comps||[]).find(x=>x.id!==c.id&&x.estado==='rev'&&toca(x.op,LECT[x.id]?.d?.op,LECT[x.id]?.d?.cod));if(o)return`otro comprobante en revisión de ${TEAMS[o.team]?.nombre||o.nombre||'otro equipo'}`;
   return null}
 function lecturaHTML(c){
   const x=LECT[c.id];
   if(x==null)return`<div class="alert" data-lee="${esc(c.id)}">🔎 Leyendo el comprobante…</div>`;
   if(x==='error')return`<div class="alert" data-lee="${esc(c.id)}">No se pudo leer la imagen. Revisá los datos vos.</div>`;
   const d=x.d||{},A=[],fila=(k,v)=>v?`<div class="rk"><span>${k}</span><span style="color:inherit">${esc(v)}</span></div>`:'';
+  if(d.pantalla)A.push(['bad','⚠️ Pedí el comprobante. Esto es una captura de la pantalla: tiene que ser el comprobante completo y legible.']);
   if(c.op)A.push(x.ok?['good','✅ El número de operación que cargó el delegado aparece en la imagen.']:['bad',`⚠️ No encontré el número ${c.op} en la imagen. Abrila y miralo vos.`]);
   if(d.monto&&d.monto!==c.monto)A.push(['bad',`⚠️ La imagen dice ${money(d.monto)} y el delegado cargó ${money(c.monto)}.`]);
   if(d.fecha){const f=fDeISO(d.fecha),sub=c.creado?new Date(c.creado):today,dias=Math.round((sub-f)/864e5);
     if(dias>30)A.push(['bad',`⚠️ La transferencia es del ${fdmy(f)}, ${dias} días antes de que la subieran.`]);else if(dias<-1)A.push(['bad',`⚠️ La fecha de la imagen (${fdmy(f)}) es posterior a cuando la subieron.`])}
-  const rep=opRepetido(c,d.op||c.op);if(rep)A.push(['bad',`⚠️ Ese número de operación ya figura en ${rep}.`]);
+  const rep=opRepetido(c,d);if(rep)A.push(['bad',`⚠️ Comprobante repetido: su número ya figura en ${rep}.`]);
   const nada=!d.pagador&&!d.fecha&&!d.op&&!d.monto;
-  if(!nada&&!d.op&&!c.op)A.push(['bad','⚠️ No pude leer el número de operación. Abrí la imagen y fijate que no sea un comprobante repetido.']);
+  if(!nada&&!d.op&&!d.cod&&!c.op)A.push(['bad','⚠️ No pude leer el número de operación. Pedí el comprobante completo y legible, o abrí la imagen y fijate que no sea repetido.']);
   return`<div data-lee="${esc(c.id)}">${A.map(([k,t])=>`<div class="alert ${k}">${esc(t)}</div>`).join('')}
-   ${nada?`<div class="alert">No pude sacar datos de la imagen. Revisalos vos.</div>`:`<div class="receipt" style="margin-top:6px"><p class="muted" style="margin:0 0 4px">Lo que dice el comprobante</p>${fila('Pagó',d.pagador)}${fila('Para',d.destino)}${fila('Fecha',d.fecha?fdmy(fDeISO(d.fecha))+(d.hora?' '+d.hora:''):'')}${d.monto?`<div class="rk"><span>Monto</span><strong>${money(d.monto)}</strong></div>`:''}${fila('Banco o billetera',d.entidad)}${fila('N° de operación',d.op)}</div>`}</div>`;
+   ${nada?`<div class="alert bad">⚠️ No pude leer la imagen. Pedí el comprobante completo y legible.</div>`:`<div class="receipt" style="margin-top:6px"><p class="muted" style="margin:0 0 4px">Lo que dice el comprobante</p>${fila('Pagó',d.pagador)}${fila('Para',d.destino)}${fila('Fecha',d.fecha?fdmy(fDeISO(d.fecha))+(d.hora?' '+d.hora:''):'')}${d.monto?`<div class="rk"><span>Monto</span><strong>${money(d.monto)}</strong></div>`:''}${fila('Banco o billetera',d.entidad)}${fila(d.mov?'N° de movimiento':'N° de operación',d.op)}${fila('Código de identificación',d.cod)}</div>`}</div>`;
 }
 function leerNumero(c){
   const id=c.id,img=IMGS[id];if(!img)return'';
@@ -2140,6 +2174,7 @@ function leerNumero(c){
     colaLectura=colaLectura.then(async()=>{
       try{const w=await crearLector(),r=await w.recognize(img),t=r.data.text;LECT[id]={ok:c.op?apareceNumero(t,c.op):null,d:leerComp(t)}}catch(e){LECT[id]='error'}
       document.querySelectorAll('[data-lee]').forEach(el=>{if(el.dataset.lee===id)el.outerHTML=lecturaHTML(c)});
+      document.querySelectorAll('[data-avc]').forEach(el=>{const q=S.comps.find(y=>y.id===el.dataset.avc);if(q)el.innerHTML=avComp(q)});
     });}
   return lecturaHTML(c);
 }
@@ -3155,7 +3190,7 @@ document.addEventListener('submit',e=>{
 /* ---------- historial de comprobantes aceptados ---------- */
 const leerHC=()=>{try{return JSON.parse(localStorage.getItem('histComp'))||[]}catch(e){return[]}};
 function anotarComp(c){
-  const LD=LECT[c.id]?.d,lc=LD?Object.fromEntries(['pagador','destino','fecha','hora','entidad','op','monto'].filter(k=>LD[k]).map(k=>[k,LD[k]])):null;
+  const LD=LECT[c.id]?.d,lc=LD?Object.fromEntries(['pagador','destino','fecha','hora','entidad','op','cod','monto'].filter(k=>LD[k]).map(k=>[k,LD[k]])):null;
   const L=leerHC().filter(x=>x.id!==c.id),ins=c.kind==='insc',t=ins?c.torneo:TEAMS[c.team].torneo;
   L.push({id:c.id,acept:new Date().toISOString(),por:c.medio==='Efectivo'&&S.role==='encargado'?USERS.pablo.n:USERS[S.user]?.n||'',porId:c.medio==='Efectivo'&&S.role==='encargado'?window.NUBE?.yo?.()||'':'',ins,team:c.team||'',nombre:ins?c.nombre:TEAMS[c.team].nombre,t,torneo:torneo(t).nombre,monto:c.monto,medio:c.medio,op:c.op,quien:c.quien,fecha:c.fecha,ref:c.ref||'',...(lc&&Object.keys(lc).length?{lc}:{})});
   try{localStorage.setItem('histComp',JSON.stringify(L))}catch(e){}
